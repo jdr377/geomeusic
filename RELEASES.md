@@ -16,6 +16,11 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.18 · Elephant · December 8, 2026
+
+- Keys played while the arpeggio runs no longer enter its pattern. The arp works the SAVE-frozen chord and
+  the REC loop on its own, so a melody can sit over the top.
+
 ## 5.17 · Elephant · December 8, 2026
 
 - SHORT on DREAM gets its transient back: the attack is forced to 0 there, with the sustain nudged from 18 to 22.

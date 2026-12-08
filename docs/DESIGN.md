@@ -216,17 +216,19 @@ no loop recorded PLAY toggles the gentle rain instead (the toy playing
 by itself: it rests while a hand plays and returns after 8 seconds
 quiet) and never sounds a note itself,
 whatever SEQ is doing, ARP cycles the arpeggio mode (UP, DN, UPDN,
-RND, OFF): hand presses and a SAVE-frozen chord sound direct as always
-and join the active set, EDIT pokes join until their gate ends, and
-the REC loop bends to the arp — `gm_loop_poll` rests its triggers and
-the loop's own keys are worked through the pattern on their own tracks
-at full velocity, one note per quaver on the ticker grid, the ARP light
-on while it runs (held/frozen/poke steps ride the background track at
-55 as a quiet layer, one at a time, each with its blob, stepping pitch
-by pitch from the last note played so hands joining or leaving the set
-never restart the pattern, and resting on any pitch already ringing
-from a hand or the frozen chord instead of doubling it; wall bounces
-never come through `gm_trigger`, so they still sound on their own),
+RND, OFF) over its own set only: a SAVE-frozen chord, EDIT pokes until
+their gate ends, and the REC loop's keys. Keys under the hands are
+isolated from it — they sound direct as a melody over the arp and never
+enter or steer the pattern — and the REC loop bends to the arp —
+`gm_loop_poll` rests its triggers and the loop's own keys are worked
+through the pattern on their own tracks at full velocity, one note per
+quaver on the ticker grid, the ARP light on while it runs
+(frozen/poke steps ride the background track at 55 as a quiet layer, one
+at a time, each with its blob, stepping pitch by pitch from the last note
+played so notes joining or leaving the set never restart the pattern,
+and resting on any pitch already ringing from a hand or the frozen
+chord instead of doubling it; wall bounces never come through
+`gm_trigger`, so they still sound on their own),
 SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
 tempo change never fires it early, independent of the loop),

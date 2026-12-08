@@ -2136,7 +2136,7 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
     gm_gate_ms = 0;
     if (!hold && from_auto && gm_note_held(n))
         return;                                          /* the auto rain still skips a held pitch */
-    int silent = (!hold && gm_note_held(n)) || (gm_ctl.arp_mode && !hold);   /* a loop/edit note on a held pitch: blob yes, sound no. While the arpeggio runs, one-shot notes (EDIT pokes) join its set instead of sounding direct — but a hand press (hold) always sounds direct at full velocity and joins the set on top; wall bounces never come through gm_trigger, so they still sound on their own */
+    int silent = (!hold && gm_note_held(n)) || (gm_ctl.arp_mode && !hold);   /* a loop/edit note on a held pitch: blob yes, sound no. While the arpeggio runs, one-shot notes (EDIT pokes) join its set instead of sounding direct — but a hand press (hold) always sounds direct at full velocity over the arp and never joins its set; wall bounces never come through gm_trigger, so they still sound on their own */
     if (silent && gm_ctl.arp_mode && !hold) {           /* a one-shot poke (EDIT) waits in the arpeggio set until the next quaver step has had its chance at it */
         gm_arp_trans[k] = (uint8_t)n;
         gm_arp_trans_off[k] = fm1_ms + gm_ctl.tap + gm_loop_ms() / 8u;
@@ -2191,13 +2191,14 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
 }
 
 /* The arpeggio (ARP button cycles off/up/down/up-down/random): one note per quaver on the tempo grid
- * in the mode's order, working the ACTIVE notes. Two lanes: notes that exist only because the REC loop
- * plays them (loop-only keys) are performed by the arp on their own zone tracks at full velocity — the
- * loop bends to the arp (gm_loop_poll rests its triggers) but keeps its sound. Everything else (held
- * keys, a SAVE-frozen chord, EDIT pokes until their gate ends) sounds direct as before — a hand press
- * plays at full velocity and sustains — and the arp layers its steps quietly (55) on the background
- * track (track 4, one voice at a time) over the top. Wall bounces are exempt (they never come through
- * gm_trigger; gm_hit sounds them direct). With nothing active it rests. Each step pops its blob. */
+ * in the mode's order, working its own set only — a SAVE-frozen chord, EDIT pokes until their gate ends,
+ * and the REC loop's keys. Keys under the player's hands are NOT in the set: a hand press plays direct at
+ * full velocity and sustains as a melody over the arp, and never steers its pattern. Two lanes: loop-only
+ * notes are performed by the arp on their own zone tracks at full velocity — the loop bends to the arp
+ * (gm_loop_poll rests its triggers) but keeps its sound — while frozen/poked steps ride quietly (55) on
+ * the background track (track 4, one voice at a time). If the melody lands on a pitch the arp wants, the
+ * arp rests that step (below) instead of doubling it. Wall bounces are exempt (they never come through
+ * gm_trigger; gm_hit sounds them direct). With nothing in its set it rests. Each step pops its blob. */
 static uint32_t gm_arp_last;                             /* last pitch the arp played (0 = none): stepping is anchored on pitch, so notes joining/leaving the set never restart the pattern */
 static int32_t gm_arp_dir = 1;
 static void gm_arp_step(void)
@@ -2211,11 +2212,9 @@ static void gm_arp_step(void)
             if (gm_arp_prevz[z]) { gm_q_off(&trk[z], (uint8_t)gm_arp_prevz[z]); gm_arp_prevz[z] = 0; }
     }
     gm_protect_refresh();                                          /* arp lane pitches changed: re-mark who must not be shed */
-    for (k = 0; k < 27u; k++) {                        /* the active set, ascending by key: held, frozen, poked, looped */
+    for (k = 0; k < 27u; k++) {                        /* the arp's own set, ascending by key: frozen, poked, looped (hands are isolated: they play over it, never in it) */
         uint32_t p, kind = 0;
-        if (gm_key[k])
-            p = gm_key[k];
-        else if (gm_hold_note[k])
+        if (gm_hold_note[k])
             p = gm_hold_note[k];
         else if (gm_arp_trans[k] && fm1_ms < gm_arp_trans_off[k])
             p = gm_arp_trans[k];
