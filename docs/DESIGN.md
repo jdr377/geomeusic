@@ -16,7 +16,9 @@ pattern at the octave, plus KNOB 4's root offset and the OCT transpose. No
 pitch repeats on the keyboard (checked for all seventeen scales: pentatonic
 spans MIDI 36 to 98, major and dorian 36 to 81, chromatic 36 to 62). The colour and sound
 still change at keys 9 and 18; only the pitch restart is gone. `gm_trigger()`
-plays the note on the pot's track and spawns a blob anywhere on the sheet:
+plays the note on the pot's track and spawns a blob anywhere on the sheet
+(the blob's paint rotates randomly through all seven paints on each spawn,
+merges excepted, so colour is not tied to the key's pot):
 X and Y are both randomised on every spawn (nothing about the place depends
 on the note), so no key ever pops from precisely the same spot twice, and
 the direction and speed are random too. In the NONE world the spawn instead
@@ -178,7 +180,7 @@ in-between word:
   to the nearest I or V of the lowest held (or most recent) player note),
   or NONE (no interactions
   and no wall notes: one large still shape at
-  the centre, replaced by the next key). A discrete choice, fixed size.
+  the centre, replaced by the next key; the boot world). A discrete choice, fixed size.
 - KNOB 1: the active FX effect's dry/wet intensity (`gm_fx_int`; no word, just a
   1-pixel white bar near the bottom with both end pixels always lit and
   the fill between them proportional to the intensity;
@@ -251,7 +253,8 @@ they sharpen), SCL steps to the next
 scale (it used to flip the world; that trick is gone), ENV cycles
 the note envelope's DEC/SUS/REL (the attack stays the family's; DEC and
 REL are times, index 0 = 1 ms to 127 = 10 s): SHORT
-staccato {24, 18, 40}, MID {60, 55, 88}, OPEN {105, 115, 127}, then OFF
+staccato {24, 22, 40} with the attack forced to 0 (DREAM's family attack
+would swallow the transient), MID {60, 55, 88}, OPEN {105, 115, 127}, then OFF
 restores the family's own (`GM_ENV_OVERRIDE` beside `GM_FAM_ENV` in
 geomode.c; `gm_env_apply()` writes it to every track at once, so notes
 already ringing bend with the switch; TINE is FM6, whose patch envelopes

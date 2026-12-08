@@ -2158,8 +2158,11 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    s = gm_spawn_paint(li, tli, n, vel, x, y, vx, vy, 0u,
-                       gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
+    {   /* every spawn rotates randomly through the seven paints, so the colour is never just the key's pot */
+        uint32_t paint = (li + gm_rnd() % GM_NPAINT) % GM_NPAINT;
+        s = gm_spawn_paint(paint, tli, n, vel, x, y, vx, vy, 0u,
+                           gm_ctl.mood == 2u ? (uint32_t)GM_RADU(paint) * 140u / 100u : 0u, 0u, 0u);
+    }
     if (s == NS)
         return;
     if (hold) {
@@ -2288,8 +2291,11 @@ static void gm_arp_step(void)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    s = gm_spawn_paint(li, li, n, vel, x, y, vx, vy, 0u,
-                       gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
+    {   /* the arp's blobs rotate through the paints too (see gm_trigger) */
+        uint32_t paint = (li + gm_rnd() % GM_NPAINT) % GM_NPAINT;
+        s = gm_spawn_paint(paint, li, n, vel, x, y, vx, vy, 0u,
+                           gm_ctl.mood == 2u ? (uint32_t)GM_RADU(paint) * 140u / 100u : 0u, 0u, 0u);
+    }
     if (s != NS) {
         gm[s].tapped = 1;
         gm[s].tap_off = fm1_ms + gm_ctl.tap;
@@ -2470,7 +2476,7 @@ static const uint8_t GM_FAM_ENV[4][4] = {                /* ATK DEC SUS REL, per
 static const uint8_t GM_ENV_OVERRIDE[3][3] = {           /* ENV button's DEC SUS REL; the attack stays the family's.
                                                         * DEC/REL are times (tools/gen_tables.py: index 0 = 1 ms, 127 = 10 s
                                                         * nominal): DEC is the ms to settle to SUS, REL the ms release tail */
-    {24u, 18u, 40u},                                     /* SHORT: ~7 ms settle to 14%, ~19 ms release (a brief ping, not a click) */
+    {24u, 22u, 40u},                                     /* SHORT: ~7 ms settle to 17%, ~19 ms release (a brief ping, not a click); attack forced to 0 below */
     {60u, 55u, 88u},                                     /* MID: ~80 ms settle to 43%, ~0.6 s release */
     {105u, 115u, 127u},                                  /* OPEN: slow settle to 90%, 10 s release */
 };
@@ -2490,6 +2496,9 @@ static void gm_env_apply(void)                           /* write the ENV mode's
             trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 4u][2];
             trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 4u][3];
         }
+        trk[i].p[P_ATK] = gm_ctl.env_mode == 1u ? 0 : GM_FAM_ENV[gm_ctl.family % 4u][0];
+        /* SHORT's attack is forced to 0: DREAM's family attack (30, ~9 ms) would swallow the transient
+         * before its fast decay even starts */
         if (gm_ctl.family == 2u)                         /* TINE (FM6): bend the patch envelopes instead (see GM_ENV_MEG) */
             trk[i].p[P_E4] = GM_ENV_MEG[gm_ctl.env_mode & 3u];
     }
@@ -2958,9 +2967,9 @@ void geomode_init(void)
     gm_ctl.echo = 36;                                    /* KNOB 2 echo default */
     gm_ctl.size = 54;                                    /* was 40 at the old resolution; at SXN=4 the shapes
                                                            * need the extra size to read as their polygons */
-    gm_ctl.mood = 1;
+    gm_ctl.mood = 2;                                       /* boot world: none (one still centre shape); ALGORITHM turns to carousel/bounce */
     gm_ctl.auto_on = 0;                                    /* silent at boot: nothing spawns until a hand plays (ARP turns the rain on) */
-    gm_set_bg(1u);
+    gm_set_bg(2u);
     gm_next_hit = 0;
     gm_fx_mode = 0;                                      /* plain black sheet until the FX button is tapped */
     gm_loop_state = 0;

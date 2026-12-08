@@ -11,7 +11,7 @@ For grown-ups, every knob does one thing you can see or hear:
 | Control | What happens |
 | --- | --- |
 | SELECT | Tempo in BPM (40 to 240), shown as a number at the bottom. Blobs move faster or slower with it, and the REC loop is one bar at that tempo. Eight tiny colour squares along the very bottom tick through the bar's quavers in blob colours, always looping: tap REC when the first square lights to start on the bar. |
-| ALGORITHM | The world: carousel (shapes ride an evenly spaced ring turning slowly around the centre), bounce (wall hits play only the root or the fifth), or none (one still large shape at the centre, shapes never meet). |
+| ALGORITHM | The world: carousel (shapes ride an evenly spaced ring turning slowly around the centre), bounce (wall hits play only the root or the fifth), or none (one still large shape at the centre, shapes never meet). None is where the toy boots. |
 | PRESETS | The one sound for every key: ROUND (sine), PLUCK (triangle, at boot), TINE (FM tine EP), DREAM (soft pad). The whole keyboard changes together. |
 | KNOB 1 | The active FX effect's dry/wet intensity, shown as a little 1-pixel bar along the bottom (end pixels always lit, filled between); shapes always spawn at the smallest size. With the effects off, twisting it switches the first effect (LOW) on. |
 | KNOB 2 | Echo: how much delay and reverb wet signal (QUIET to ECHO!). The reverb is a hall (long tail). Blobs live about 18 seconds. |
