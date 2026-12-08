@@ -938,7 +938,7 @@ static struct {
     int16_t size;                                        /* percent: blob size, locked at 40 */
     uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
     uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
-    uint8_t freeze, flip, auto_on, seq_on, arp_mode;     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles) */
+    uint8_t freeze, flip, auto_on, seq_on, arp_mode;     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles); seq_on: 0 off, 1 beat, 2 bossa (SEQ cycles) */
     uint8_t env_mode;                                    /* ENV button: 0 off (family envelope), 1 staccato, 2 mid, 3 open */
     uint32_t wiggle_until, last_hand, next_auto;
 } gm_ctl;
@@ -1089,12 +1089,19 @@ static uint16_t gm_loop_pos;
 volatile uint32_t gm_kick_due = 0xFFFFFFFFu;             /* next grid beat (fm1_ms); fx.c consumes it */
 static uint32_t gm_kick_bpm_seen;                        /* bpm the publisher last saw: a change skips the upcoming kick (below) */
 static uint32_t gm_kick_hold;                           /* 1 while a post-tempo-change skip holds its published due */
-static uint32_t gm_seq_due_after(uint32_t now)           /* first beat boundary strictly after now, exact to the SELECT bpm */
+/* the bossa kick pattern over one bar of semiquavers (16ths): hits at steps 0, 3, 6, 10, 12 */
+#define GM_BOSSA_MASK 0x1449u
+static uint32_t gm_kick_next_due(uint32_t now)           /* first kick boundary strictly after now, exact to the SELECT bpm:
+                                                            every beat in mode 1, the next bossa-pattern semiquaver in mode 2 */
 {
     uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
-    uint32_t a = now / 60000u, b = now % 60000u;         /* 32-bit decomposition: now*bpm would overflow, and */
-    uint32_t k = a * bpm + (b * bpm) / 60000u + 1u;      /* the 64-bit div helper is not linked in this build */
-    return (k / bpm) * 60000u + ((k % bpm) * 60000u) / bpm;
+    uint32_t rate = gm_ctl.seq_on == 2u ? bpm * 4u : bpm;
+    uint32_t a = now / 60000u, b = now % 60000u;         /* 32-bit decomposition: now*rate would overflow, and */
+    uint32_t k = a * rate + (b * rate) / 60000u + 1u;    /* the 64-bit div helper is not linked in this build */
+    if (gm_ctl.seq_on == 2u)
+        while (!((GM_BOSSA_MASK >> (k & 15u)) & 1u))
+            k++;
+    return (k / rate) * 60000u + ((k % rate) * 60000u) / rate;
 }
 static uint16_t gm_loop_bpm;                             /* SELECT bpm when the recording was made */
 static uint32_t gm_loop_ref_ms(void)                     /* two bars at the recording tempo */
@@ -2576,16 +2583,20 @@ void geomode_keys(uint32_t cur, uint32_t ch)
  * other's voices. Families: ROUND (sine, opened up), PLUCK (triangle,
  * the boot sound), TINE (FM6 tine EP: the bell's softer cousin, kept
  * for its difference from the others), DREAM (soft pad), SINE (analog
- * sine key: the gentle one, no bell anywhere near it). */
-static const uint8_t GM_FAM_ENV[5][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
+ * sine key: the gentle one, no bell anywhere near it), PWM (analog PWM
+ * strings) and STRINGS (analog strings). ROUND is a re-voiced SUB BASS,
+ * not a preset of its own. */
+static const uint8_t GM_FAM_ENV[7][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
     {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u}, {0u, 45u, 85u, 45u},
+    {20u, 45u, 90u, 50u}, {40u, 50u, 95u, 65u},
 };
-static const uint8_t GM_ENV_SHORT[5][3] = {              /* SHORT's DEC SUS REL per family (ROUND, PLUCK, TINE, DREAM, SINE);
+static const uint8_t GM_ENV_SHORT[7][3] = {              /* SHORT's DEC SUS REL per family (ROUND, PLUCK, TINE, DREAM, SINE, PWM, STRINGS);
                                                         * DEC/REL are times (tools/gen_tables.py: index 0 = 1 ms, 127 = 10 s
                                                         * nominal): DEC settles to SUS, REL is the release tail. PLUCK and
                                                         * DREAM need a longer fall and more sustain to stay musical;
                                                         * ROUND and TINE keep the brief ping. Attack forced to 0 below */
     {24u, 22u, 40u}, {55u, 30u, 55u}, {24u, 22u, 40u}, {70u, 35u, 60u}, {40u, 28u, 50u},
+    {45u, 30u, 55u}, {60u, 35u, 65u},
 };
 static const uint8_t GM_ENV_OVERRIDE[2][3] = {           /* MID, OPEN's DEC SUS REL */
     {60u, 55u, 88u},                                     /* MID: ~80 ms settle to 43%, ~0.6 s release */
@@ -2599,19 +2610,19 @@ static void gm_env_apply(void)                           /* write the ENV mode's
     uint32_t i;
     for (i = 0; i < 5u; i++) {
         if (gm_ctl.env_mode == 1u) {
-            trk[i].p[P_DEC] = GM_ENV_SHORT[gm_ctl.family % 5u][0];
-            trk[i].p[P_SUS] = GM_ENV_SHORT[gm_ctl.family % 5u][1];
-            trk[i].p[P_REL] = GM_ENV_SHORT[gm_ctl.family % 5u][2];
+            trk[i].p[P_DEC] = GM_ENV_SHORT[gm_ctl.family % 7u][0];
+            trk[i].p[P_SUS] = GM_ENV_SHORT[gm_ctl.family % 7u][1];
+            trk[i].p[P_REL] = GM_ENV_SHORT[gm_ctl.family % 7u][2];
         } else if (gm_ctl.env_mode >= 2u && gm_ctl.env_mode <= 3u) {
             trk[i].p[P_DEC] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][0];
             trk[i].p[P_SUS] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][1];
             trk[i].p[P_REL] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][2];
         } else {
-            trk[i].p[P_DEC] = GM_FAM_ENV[gm_ctl.family % 5u][1];
-            trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 5u][2];
-            trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 5u][3];
+            trk[i].p[P_DEC] = GM_FAM_ENV[gm_ctl.family % 7u][1];
+            trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 7u][2];
+            trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 7u][3];
         }
-        trk[i].p[P_ATK] = gm_ctl.env_mode == 1u ? 0 : GM_FAM_ENV[gm_ctl.family % 5u][0];
+        trk[i].p[P_ATK] = gm_ctl.env_mode == 1u ? 0 : GM_FAM_ENV[gm_ctl.family % 7u][0];
         /* SHORT's attack is forced to 0: DREAM's family attack (30, ~9 ms) would swallow the transient
          * before its fast decay even starts */
         if (gm_ctl.family == 2u)                         /* TINE (FM6): bend the patch envelopes instead (see GM_ENV_MEG) */
@@ -2620,15 +2631,15 @@ static void gm_env_apply(void)                           /* write the ENV mode's
 }
 static void gm_apply_family(uint32_t fam, uint32_t at_init)
 {
-    static const uint8_t ENG[5] = {0u, 0u, 12u, 0u, 0u}; /* ANALOG, ANALOG, FM6, ANALOG, ANALOG */
-    static const uint8_t PR[5] = {7u, 8u, 0u, 1u, 5u};   /* SUB BASS, PLUCK, TINE EP, SOFT PAD, SINE KEY */
-    static const int8_t WAVE[5] = {3, 2, -1, -1, 3};     /* sine, triangle, FM patch, pad's saw, sine */
-    static const uint8_t CUT[5] = {92u, 80u, 0u, 0u, 0u};/* ROUND's SUB BASS preset sits at 40: too dark */
-    static const uint8_t RES[5] = {14u, 0u, 0u, 0u, 0u}; /* a gentle presence peak for ROUND */
-    static const uint8_t OMIX[5] = {20u, 0u, 0u, 0u, 0u};/* ROUND: a whisper of the detuned second osc */
-    static const uint8_t ODTN[5] = {5u, 0u, 0u, 0u, 0u};
+    static const uint8_t ENG[7] = {0u, 0u, 12u, 0u, 0u, 0u, 0u}; /* ANALOG, ANALOG, FM6, ANALOG, ANALOG, ANALOG, ANALOG */
+    static const uint8_t PR[7] = {7u, 8u, 0u, 1u, 5u, 3u, 11u};   /* SUB BASS, PLUCK, TINE EP, SOFT PAD, SINE KEY, PWM STR, STRINGS */
+    static const int8_t WAVE[7] = {3, 2, -1, -1, 3, -1, -1};     /* sine, triangle, FM patch, pad's saw, sine, preset's PWM, preset's saw */
+    static const uint8_t CUT[7] = {92u, 80u, 0u, 0u, 0u, 0u, 0u};/* ROUND's SUB BASS preset sits at 40: too dark */
+    static const uint8_t RES[7] = {14u, 0u, 0u, 0u, 0u, 0u, 0u}; /* a gentle presence peak for ROUND */
+    static const uint8_t OMIX[7] = {20u, 0u, 0u, 0u, 0u, 0u, 0u};/* ROUND: a whisper of the detuned second osc */
+    static const uint8_t ODTN[7] = {5u, 0u, 0u, 0u, 0u, 0u, 0u};
     uint32_t i;
-    fam %= 5u;
+    fam %= 7u;
     gm_ctl.family = (uint8_t)fam;
     for (i = 0; i < 5u; i++) {
         track_t *t = &trk[i];
@@ -2725,12 +2736,12 @@ static void gm_knobs(void)
     d = panel_enc(EN_PRESET);                        /* PRESETS: the one sound for every key */
     if (d) {
         int32_t f = (int32_t)gm_ctl.family + (d > 0 ? 1 : -1);
-        gm_apply_family((uint32_t)((f % 5 + 5) % 5), 0u);
+        gm_apply_family((uint32_t)((f % 7 + 7) % 7), 0u);
         for (i = 0; i < (int32_t)NS; i++)
             if (gm[i].live)
                 gm[i].scv += 110;                       /* every blob pops when the sound changes */
         {
-            static const char *const FAM_WORD[5] = {"ROUND", "PLUCK", "TINE", "DREAM", "SINE"};
+            static const char *const FAM_WORD[7] = {"ROUND", "PLUCK", "TINE", "DREAM", "SINE", "PWM", "STRINGS"};
             gm_say(FAM_WORD[gm_ctl.family]);
         }
     }
@@ -2846,8 +2857,10 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 if (gm_arp_prevz[z]) { gm_q_off(&trk[z], (uint8_t)gm_arp_prevz[z]); gm_arp_prevz[z] = 0; }
         }
     }
-    if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: a 707-style kick on every beat, tempo-locked */
-        gm_ctl.seq_on = gm_ctl.seq_on ? 0u : 1u;         /* (the due time is published every frame, below) */
+    if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: kick pattern cycle off / every beat / bossa, tempo-locked */
+        static const char *const SEQ_WORD[3] = {"OFF", "BEAT", "BOSSA"};
+        gm_ctl.seq_on = (uint8_t)((gm_ctl.seq_on + 1u) % 3u);   /* (the due time is published every frame, below) */
+        gm_say(SEQ_WORD[gm_ctl.seq_on]);
     }
     if ((p >> panel.btn[B_FX]) & 1u) {                  /* next cellular sheet, with its fixed effect (fx.c); the eighth tap is none */
         static const char *const FX_WORD[8] = {"NONE", "LOW", "SPIN", "SLOP", "DIRT", "VOWEL", "CRUNCH", "STUTTER"};
@@ -3013,10 +3026,15 @@ static void gm_leds(void)
     if (gm_ctl.auto_on || gm_loop_state == 2u)           /* SMK: PLAY's own (green) LED */
         led_put(nl, panel.btn[B_PLAY], 1);
 #endif
-    if (gm_ctl.seq_on) {                                  /* SEQ flashes on every beat, so the kick's home is easy to find */
+    if (gm_ctl.seq_on) {                                  /* SEQ flashes on every kick, so the kick's home is easy to find */
         uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u, now = fm1_ms;
-        uint32_t k = (now / 60000u) * bpm + ((now % 60000u) * bpm) / 60000u;   /* beat index on the kick grid */
-        uint32_t due = (k / bpm) * 60000u + ((k % bpm) * 60000u) / bpm;        /* that beat's boundary, exact to the bpm */
+        uint32_t rate = gm_ctl.seq_on == 2u ? bpm * 4u : bpm;
+        uint32_t k = (now / 60000u) * rate + ((now % 60000u) * rate) / 60000u;   /* current grid step's index */
+        uint32_t due;
+        if (gm_ctl.seq_on == 2u)
+            while (!((GM_BOSSA_MASK >> (k & 15u)) & 1u))
+                k--;                                      /* back to the last pattern hit */
+        due = (k / rate) * 60000u + ((k % rate) * 60000u) / rate;        /* that hit's boundary, exact to the bpm */
         if (now - due < 120u)
             led_put(nl, panel.btn[B_SEQ], 1);
     }
@@ -3192,13 +3210,13 @@ int geomode_frame(void)
        not been consumed yet: that would swallow a beat */
     {
         uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
-        uint32_t want = gm_ctl.seq_on ? gm_seq_due_after(now) : 0xFFFFFFFFu;
+        uint32_t want = gm_ctl.seq_on ? gm_kick_next_due(now) : 0xFFFFFFFFu;
         uint32_t cur = gm_kick_due;
         if (bpm != gm_kick_bpm_seen) {                    /* tempo changed: always skip the upcoming kick rather than
                                                              * re-grid onto a boundary that lands as a glitch retrigger */
             gm_kick_bpm_seen = bpm;
             if (gm_ctl.seq_on) {
-                want = gm_seq_due_after(want + 1u);       /* the beat after the upcoming one (due_after of a floored boundary returns it again, hence +1) */
+                want = gm_kick_next_due(want + 1u);       /* the kick after the upcoming one (next_due of a floored boundary returns it again, hence +1) */
                 gm_kick_hold = 1u;
                 gm_kick_due = want;
                 cur = want;

@@ -206,7 +206,8 @@ No said word contains a W (the 4x5 W glyph reads as H): the words are TURTLE
 and TONE where an earlier build said SLOW and WHOLE.
 - PRESETS: the one sound for every key: ROUND (sine), PLUCK (triangle, the
   boot sound), TINE (FM6 tine EP, replacing the harsher FM bell), DREAM
-  (soft pad) or SINE (analog sine key), applied identically to
+  (soft pad), SINE (analog sine key), PWM (analog PWM strings) or STRINGS
+  (analog strings), applied identically to
   every track by `gm_apply_family()`. Every blob pops when it changes.
 
 Buttons: PLAY stops or starts the REC loop (paused in state 3, resumed
@@ -230,11 +231,12 @@ played so notes joining or leaving the set never restart the pattern,
 and resting on any pitch already ringing from a hand or the frozen
 chord instead of doubling it; wall bounces never come through
 `gm_trigger`, so they still sound on their own),
-SEQ toggles a tempo-locked every-beat kick
-(synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
-tempo change never fires it early, independent of the loop; its light
-flashes for 120 ms on each beat while it runs; a tempo change always
-skips the upcoming kick, publishing the beat after it instead),
+SEQ cycles the kick pattern off / every beat / bossa
+(1001001000101000 over the bar's semiquavers; synthesized in fx.c from
+`gm_kick_trig`, scheduled by due time so a tempo change never fires it
+early, independent of the loop; its light flashes for 120 ms on each
+kick while it runs; a tempo change always skips the upcoming kick,
+publishing the next hit after it instead),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
 with a resonant 4-pole low-pass (KNOB 1 sweeps it exponentially from

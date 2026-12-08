@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.30 · Elephant · December 8, 2026
+
+- Two more sounds join PRESETS from the analog engine's own list: PWM (soft PWM strings) and STRINGS.
+  Seven families now, a handful of table bytes each.
+- SEQ cycles three kick patterns now: off, every beat, and bossa (hits on semiquavers 0, 3, 6, 10, 12 of the bar).
+
 ## 5.29 · Elephant · December 8, 2026
 
 - The vowel fit stopped shrieking: with the cascaded stages its damping went from the old single-stage
