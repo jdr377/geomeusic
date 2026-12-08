@@ -253,6 +253,7 @@ typedef struct {
     uint32_t born, hit, tap_off, touch, trail, life;    /* life: ms from full opacity to gone */
     uint16_t op;                                         /* opacity, Q8: 255 << 8 at birth */
     uint8_t ang, paint, voice, pvoice, live, note, vel, vel0, tapped, quiet;   /* pvoice: track sounding the tap (4 after a wall hit); vel0: spawn velocity, vel decays per hit */
+    uint8_t pal;                                       /* this spawn's random palette entry (display colour; paint above is only the mixing game) */
     uint8_t nv, dform, orb_ok;                           /* display form drawn for this note's whole life; carousel state */
     int16_t v[GMV][2];
 } gm_shape_t;
@@ -263,7 +264,7 @@ static volatile struct { uint8_t note, touched; } gm_vis;
 
 /* one 16-bit mask per shape and cell for the row being drawn */
 static uint16_t gm_rowmask[NS][GW];
-static uint16_t gm_edge[NS][GW];                            /* per-shape 1 px outline bits (inside the shape, a 4-neighbour outside it), stamped by gm_raster_row, drawn black by gm_composite */
+static uint16_t gm_edge[NS][GW];                            /* per-shape 2 px outline bits (inside pixels within Chebyshev 2 of outside), stamped by gm_raster_row, drawn black by gm_composite */
 /* composited pixels for one row of cells, packed into runs before blitting */
 static uint16_t gm_cellpx[GW][SPN] __attribute__((section(".pool")));
 /* what was last on screen, per cell: a hash of the masks and tints */
@@ -1479,53 +1480,41 @@ static void gm_raster_row(uint32_t y)
         for (sy = 0; sy < SXN; sy++)
             if (phave[sy])
                 gm_span(gm_rowmask[i], xa[sy], xb[sy], sy * SXN, bit, c0, c1);
-        /* the 1 px outline: span ends, and pixels whose above/below neighbour falls outside the shape */
+        /* the 2 px outline: the first/last two inside pixels of each span, and pixels within Chebyshev 2
+         * of a neighbouring row's span edge (neighbour row = sy+d for d -2..2 apart from the row itself;
+         * a pixel is outlined by that row when it falls outside the row's span shrunk by 1 px each side) */
         for (sy = 0; sy < SXN; sy++) {
-            int32_t prlo = 0, prhi = 0, nxlo = 0, nxhi = 0;
-            uint32_t have_pr, have_nx;
+            int32_t dd;
             if (!phave[sy])
                 continue;
-            if (sy) {
-                have_pr = phave[sy - 1u];
-                prlo = plo[sy - 1u];
-                prhi = phi[sy - 1u];
-            } else if (y) {
-                int32_t xs[GMV];
-                have_pr = gm_crossings(i, (int32_t)(y * 16u) - (int32_t)UPS + (int32_t)(UPS / 2u), xs) >= 2u;
-                if (have_pr) {
-                    int32_t lo2 = xs[0] - (int32_t)(UPS / 2u), hi2 = xs[1] - (int32_t)(UPS / 2u);
-                    prlo = lo2 >= 0 ? (lo2 + (int32_t)UPS - 1) / (int32_t)UPS : lo2 / (int32_t)UPS;
-                    prhi = hi2 >= 0 ? hi2 / (int32_t)UPS : -((-hi2 + (int32_t)UPS - 1) / (int32_t)UPS);
+            gm_edge_range(i, bit, sy, plo[sy], plo[sy] + 1);
+            gm_edge_range(i, bit, sy, phi[sy] - 1, phi[sy]);
+            for (dd = -2; dd <= 2; dd++) {
+                int32_t nlo = 0, nhi = 0, rowpx;
+                uint32_t have_nr;
+                if (!dd)
+                    continue;
+                rowpx = (int32_t)(y * SXN + sy) + dd;
+                if (rowpx >= (int32_t)(y * SXN) && rowpx < (int32_t)((y + 1u) * SXN)) {
+                    have_nr = phave[rowpx - (int32_t)(y * SXN)];
+                    nlo = plo[rowpx - (int32_t)(y * SXN)];
+                    nhi = phi[rowpx - (int32_t)(y * SXN)];
+                } else if (rowpx >= 0 && rowpx < (int32_t)(GH * SXN)) {
+                    int32_t xs[GMV];
+                    have_nr = gm_crossings(i, rowpx * (int32_t)UPS + (int32_t)(UPS / 2u), xs) >= 2u;
+                    if (have_nr) {
+                        int32_t lo2 = xs[0] - (int32_t)(UPS / 2u), hi2 = xs[1] - (int32_t)(UPS / 2u);
+                        nlo = lo2 >= 0 ? (lo2 + (int32_t)UPS - 1) / (int32_t)UPS : lo2 / (int32_t)UPS;
+                        nhi = hi2 >= 0 ? hi2 / (int32_t)UPS : -((-hi2 + (int32_t)UPS - 1) / (int32_t)UPS);
+                    }
+                } else
+                    have_nr = 0;
+                if (!have_nr)
+                    gm_edge_range(i, bit, sy, plo[sy], phi[sy]);
+                else {
+                    gm_edge_range(i, bit, sy, plo[sy], nlo + 1 < phi[sy] ? nlo + 1 : phi[sy]);
+                    gm_edge_range(i, bit, sy, nhi - 1 > plo[sy] ? nhi - 1 : plo[sy], phi[sy]);
                 }
-            } else
-                have_pr = 0;
-            if (sy + 1u < SXN) {
-                have_nx = phave[sy + 1u];
-                nxlo = plo[sy + 1u];
-                nxhi = phi[sy + 1u];
-            } else if (y + 1u < GH) {
-                int32_t xs[GMV];
-                have_nx = gm_crossings(i, (int32_t)((y + 1u) * 16u + UPS / 2u), xs) >= 2u;
-                if (have_nx) {
-                    int32_t lo2 = xs[0] - (int32_t)(UPS / 2u), hi2 = xs[1] - (int32_t)(UPS / 2u);
-                    nxlo = lo2 >= 0 ? (lo2 + (int32_t)UPS - 1) / (int32_t)UPS : lo2 / (int32_t)UPS;
-                    nxhi = hi2 >= 0 ? hi2 / (int32_t)UPS : -((-hi2 + (int32_t)UPS - 1) / (int32_t)UPS);
-                }
-            } else
-                have_nx = 0;
-            gm_edge_range(i, bit, sy, plo[sy], plo[sy]);
-            gm_edge_range(i, bit, sy, phi[sy], phi[sy]);
-            if (!have_pr)
-                gm_edge_range(i, bit, sy, plo[sy], phi[sy]);
-            else {
-                gm_edge_range(i, bit, sy, plo[sy], prlo - 1 < phi[sy] ? prlo - 1 : phi[sy]);
-                gm_edge_range(i, bit, sy, prhi + 1 > plo[sy] ? prhi + 1 : plo[sy], phi[sy]);
-            }
-            if (!have_nx)
-                gm_edge_range(i, bit, sy, plo[sy], phi[sy]);
-            else {
-                gm_edge_range(i, bit, sy, plo[sy], nxlo - 1 < phi[sy] ? nxlo - 1 : phi[sy]);
-                gm_edge_range(i, bit, sy, nxhi + 1 > plo[sy] ? nxhi + 1 : plo[sy], phi[sy]);
             }
         }
     }
@@ -1603,6 +1592,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
     /* who covers this cell? (collected first; the paint pots are only
        mixed on the slow path, which most cells no longer take) */
     uint16_t shapem[NS], shapedge[NS];
+    uint8_t shapepal[NS];
     uint32_t shapet[NS], nshape = 0;
     {
         uint32_t pr = gm_present[cx];
@@ -1611,6 +1601,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
             pr &= pr - 1u;
             shapem[nshape] = gm_rowmask[i][cx];
             shapedge[nshape] = gm_edge[i][cx];
+            shapepal[nshape] = gm[i].pal;
             shapet[nshape] = gm_tint[i];
             nshape++;
         }
@@ -1630,14 +1621,14 @@ static void gm_composite(uint32_t y, uint32_t cx)
         }
         if (nshape == 1u) {
             uint16_t s = ((shapet[0] >> 8) & 15u) == 7u ? gm_paint565s[7]   /* cross: pale stone */
-                                                         : gm_paint565s[(shapet[0] >> 12) & 7u];
+                                                         : gm_pal565s[shapepal[0] % gm_pal_use][1];   /* else its rolled palette entry */
             if (shapem[0] == (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u)) && !shapedge[0]) {   /* one blob, whole cell, no outline here */
                 for (fk = 0; fk < SPN; fk++)
                     gm_cellpx[cx][fk] = s;
                 return;
             }
             /* one blob, part of the cell (its edge): paint where it
-               covers (black on its 1 px outline), sheet where it does not */
+               covers (black on its 2 px outline), sheet where it does not */
             uint16_t m = shapem[0];
             for (fk = 0; fk < SPN; fk++)
                 gm_cellpx[cx][fk] = ((m >> fk) & 1u) ? ((shapedge[0] >> fk) & 1u ? 0u : s) : bg565;
@@ -1707,16 +1698,22 @@ static void gm_composite(uint32_t y, uint32_t cx)
     for (k = 0; k < SPN; k++) {
         uint32_t mask = (pr_[k] ? 1u : 0u) | (py_[k] ? 2u : 0u) | (pb_[k] ? 4u : 0u);
         uint32_t xonly = xon_[k] && mask;
-        uint32_t edge = 0;
-        if (mask) {   /* black outline where every covering shape has its edge here (union silhouette) */
+        uint32_t edge = 0, cover = 0, cover_pal = 0;
+        if (mask) {   /* black outline where every covering shape has its edge here (union silhouette);
+                         a pixel only one shape covers takes that shape's rolled palette colour */
             uint32_t sj;
             edge = 1u;
             for (sj = 0; sj < nshape; sj++)
                 if ((shapem[sj] >> k) & 1u) {
-                    if (!((shapedge[sj] >> k) & 1u)) { edge = 0; break; }
+                    cover++;
+                    cover_pal = shapepal[sj];
+                    if (!((shapedge[sj] >> k) & 1u)) edge = 0;
                 }
         }
-        gm_cellpx[cx][k] = edge ? 0u : xonly ? gm_paint565s[7] : mask ? gm_paint565s[GM_PAINT_OF_MASK[mask]] : bg565;
+        gm_cellpx[cx][k] = edge ? 0u : xonly ? gm_paint565s[7]
+                                            : mask ? (cover == 1u ? gm_pal565s[cover_pal % gm_pal_use][1]
+                                                                  : gm_paint565s[GM_PAINT_OF_MASK[mask]])
+                                                   : bg565;
     }
     if (ticker_cell) {                               /* the ticker paints over everything but the word */
         for (k = 0; k < SPN; k++)
@@ -1771,9 +1768,15 @@ static void gm_composite(uint32_t y, uint32_t cx)
                     uint32_t wv = gm_word_val(px, py);
                     if (wv)
                         out565 = swap16(GM_RGB(wv, wv, wv));
-                    else if (gm_word_px(px + 1, py) || gm_word_px(px - 1, py) ||
-                             gm_word_px(px, py + 1) || gm_word_px(px, py - 1))
-                        out565 = 0u;   /* the word's 1 px black outline */
+                    else {   /* the word's 2 px black outline: any glyph pixel within Chebyshev 2 */
+                        int32_t dx, dy;
+                        uint32_t near_glyph = 0;
+                        for (dy = -2; dy <= 2 && !near_glyph; dy++)
+                            for (dx = -2; dx <= 2; dx++)
+                                if ((dx || dy) && gm_word_px(px + dx, py + dy)) { near_glyph = 1; break; }
+                        if (near_glyph)
+                            out565 = 0u;
+                    }
                 }
                 if (bar_row) {
                     int32_t py = (int32_t)(y * SXN + (k / SXN));
@@ -1920,6 +1923,7 @@ static void gm_paint(void)
                     um |= gm_rowmask[i][cx];
                     sig = gm_hash(sig, i + 1u, gm_rowmask[i][cx], gm_tint[i]);
                     sig = gm_hash(sig, gm_edge[i][cx], gm_tint[i], i + 1u);   /* an outline change repaints too */
+                    sig = gm_hash(sig, gm[i].pal, gm_tint[i], i + 1u);       /* and a respawn's new palette colour */
                 }
                 if (sm)
                     sig = gm_hash(sig, 0xFFFFu, sm, gm_scope_lum | (gm_scope_hue() << 3));
@@ -2021,6 +2025,7 @@ static uint32_t gm_spawn_paint(uint32_t paint, uint32_t track, uint32_t note, ui
     l = &gm[s];
     memset(l, 0, sizeof *l);
     l->paint = (uint8_t)(paint % GM_NPAINT);
+    l->pal = (uint8_t)(gm_rnd() % gm_pal_use);          /* every spawn rolls a fresh palette entry for its display colour */
     l->dform = (uint8_t)(gm_rnd() % GM_NFORM);           /* this note's shape, drawn once, kept for life */
     l->voice = (uint8_t)track;
     l->pvoice = (uint8_t)track;
@@ -2252,8 +2257,9 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    {   /* every spawn rotates randomly through the seven paints, so the colour is never just the key's pot */
-        uint32_t paint = (li + gm_rnd() % GM_NPAINT) % GM_NPAINT;
+    {   /* the mixing game spawns a pure primary at random (never a mixture or mud, which used to take the
+           field); the display colour is a random palette entry rolled in gm_spawn_paint */
+        uint32_t paint = gm_rnd() % 3u;
         s = gm_spawn_paint(paint, tli, n, vel, x, y, vx, vy, 0u,
                            gm_ctl.mood == 2u ? (uint32_t)GM_RADU(paint) * 140u / 100u : 0u, 0u, 0u);
     }
@@ -2384,8 +2390,8 @@ static void gm_arp_step(void)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    {   /* the arp's blobs rotate through the paints too (see gm_trigger) */
-        uint32_t paint = (li + gm_rnd() % GM_NPAINT) % GM_NPAINT;
+    {   /* arp spawns roll a pure primary too (see gm_trigger) */
+        uint32_t paint = gm_rnd() % 3u;
         s = gm_spawn_paint(paint, li, n, vel, x, y, vx, vy, 0u,
                            gm_ctl.mood == 2u ? (uint32_t)GM_RADU(paint) * 140u / 100u : 0u, 0u, 0u);
     }

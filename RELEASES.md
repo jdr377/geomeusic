@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.22 · Elephant · December 8, 2026
+
+- The black outline is 2 pixels now, on polygons and words alike.
+- Spawned polygons roll a random palette colour outright, and the mixing game spawns pure primaries only.
+  Mud is no longer seeded straight into the field, so BOUNCE stops collapsing to brown and green.
+
 ## 5.21 · Elephant · December 8, 2026
 
 - Polygon edges are exact now. The solid-cell shortcut used spans from neighbouring rows and overpainted

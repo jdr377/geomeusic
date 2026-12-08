@@ -17,8 +17,9 @@ pitch repeats on the keyboard (checked for all seventeen scales: pentatonic
 spans MIDI 36 to 98, major and dorian 36 to 81, chromatic 36 to 62). The colour and sound
 still change at keys 9 and 18; only the pitch restart is gone. `gm_trigger()`
 plays the note on the pot's track and spawns a blob anywhere on the sheet
-(the blob's paint rotates randomly through all seven paints on each spawn,
-merges excepted, so colour is not tied to the key's pot):
+(the blob's display colour is a fresh random palette entry rolled in
+`gm_spawn_paint()`, and its mixing paint a random pure primary, so spawned
+mud no longer takes the field in BOUNCE):
 X and Y are both randomised on every spawn (nothing about the place depends
 on the note), so no key ever pops from precisely the same spot twice, and
 the direction and speed are random too. In the NONE world the spawn instead
@@ -303,7 +304,8 @@ Same renderer as the first build, new paint. The FM-1 has no frame buffer:
 `geomode.c` draws a 60 x 60 grid of cells, each 4 x 4 screen pixels. Shapes are
 flat polygons rasterised by scanline edge crossings into a coverage mask per
 cell (the solid-cell shortcut intersects all four row spans, so no row is
-painted outside the polygon); a 32-bit signature per cell hashes the masks
+painted outside the polygon, and each shape carries a 2-pixel black outline
+in a stamped edge mask); a 32-bit signature per cell hashes the masks
 and packed paint amounts, so unchanged cells cost nothing. Changed cells are packed into exact runs and blitted
 in strips into `gfx.c`'s `cv_px` while the last strip goes out on SPI. There are 24
 slots (all of them real blobs now, no splatter or ghosts; a spawn evicts the
