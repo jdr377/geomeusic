@@ -209,9 +209,11 @@ plays) and its red while paused); with
 no loop recorded PLAY toggles the gentle rain instead (the toy playing
 by itself: it rests while a hand plays and returns after 8 seconds
 quiet) and never sounds a note itself,
-whatever SEQ is doing, ARP toggles the arpeggio (held keys in turn,
-else a walk up the keyboard, one note per quaver on the ticker grid,
-the ARP light on while it runs), SEQ toggles a tempo-locked every-beat kick
+whatever SEQ is doing, ARP cycles the arpeggio mode (UP, DN, UPDN,
+RND, OFF) over the active notes — held keys plus any SAVE-frozen chord,
+one note per quaver on the ticker grid, the ARP light on while it runs
+(notes ride the background track at 55, one at a time, each with its
+blob), SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
 tempo change never fires it early, independent of the loop),
 FX cycles seven
@@ -237,10 +239,14 @@ they sharpen), SCL steps to the next
 scale like KNOB 1 (it used to flip the world; that trick is gone), ENV is three
 seconds of slow motion, LFO pops every blob, GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
-SAVE freezes motion (it snaps every blob to full size
+SAVE freezes motion and the held chord (it snaps every blob to full size
 first, and blobs spawned while frozen start full-size; frozen blobs used to
-stay at their mid-pop few pixels; its HOLD/GO words say which way it
-went, so a frozen field never reads as broken), EDIT drops a random blob, HOME stops every
+stay at their mid-pop few pixels; pitches under your fingers are
+snapshotted into `gm_hold_note`, so they keep ringing after you let go
+— that frozen chord is what the arpeggio works through with your hands
+off — and its HOLD/GO words say which way it went, so a frozen field
+never reads as broken; releasing SAVE stops the frozen notes, HOME
+stops them too), EDIT drops a random blob, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and

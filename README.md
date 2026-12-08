@@ -26,14 +26,14 @@ Buttons are poking toys:
 | PLAY | Stop or start the loop (from the top of the bar; the recording is kept, and the REC light blinks slowly while it is held stopped, PLAY's green light on while it plays and its red while held). With no loop recorded it starts or stops the gentle rain instead: the toy plays by itself, rests while you play, and comes back after 8 seconds quiet. It never sounds a note itself. |
 | REC | Record one bar of keys at the SELECT tempo, tap again to loop it forever. Note lengths are kept as held (a note still held at the barline is cut there). Light blinks while recording, stays on while looping. Tap REC while it loops to record a new bar. |
 | SEQ | Kick drum on every beat, tempo-locked to SELECT, on or off. |
-| ARP | Arpeggio on/off: steps through the keys you are holding (or walks up the keyboard if you hold none), one note per quaver at the SELECT tempo, each with its own blob. |
+| ARP | Arpeggio mode, cycling UP, DN, UPDN, RND, OFF: steps through the notes you are holding (or a chord frozen with SAVE), one note per quaver at the SELECT tempo, each with its own blob. |
 | FX | Cycles seven cellular sheets under the paint, each with its own fixed effect (rule 110 + resonant low-pass, 30 + phaser, 101 + tape flutter, 126 + distortion, 90 + vowel formant filter, 45 + bit-crush, 150 + stutter: the sound swells back up and fades away once per step in time with SELECT (a descending sawtooth each step), so KNOB 3 picks the step length — low is a quarter note, then eighth, semiquaver, and up top a 32nd; at zero it is off. Echo repeats ring out past the gate, so turn KNOB 4 up for repeats trailing behind the chops); tap round again to cycle, eighth tap is NONE: plain black sheet, no effect, and the pattern stops. The sheet scrolls four rows per beat at the SELECT tempo, on the same grid as the squares along the bottom. KNOB 3 at zero also turns any effect effectively off. |
 | SCL | Next scale, like KNOB 1 (says the scale word). |
 | ENV | Slow motion for three seconds. |
 | LFO | Pops every blob. |
 | EDIT | Drops one more blob, for a random key, any colour. |
 | GLO | Swaps the colour scheme: EARTH (the muted browns and greens the toy was born with), NEON (loud C64 brights) and DUST (pale dusty rose and sage). Tap to cycle; the sheet, paint and curve all recolour at once, and the pattern underneath does not change. |
-| SAVE | Freezes the picture at full size (it says HOLD, and SAVE stays lit); press again to go (GO). |
+| SAVE | Freezes the picture and the chord under your fingers (it says HOLD, and SAVE stays lit): let go and those notes keep ringing, ready for the arpeggio; press again to release them (GO). |
 | HOME | Stops every sounding note, clears all blobs and clears the REC loop. Nothing else. |
 | OCT- | Whole tune down two semitones. |
 | OCT+ | Whole tune up two semitones. |

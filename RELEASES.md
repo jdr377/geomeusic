@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.6 · Elephant · December 8, 2026
+
+- ARP works the notes you are actually playing now: pressing it cycles UP, DN, UPDN and RND over your held
+  keys (and any chord frozen with SAVE), one note per quaver, instead of rostering through the keyboard.
+- SAVE freezes the chord under your fingers as well as the picture: let go and those notes keep ringing
+  for the arpeggio to work through, and HOLD/GO still says which way it went.
+
 ## 5.5 · Elephant · December 8, 2026
 
 - LOW rings more now (less damping) and sweeps exponentially with its designed point at 400 Hz, so the sweet

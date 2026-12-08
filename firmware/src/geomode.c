@@ -929,7 +929,7 @@ static struct {
     int16_t size;                                        /* percent (KNOB 3): blob size, 40..136, boots at 40 */
     uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
     uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
-    uint8_t freeze, flip, auto_on, seq_on, arp_on;
+    uint8_t freeze, flip, auto_on, seq_on, arp_mode;     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles) */
     uint32_t slow_until, wiggle_until, last_hand, next_auto;
 } gm_ctl;
 static uint32_t gm_wob_amp(void)
@@ -1026,7 +1026,7 @@ static void gm_tempo_poll(void)
         for (x = 0; x < GW; x++)
             gm_sig[(GH - 1u) * GW + x] = 0;
         last = idx;
-        if (gm_ctl.arp_on)
+        if (gm_ctl.arp_mode)
             gm_arp_step();                               /* one arpeggio note per quaver, on the ticker's grid */
     }
 }
@@ -1156,6 +1156,7 @@ static const char *const GM_ROOT_WORD[24] = {
 };
 static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 2's root word */
 static uint8_t gm_key[27];
+static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
 static uint32_t gm_slot_of[27];
 /* Pitches a hand is holding right now (by MIDI note). voice.c's shared
  * voice budget skips these when it needs a victim (gm_protect_note in
@@ -1166,9 +1167,12 @@ static void gm_protect_refresh(void)
 {
     uint32_t k;
     memset((void *)gm_protect_note, 0, sizeof gm_protect_note);
-    for (k = 0; k < 27u; k++)
+    for (k = 0; k < 27u; k++) {
         if (gm_key[k])
             gm_protect_note[gm_key[k]] = 1u;
+        if (gm_hold_note[k])
+            gm_protect_note[gm_hold_note[k]] = 1u;       /* a frozen chord's voices are not shed either */
+    }
 }
 /* Is slot s the live blob of a hand-held key? (A tapped blob that later
  * recycled the slot does not count: held blobs are never tapped.) */
@@ -2080,27 +2084,59 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
     }
 }
 
-/* The arpeggio (ARP button): one note per quaver on the tempo grid, stepping through the keys a hand
- * is holding in ascending order; with nothing held it walks up the keyboard instead, so the toy plays
- * a rising figure by itself. Notes are background-quiet like the rain (55), each with its blob; a pitch
- * a hand already owns sounds on the background track (track 4) so the held note keeps ringing untouched. */
-static uint32_t gm_arp_idx;
+/* The arpeggio (ARP button cycles off/up/down/up-down/random): one note per quaver on the tempo grid,
+ * stepping through the ACTIVE notes only — keys a hand is holding, plus a SAVE-frozen chord (see
+ * gm_hold_note) — in the mode's order. With nothing active it rests. Arp notes are background-quiet
+ * like the rain (55) and ride track 4 as one voice at a time (each step releases the last), so a pitch
+ * a hand owns keeps ringing untouched underneath; each note pops its blob like any other. */
+static uint32_t gm_arp_idx, gm_arp_prev;
 static void gm_arp_step(void)
 {
-    uint32_t held[27], nh = 0, k, kk, n;
-    if (gm_ctl.freeze)
+    uint32_t akeys[27], pitches[27], nh = 0, k, idx, kk, n, li;
+    int32_t x, y, vx, vy;
+    uint32_t s;
+    for (k = 0; k < 27u; k++) {
+        uint32_t p = gm_key[k] ? gm_key[k] : gm_hold_note[k];
+        if (p) {
+            akeys[nh] = k;
+            pitches[nh] = p;
+            nh++;
+        }
+    }
+    if (!nh)
         return;
-    for (k = 0; k < 27u; k++)
-        if (gm_key[k])
-            held[nh++] = k;
-    kk = nh ? held[gm_arp_idx % nh] : gm_arp_idx % 27u;
+    switch (gm_ctl.arp_mode) {
+    case 2u: idx = nh - 1u - (gm_arp_idx % nh); break;              /* down */
+    case 3u: {                                                     /* up/down, endpoints once a turn */
+        uint32_t period = nh > 1u ? 2u * nh - 2u : 1u, ph = gm_arp_idx % period;
+        idx = ph < nh ? ph : period - ph;
+        break; }
+    case 4u: idx = gm_rnd() % nh; break;                           /* random */
+    default: idx = gm_arp_idx % nh; break;                         /* up */
+    }
     gm_arp_idx++;
-    n = gm_note_key(kk);
-    if (gm_note_held(n)) {
-        gm_q_on(&trk[4], n, 55u);
-        gm_trigger(kk, 0, 0);                          /* the silent path: blob pops, the gate later releases track 4 */
-    } else
-        gm_trigger(kk, 0, 1);                          /* the rain's terms: quieter than a hand, blob and sound together */
+    kk = akeys[idx];
+    n = pitches[idx];
+    li = kk / 9u;
+    if (gm_arp_prev && gm_arp_prev != n)
+        gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
+    gm_q_on(&trk[4], n, 55u);
+    gm_arp_prev = n;
+    gm_key_pos(kk, &x, &y, &vx, &vy);
+    if (gm_ctl.mood == 2u) {                                       /* none: one large shape at a time, at the centre */
+        uint32_t i2;
+        for (i2 = 0; i2 < NS; i2++)
+            if (!gm_slot_is_held(i2))
+                gm_release_shape(i2);
+    }
+    s = gm_spawn_paint(li, li, n, 55u, x, y, vx, vy, 0u,
+                       gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
+    if (s != NS) {
+        gm[s].tapped = 1;
+        gm[s].tap_off = fm1_ms + gm_ctl.tap;                       /* the gate release on the zone track is a harmless no-op; track 4 releases at the next step */
+    }
+    gm_vis.note = (uint8_t)kk;
+    gm_vis.touched = 1;
 }
 
 /* two blobs meet: same paint feeds, mud eats, otherwise they mix.
@@ -2227,7 +2263,8 @@ void geomode_keys(uint32_t cur, uint32_t ch)
         } else if (gm_key[k]) {
             uint32_t deg, li, s;
             li = gm_group(k, &deg);
-            gm_q_off(&trk[li], gm_key[k]);
+            if (!(gm_ctl.freeze && gm_hold_note[k] == gm_key[k]))   /* a SAVE-frozen chord note keeps ringing after the hand lets go */
+                gm_q_off(&trk[li], gm_key[k]);
             s = gm_slot_of[k];
             if (s < NS && gm[s].live && gm[s].note == gm_key[k] && gm[s].tapped) {
                 gm_q_off(&trk[gm[s].pvoice], gm[s].note);
@@ -2472,13 +2509,16 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         }
         /* SEQ kick either way */
     }
-    if ((p >> panel.btn[B_ARP]) & 1u) {                 /* ARP: arpeggio on/off (one note per quaver: held keys in turn, else a walk up the keyboard) */
-        gm_ctl.arp_on = gm_ctl.arp_on ? 0u : 1u;
-        if (gm_ctl.arp_on) {
-            gm_say("ARP");
-            gm_blip_play(4u, 76u, 60u, 140u);
-        } else
+    if ((p >> panel.btn[B_ARP]) & 1u) {                 /* ARP: cycle the arpeggio mode (off, up, down, up/down, random) over the active notes */
+        static const char *const ARP_WORD[5] = {"OFF", "UP", "DN", "UPDN", "RND"};
+        gm_ctl.arp_mode = (uint8_t)((gm_ctl.arp_mode + 1u) % 5u);
+        gm_say(ARP_WORD[gm_ctl.arp_mode]);
+        if (gm_ctl.arp_mode)
+            gm_blip_play(4u, 68u + gm_ctl.arp_mode * 4u, 60u, 140u);
+        else {
+            if (gm_arp_prev) { gm_q_off(&trk[4], (uint8_t)gm_arp_prev); gm_arp_prev = 0; }
             gm_blip_play(4u, 64u, 60u, 140u);
+        }
     }
     if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: a 707-style kick on every beat, tempo-locked */
         gm_ctl.seq_on = gm_ctl.seq_on ? 0u : 1u;         /* (the due time is published every frame, below) */
@@ -2526,8 +2566,22 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
     }
     if ((p >> panel.btn[B_SAVE]) & 1u) {                /* freeze / go: snap to full size first, so nothing shrinks */
         gm_ctl.freeze = gm_ctl.freeze ? 0u : 1u;
-        if (gm_ctl.freeze) { gm_say("HOLD"); gm_blip_play(4u, 72u, 60u, 160u); }
-        else { gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u); }
+        if (gm_ctl.freeze) {
+            gm_say("HOLD"); gm_blip_play(4u, 72u, 60u, 160u);
+            for (i = 0; i < 27u; i++)                    /* freeze the chord: pitches held now keep ringing after hands leave (arp can work through them) */
+                if (gm_key[i])
+                    gm_hold_note[i] = gm_key[i];
+            gm_protect_refresh();
+        } else {
+            gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u);
+            for (i = 0; i < 27u; i++)                    /* release the frozen chord (pitches a hand still holds just stop being frozen) */
+                if (gm_hold_note[i]) {
+                    if (gm_key[i] != gm_hold_note[i])
+                        gm_q_off(&trk[i / 9u], gm_hold_note[i]);
+                    gm_hold_note[i] = 0;
+                }
+            gm_protect_refresh();
+        }
         for (i = 0; i < NS; i++)
             if (gm[i].live) {
                 if (gm_ctl.freeze) {
@@ -2550,6 +2604,12 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 gm_slot_of[i] = 0;
             }
         }
+        for (i = 0; i < 27u; i++)                        /* a frozen chord stops too (HOME stops every sounding note) */
+            if (gm_hold_note[i]) {
+                if (!gm_key[i])
+                    gm_q_off(&trk[i / 9u], gm_hold_note[i]);
+                gm_hold_note[i] = 0;
+            }
         gm_protect_refresh();
         if (gm_blip.on) {
             gm_q_off(&trk[gm_blip.track], gm_blip.note);
@@ -2618,7 +2678,7 @@ static void gm_leds(void)
 #endif
     if (gm_ctl.seq_on)
         led_put(nl, panel.btn[B_SEQ], 1);
-    if (gm_ctl.arp_on)
+    if (gm_ctl.arp_mode)
         led_put(nl, panel.btn[B_ARP], 1);
     if (gm_ctl.freeze)
         led_put(nl, panel.btn[B_SAVE], 1);
