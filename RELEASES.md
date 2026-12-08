@@ -22,6 +22,8 @@ website, the installer and the browser version, and makes a GitHub release with 
   makes no sound, as before, but its gate used to note-off track 4, where the frozen chord lives.
   The chord died a gate-length later, note by note across a recorded chord. Silent blobs now
   release nothing.
+- Held and SAVE-frozen notes follow SCALE, KNOB 4's root and OCT transpose now. They kept their old
+  pitches while new presses played the new scale. The REC loop already followed, since it stores keys.
 
 ## 5.33 · Elephant · December 9, 2026
 

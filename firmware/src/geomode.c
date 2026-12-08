@@ -2154,6 +2154,36 @@ static uint32_t gm_note_key(uint32_t k)                  /* key 0..26, low to hi
     return (uint32_t)(n < 1 ? 1 : n > 127 ? 127 : n);
 }
 
+/* Scale, root (KNOB 4) and transpose (OCT buttons) all feed gm_note_key, and
+ * the loop already follows them (it stores keys, not pitches). Notes already
+ * sounding store pitches, so retune them here: a hand-held note moves on its
+ * zone track, a SAVE-frozen note on track 4. The key's blob follows to the
+ * new pitch, so held-slot and wall logic keep seeing the pitch it sounds. */
+static void gm_retune_held(void)
+{
+    uint32_t k;
+    for (k = 0; k < 27u; k++) {
+        uint32_t n = gm_note_key(k), ok_hand = gm_key[k], ok_hold = gm_hold_note[k], s;
+        if (ok_hand && ok_hand != n) {
+            uint32_t deg;
+            uint32_t li = gm_group(k, &deg);
+            gm_q_off(&trk[li], ok_hand);
+            gm_q_on(&trk[li], n, 100u);
+            gm_key[k] = (uint8_t)n;
+            gm_anchor_push(n);
+        }
+        if (ok_hold && ok_hold != n) {
+            gm_q_off(&trk[4], ok_hold);
+            gm_q_on(&trk[4], n, 80u);
+            gm_hold_note[k] = (uint8_t)n;
+        }
+        s = gm_slot_of[k];
+        if (s < NS && gm[s].live && (gm[s].note == ok_hand || gm[s].note == ok_hold))
+            gm[s].note = (uint8_t)n;
+    }
+    gm_protect_refresh();
+}
+
 
 /* Every note the toy makes by itself (wall retriggers, merged chords,
  * sparkle blips) is retuned to the nearest I or V of the anchor: the
@@ -2834,6 +2864,7 @@ static void gm_knobs(void)
         r = ((r + 5) % 12 + 12) % 12 - 5;                /* wrap into -5..+6: down from C goes to B, A, .. */
         gm_ctl.root = (int8_t)r;
         gm_say(GM_ROOT_WORD[(uint32_t)((r + 12) % 12) * 2u + GM_SCALE_MINOR[gm_ctl.scale % GM_NSCALE]]);
+        gm_retune_held();                                /* held and frozen notes follow the new root */
     }
     for (i = 0; i < 5u; i++) {                          /* fixed jelly amount on chorus; echo knob rides the wet sends */
         trk[i].p[P_CHOR] = (int16_t)clamp(gm_fxbase[i][1] + (int32_t)gm_ctl.wob / 2, 0, 127);
@@ -2917,10 +2948,10 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
     if ((p >> panel.btn[B_SCL]) & 1u) {                 /* SCALE button: next scale */
         gm_ctl.scale = (uint8_t)(((uint32_t)gm_ctl.scale + 1u) % GM_NSCALE);
         gm_say(GM_SCALE_WORD[gm_ctl.scale]);
+        gm_retune_held();                                /* notes already sounding follow the new scale */
         for (i = 0; i < NS; i++)
             if (gm[i].live)
                 gm[i].scv += 60;
-        /* silent: SCL only changes what the keys will play, it plays nothing itself */
     }
     if ((p >> panel.btn[B_ENV]) & 1u) {                 /* ENV: cycle the note envelope — staccato, mid, open, then the family's own again */
         static const char *const ENV_WORD[4] = {"OFF", "SHORT", "MID", "OPEN"};
@@ -3016,6 +3047,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
     if ((b & (1u << panel.btn[B_OCTDN])) && !(b & (1u << panel.btn[B_OCTUP]))) {
         if ((p >> panel.btn[B_OCTDN]) & 1u) {
             gm_ctl.trans = (int8_t)clamp(gm_ctl.trans - 2, -24, 24);
+            gm_retune_held();                            /* held and frozen notes follow the transpose */
             for (i = 0; i < NS; i++)
                 if (gm[i].live)
                     gm[i].scv -= 42;
@@ -3024,6 +3056,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
     if ((b & (1u << panel.btn[B_OCTUP])) && !(b & (1u << panel.btn[B_OCTDN]))) {
         if ((p >> panel.btn[B_OCTUP]) & 1u) {
             gm_ctl.trans = (int8_t)clamp(gm_ctl.trans + 2, -24, 24);
+            gm_retune_held();                            /* held and frozen notes follow the transpose */
             for (i = 0; i < NS; i++)
                 if (gm[i].live)
                     gm[i].scv += 55;
