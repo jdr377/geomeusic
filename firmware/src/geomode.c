@@ -211,7 +211,7 @@ volatile uint32_t gm_perf[8];
 #define GM_PERF_ADD(i, v) do { } while (0)
 #endif
 
-static uint16_t geomode_paper(void) { return gm_bg_paper; }
+uint16_t geomode_paper(void) { return gm_bg_paper; }
 
 static void gm_set_bg(uint32_t mood)
 {

@@ -365,6 +365,8 @@ void geomode_init(void);
 void geomode_keys(uint32_t cur, uint32_t ch);
 void geomode_master(void);
 int geomode_frame(void);
+void geomode_splash(void);
+uint16_t geomode_paper(void);
 extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..7 cellular sheet + its fixed effect (fx.c) */
 extern volatile uint8_t gm_lfo_on;                       /* GEOMEUSIC LFO button: tempo-locked dry/wet sweep over the active FX share (fx.c) */
 extern volatile uint32_t gm_bpm_pub;                     /* GEOMEUSIC SELECT bpm, published per frame for fx.c (stutter steps) */
