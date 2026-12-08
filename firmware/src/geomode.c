@@ -941,6 +941,8 @@ static uint32_t gm_wob_amp(void)
 static uint32_t gm_next_hit;
 
 static uint32_t gm_harmonize(uint32_t note);             /* defined with the keys below */
+static int gm_note_held(uint32_t note);                  /* hand-held or SAVE-frozen pitch (defined below) */
+static int gm_frozen_pitch(uint32_t note);
 
 /* Note on/off from this (frame) thread is queued to the audio block
  * instead of touching voice state directly. Calling the note functions
@@ -983,13 +985,15 @@ void gm_drain_events(void)                               /* audio thread: apply 
 static struct { uint8_t track, note, on; uint32_t off; } gm_blip;
 static void gm_blip_play(uint32_t track, uint32_t note, uint32_t vel, uint32_t ms)
 {
-    if (gm_blip.on)
-        gm_q_off(&trk[gm_blip.track], gm_blip.note);
     if (note < 1u)
         note = 1u;
     if (note > 127u)
         note = 127u;
     note = gm_harmonize(note);                           /* sparkles stay in harmony with the player too */
+    if (gm_note_held(note))
+        return;                                        /* already ringing from a hand or the frozen chord: a sparkle here would only cut/retrigger it */
+    if (gm_blip.on)
+        gm_q_off(&trk[gm_blip.track], gm_blip.note);
     gm_q_on(&trk[track], note, vel);
     gm_blip.track = (uint8_t)track;
     gm_blip.note = (uint8_t)note;
@@ -1980,6 +1984,17 @@ static int gm_note_held(uint32_t note)                   /* a hand is sounding i
     return 0;
 }
 
+static int gm_frozen_pitch(uint32_t note)
+{
+    uint32_t k;
+    if (!note)
+        return 0;
+    for (k = 0; k < 27u; k++)
+        if (gm_hold_note[k] == note)
+            return 1;
+    return 0;
+}
+
 /* A wall hit is the same note again, quieter than a hand playing it:
  * a blob bouncing is background, a key pressed is the lead. Every hit
  * keeps two fifths of the blob's loudness, so bounces go roughly
@@ -2172,7 +2187,8 @@ static void gm_arp_step(void)
     li = kk / 9u;
     if (gm_note_held(n)) {                               /* already ringing from a hand or the frozen chord? the arp rests on it (the pattern still advances, and its own lane releases the last note) */
             if (gm_arp_prev && !(gm_blip.on && gm_blip.note == gm_arp_prev)) {
-                gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
+                if (!gm_frozen_pitch(gm_arp_prev))       /* frozen since: the layer owns that voice now */
+                    gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
                 gm_arp_prev = 0;
             }
             return;
@@ -2185,7 +2201,7 @@ static void gm_arp_step(void)
         gm_arp_prevz[li] = n;
     } else {                                                       /* held/frozen/poked: a quiet background layer over the direct sound */
         vel = 55u;
-        if (gm_arp_prev && gm_arp_prev != n && !(gm_blip.on && gm_blip.note == gm_arp_prev))   /* (a sparkle blip sounding that pitch on track 4 releases it itself) */
+        if (gm_arp_prev && gm_arp_prev != n && !(gm_blip.on && gm_blip.note == gm_arp_prev) && !gm_frozen_pitch(gm_arp_prev))   /* (a sparkle blip sounding that pitch on track 4 releases it itself; a frozen pitch's voice is the layer's now) */
             gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
         gm_q_on(&trk[4], n, vel);
         gm_arp_prev = n;
@@ -2935,7 +2951,8 @@ int geomode_frame(void)
         gm_word_invalidate();
     }
     if (gm_blip.on && now >= gm_blip.off) {
-        gm_q_off(&trk[gm_blip.track], gm_blip.note);
+        if (!gm_frozen_pitch(gm_blip.note))              /* a frozen pitch's voice is the layer's now; let it ring */
+            gm_q_off(&trk[gm_blip.track], gm_blip.note);
         gm_blip.on = 0;
     }
     if (dt) {                                            /* no millisecond passed: nothing time-based can move, spring or spin — skip the physics pass (corners included) instead of recomputing it every main-loop spin */

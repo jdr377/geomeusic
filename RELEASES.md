@@ -16,6 +16,11 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.12 · Elephant · December 8, 2026
+
+- Frozen chord notes last now: sparkle blips and the arpeggio's own lane-release no longer cut them off
+  when they land on a frozen pitch.
+
 ## 5.11 · Elephant · December 8, 2026
 
 - The SAVE-frozen chord now lives on its own layer at half volume (the background track), so hands, the REC

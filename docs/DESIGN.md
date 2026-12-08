@@ -252,7 +252,8 @@ snapshotted into `gm_hold_note` and moved to the background track at
 half volume, so they keep ringing on their own layer after you let go
 — hands, loop and arpeggio steps then never touch their voices
 (`gm_note_held` reads hand-held and frozen pitches alike, so loop and
-wall retriggers rest on them too) — while polygons carry on moving and
+wall retriggers rest on them too, and sparkle blips never start — or
+release — on a frozen pitch) — while polygons carry on moving and
 spawning as usual; its HOLD/GO words say which way it went; releasing
 SAVE stops the held notes, HOME stops them too), EDIT drops a random blob, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
