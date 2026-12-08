@@ -1011,13 +1011,13 @@ static void gm_blip_play(uint32_t track, uint32_t note, uint32_t vel, uint32_t m
     gm_blip.off = gm_now + ms;
 }
 
-/* REC loop: tap REC to record one bar of keys, tap again to loop it.
- * One bar at the SELECT bpm: 4 beats, so 120 bpm loops in 2 seconds,
- * 60 bpm in 4 seconds. Tap REC while it loops to record a new pass. */
+/* REC loop: tap REC to record two bars of keys, tap again to loop it.
+ * Two bars at the SELECT bpm: 8 beats, so 120 bpm loops in 4 seconds,
+ * 60 bpm in 8 seconds. Tap REC while it loops to record a new pass. */
 static uint32_t gm_loop_ms(void)
 {
     uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
-    return 240000u / bpm;
+    return 480000u / bpm;
 }
 
 /* Tempo ticker: eight 2 px squares along the bottom edge, one per quaver
@@ -1032,7 +1032,7 @@ static void gm_arp_step(void);                         /* defined with the keys 
 static void gm_tempo_poll(void)
 {
     static uint32_t last = 0xFFFFFFFFu;
-    uint32_t bar = gm_loop_ms();
+    uint32_t bar = 240000u / (gm_ctl.bpm ? gm_ctl.bpm : 120u);   /* the ticker ticks one bar, whatever the loop's length */
     uint32_t idx = bar ? (gm_now % bar) * GM_TEMPO_N / bar : 0u;
     gm_tempo_idx = idx;
     if (idx != last) {
@@ -1095,10 +1095,10 @@ static uint32_t gm_seq_due_after(uint32_t now)           /* first beat boundary 
     return (k / bpm) * 60000u + ((k % bpm) * 60000u) / bpm;
 }
 static uint16_t gm_loop_bpm;                             /* SELECT bpm when the recording was made */
-static uint32_t gm_loop_ref_ms(void)                     /* one bar at the recording tempo */
+static uint32_t gm_loop_ref_ms(void)                     /* two bars at the recording tempo */
 {
     uint32_t bpm = gm_loop_bpm ? gm_loop_bpm : (gm_ctl.bpm ? gm_ctl.bpm : 120u);
-    return 240000u / bpm;
+    return 480000u / bpm;
 }
 static uint32_t gm_loop_at(uint32_t pos)                 /* event pos's ms offset, scaled to the SELECT bpm now */
 {
@@ -1125,22 +1125,22 @@ static void gm_loop_finish(void)                         /* barline cutoff: note
 /* EDIT's stored sequence: a random walk on the quaver grid, written in
  * the REC loop's own event shape (t/len in ms at the tempo now), so
  * playback, SELECT scaling and the arpeggio all treat it like a hand's
- * recording. Five to eight notes a bar, the first always on the
- * downbeat, lengths of one to three quavers, an occasional harmony
+ * recording. Nine to thirteen notes over the two bars, the first always
+ * on the downbeat, lengths of one to three quavers, an occasional harmony
  * note a fifth (in keys) either way at the same instant. */
 static void gm_loop_randomize(void)
 {
     static const int8_t GM_WALK[9] = {-4, -2, -1, -1, 0, 1, 1, 2, 4};
-    uint32_t bar = gm_loop_ms(), step = bar / 8u, slots[8], count, i, key, n = 0;
+    uint32_t bar = gm_loop_ms(), step = bar / 16u, slots[16], count, i, key, n = 0;
     if (!step)
         step = 1;
     gm_rnd_s ^= fm1_ms ^ (fm1_ms << 13) ^ 0x9E3779B9u;   /* seed with the clock, so every press differs */
-    count = 5u + gm_rnd() % 4u;                          /* 5..8 notes */
+    count = 9u + gm_rnd() % 5u;                          /* 9..13 notes over two bars */
     slots[0] = 0;                                        /* the downbeat always sounds */
-    for (i = 0; i < 7u; i++)
+    for (i = 0; i < 15u; i++)
         slots[1u + i] = i + 1u;
-    for (i = 1u; i < count; i++) {                       /* shuffle slots 1..7, take the rest */
-        uint32_t j = i + gm_rnd() % (8u - i), tmp = slots[i];
+    for (i = 1u; i < count; i++) {                       /* shuffle slots 1..15, take the rest */
+        uint32_t j = i + gm_rnd() % (16u - i), tmp = slots[i];
         slots[i] = slots[j];
         slots[j] = tmp;
     }
@@ -1165,8 +1165,8 @@ static void gm_loop_randomize(void)
             len_slots = 3u;
         else if (r >= 6u)
             len_slots = 2u;
-        if (len_slots > 8u - slot)
-            len_slots = 8u - slot;
+        if (len_slots > 16u - slot)
+            len_slots = 16u - slot;
         len = len_slots * step;
         if (len > 65535u)
             len = 65535u;
@@ -2241,7 +2241,7 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
     int silent = (!hold && gm_note_held(n)) || (gm_ctl.arp_mode && !hold);   /* a loop/edit note on a held pitch: blob yes, sound no. While the arpeggio runs, one-shot notes (EDIT pokes) join its set instead of sounding direct — but a hand press (hold) always sounds direct at full velocity over the arp and never joins its set; wall bounces never come through gm_trigger, so they still sound on their own */
     if (silent && gm_ctl.arp_mode && !hold) {           /* a one-shot poke (EDIT) waits in the arpeggio set until the next quaver step has had its chance at it */
         gm_arp_trans[k] = (uint8_t)n;
-        gm_arp_trans_off[k] = fm1_ms + gm_ctl.tap + gm_loop_ms() / 8u;
+        gm_arp_trans_off[k] = fm1_ms + gm_ctl.tap + gm_loop_ms() / 16u;   /* one quaver of the two-bar loop */
     }
     uint32_t tli = silent ? 4u : li;                     /* (its tapped gate releases the background track) */
     if (!from_auto)

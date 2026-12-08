@@ -16,6 +16,14 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.26 · Elephant · December 8, 2026
+
+- LOW's curve is exponential again (400 Hz near knob 42, the wide sweet spot back), now with per-sample
+  coefficient ramps over the 4-pole cascade, so turns sweep zipper-free instead of stepping.
+- CRUNCH eases into its top end instead of jumping there: quantizer depth ramps and the wet trims back.
+- DIRTY drives harder (1.7x into the tanh at the designed point, with a slight bias for asymmetry).
+- REC records two bars now, and EDIT's random sequence spreads over both of them.
+
 ## 5.25 · Elephant · December 8, 2026
 
 - LOW is a 4-pole filter now (two cascaded SVFs), its cutoff linear in Hz from 66 Hz to 15 kHz under KNOB 1,

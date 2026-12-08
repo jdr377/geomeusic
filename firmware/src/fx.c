@@ -523,6 +523,7 @@ static uint32_t gm_kick_ph;
 static int32_t gm_kick_amp, gm_kick_penv;
 static int gm_kick_on;
 static int16_t GM_LP35[3], GM_LP35A[3];                  /* LOW's per-block coefficients: resonant stage, damping stage (gm_fx_coef) */
+static int16_t GM_LP35P[3], GM_LP35AP[3];                /* .. and last block's, for the per-sample ramp between blocks */
 static int16_t GM_VF1[3], GM_VF2[3], GM_VF3[3];          /* the vowel filter's F1/F2/F3 band-passes (gm_fx_coef) */
 static int16_t gm_vb_buf[2][1024] __attribute__((section(".pool")));
 static struct {
@@ -532,6 +533,7 @@ static struct {
     uint32_t st_g16, st_dec;                           /* .. the saw gain (Q16 of Q15) and its per-sample fall */
     int32_t lpz[12];                                     /* LOW 4-pole states: dry L/R and wet (mono), each two cascaded SVFs (damping, resonant) ic1 ic2 */
     int32_t lp_idx, lp_kk;                               /* LOW's glided cutoff index (Q8) and damping: coefficient moves ramp per block, never step */
+    uint32_t lp_primed;                                  /* LOW's previous-block coefficients are valid (first block copies end to prev) */
     int32_t vfz[6][2];                                   /* vowel band-passes: L/R x F1/F2/F3, ic1 ic2 each */
     int32_t xp[2][4], yp[2][4];                          /* the phaser's allpass states */
     uint32_t ph_ph, vb_ph, vb_w;                         /* .. phases; the flutter's write index */
@@ -570,7 +572,7 @@ static inline int32_t gmfx_ph_chan(int32_t in, int32_t a, uint32_t ch)
     }
     return (x + y) >> 1;                                 /* dry and wet, half and half */
 }
-static void gm_fx_process(int32_t *l0, int32_t *r0)
+static void gm_fx_process(int32_t *l0, int32_t *r0, uint32_t frac)   /* frac: 0..256 through the block, for LOW's coefficient ramp */
 {
     uint32_t mode = GEO_ON() ? gm_fx_mode : 0u, w;
     int32_t l = *l0, r = *r0;
@@ -593,9 +595,16 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
     w = gmfx.vb_w;                                       /* the flutter's line always takes the sound, */
     gm_vb_buf[0][w & 1023u] = (int16_t)clamp(l >> 2, -32767, 32767);   /* so it is primed when its mode */
     gm_vb_buf[1][w & 1023u] = (int16_t)clamp(r >> 2, -32767, 32767);   /* comes round again */
-    if (gmfx.lp_a) {   /* LOW: two cascaded SVFs per channel (4-pole): damping stage into the resonant stage */
-        int32_t fl = pf_svf(pf_svf(clamp(l >> 2, -32767, 32767), &gmfx.lpz[0], GM_LP35A, 0), &gmfx.lpz[2], GM_LP35, 0) << 2;
-        int32_t fr = pf_svf(pf_svf(clamp(r >> 2, -32767, 32767), &gmfx.lpz[4], GM_LP35A, 0), &gmfx.lpz[6], GM_LP35, 0) << 2;
+    if (gmfx.lp_a) {   /* LOW: two cascaded SVFs per channel (4-pole): damping stage into the resonant stage,
+                          coefficients ramped per sample from last block's set to this block's (no zipper) */
+        int16_t ca[3], cb[3];
+        uint32_t kk2;
+        for (kk2 = 0; kk2 < 3u; kk2++) {
+            ca[kk2] = (int16_t)(GM_LP35AP[kk2] + (((int32_t)GM_LP35A[kk2] - GM_LP35AP[kk2]) * (int32_t)frac >> 8));
+            cb[kk2] = (int16_t)(GM_LP35P[kk2] + (((int32_t)GM_LP35[kk2] - GM_LP35P[kk2]) * (int32_t)frac >> 8));
+        }
+        int32_t fl = pf_svf(pf_svf(clamp(l >> 2, -32767, 32767), &gmfx.lpz[0], ca, 0), &gmfx.lpz[2], cb, 0) << 2;
+        int32_t fr = pf_svf(pf_svf(clamp(r >> 2, -32767, 32767), &gmfx.lpz[4], ca, 0), &gmfx.lpz[6], cb, 0) << 2;
         l = pf_mix(l, fl, gmfx.lp_a);
         r = pf_mix(r, fr, gmfx.lp_a);
     }
@@ -619,13 +628,15 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
         c1 = gm_vb_buf[1][(w - ri - 1u) & 1023u];
         r = pf_mix(r, (c0 + (((c1 - c0) * (int32_t)f) >> 8)) << 2, gmfx.vb_a);
     }
-    if (gmfx.di_a || mode == 4u) {
-        int32_t x = clamp(l >> 2, -32767, 32767), dd;
-        dd = x + (x >> 2) + (x >> 4) + (gm_fx_int > 96u ? (x * (int32_t)(gm_fx_int - 96u) * 2) >> 5 : 0);
-        l = pf_mix(l, mulq15(softclip(dd), 27853) << 2, gmfx.di_a);
+    if (gmfx.di_a || mode == 4u) {   /* DIRTY: harder drive into the tanh than the old 1.3x, with a slight
+                                        * bias so the saturation leans asymmetric (even harmonics, more grit);
+                                        * the bias's own softclip level is subtracted back out (no DC) */
+        int32_t x = clamp(l >> 2, -32767, 32767), dd, bs = softclip(8192);
+        dd = x + (x >> 1) + (x >> 3) + (x >> 4) + (gm_fx_int > 96u ? (x * (int32_t)(gm_fx_int - 96u)) >> 4 : 0);
+        l = pf_mix(l, mulq15(softclip(dd + 8192) - bs, 27853) << 2, gmfx.di_a);
         x = clamp(r >> 2, -32767, 32767);
-        dd = x + (x >> 2) + (x >> 4) + (gm_fx_int > 96u ? (x * (int32_t)(gm_fx_int - 96u) * 2) >> 5 : 0);
-        r = pf_mix(r, mulq15(softclip(dd), 27853) << 2, gmfx.di_a);
+        dd = x + (x >> 1) + (x >> 3) + (x >> 4) + (gm_fx_int > 96u ? (x * (int32_t)(gm_fx_int - 96u)) >> 4 : 0);
+        r = pf_mix(r, mulq15(softclip(dd + 8192) - bs, 27853) << 2, gmfx.di_a);
     }
     if (gmfx.cb_a) {                                     /* VOWEL: F1/F2/F3 in parallel, no dry — a talking filter. */
         int32_t xl = clamp(l >> 2, -32767, 32767), xr = clamp(r >> 2, -32767, 32767);   /* Gains 0.75 : 0.5 : 0.25 (>>17 below), */
@@ -636,21 +647,24 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
         l = pf_mix(l, clamp((int32_t)(((int64_t)(3 * b1l + 2 * b2l + b3l) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
         r = pf_mix(r, clamp((int32_t)(((int64_t)(3 * b1r + 2 * b2r + b3r) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
     }
-    if (gmfx.cr_a || mode == 6u) {                       /* CRUSH, kept gentle: held every 2 samples, */
-        int32_t x = clamp(l >> 2, -32767, 32767), y = clamp(r >> 2, -32767, 32767);   /* 8 bits, */
-        uint32_t hold = gm_fx_int > 96u ? 3u : 2u;       /* extremes: every 3 samples at 7 bits */
-        if (++gmfx.cr_n >= hold) {                       /* half dry: a little grit, not a blender */
+    if (gmfx.cr_a || mode == 6u) {                       /* CRUSH, kept gentle: held every 2 samples, 8 bits at
+                                                            the designed point; above it the quantizer depth eases
+                                                            gradually to 7 bits (no cliff at 97) and the wet is trimmed,
+                                                            so the top end stays gritty without going OTT */
+        int32_t x = clamp(l >> 2, -32767, 32767), y = clamp(r >> 2, -32767, 32767);
+        uint32_t over = gm_fx_int > 96u ? (uint32_t)gm_fx_int - 96u : 0u;   /* 0..31 past the designed point */
+        if (++gmfx.cr_n >= 2u) {                         /* half dry: a little grit, not a blender */
+            int32_t q8l = ((x >> 8) << 8) + 128, q7l = ((x >> 9) << 9) + 256;
+            int32_t q8r = ((y >> 8) << 8) + 128, q7r = ((y >> 9) << 9) + 256;
             gmfx.cr_n = 0;
-            if (gm_fx_int > 96u) {
-                gmfx.cr_l = ((x >> 9) << 9) + 256;
-                gmfx.cr_r = ((y >> 9) << 9) + 256;
-            } else {
-                gmfx.cr_l = ((x >> 8) << 8) + 128;
-                gmfx.cr_r = ((y >> 8) << 8) + 128;
-            }
+            gmfx.cr_l = q8l + ((q7l - q8l) * (int32_t)over >> 5);
+            gmfx.cr_r = q8r + ((q7r - q8r) * (int32_t)over >> 5);
         }
-        l = pf_mix(l, ((x + gmfx.cr_l) >> 1) << 2, gmfx.cr_a);
-        r = pf_mix(r, ((y + gmfx.cr_r) >> 1) << 2, gmfx.cr_a);
+        {   int32_t wl = (x + gmfx.cr_l) >> 1, wr = (y + gmfx.cr_r) >> 1;
+            if (over) { wl -= (wl * (int32_t)over) >> 7; wr -= (wr * (int32_t)over) >> 7; }
+            l = pf_mix(l, wl << 2, gmfx.cr_a);
+            r = pf_mix(r, wr << 2, gmfx.cr_a);
+        }
     }
     if (gmfx.st_a || mode == 7u) {                      /* STUTTER: a descending sawtooth velocity per tempo
                                                            * step — full at the step's head, falling to silence
@@ -688,17 +702,17 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
     *r0 = r;
 }
 
-/* KNOB 1 drives LOW across its whole range, linear in Hz: 66 Hz at 0 to
- * 15 kHz at 127 (GM_LP_LIN, PF_SVF row indices Q8 for that ramp; 400 Hz
- * sits near the bottom of the knob now), through a 4-pole cascade —
- * a fixed-damping SVF (Q 0.54) into the resonant SVF, whose damping
- * stays linked to the intensity as before (least damped at 0, drier at
- * the top). The cutoff index and damping glide toward their targets per
- * block (gmfx.lp_idx/lp_kk), so a knob turn sweeps instead of stepping:
- * the old exponential map jumped ~60% a detent past the old designed
- * point, coefficients applied raw. Coefficients are recomputed here
- * from the table's g so resonance can move:
- * a1 = 1/(1+g(g+k)), a2 = g*a1, a3 = g*a2 (all Q14).
+/* KNOB 1 drives LOW across its whole range, exponential in Hz at a
+ * constant ratio per unit: 66 Hz at 0, 400 Hz near 42, 15 kHz at 127, so
+ * the low hundreds keep most of the knob's travel and the sweet spot
+ * stays wide. Through a 4-pole cascade: a fixed-damping SVF (Q 0.54)
+ * into the resonant SVF, whose damping stays linked to the intensity as
+ * before (least damped at 0, drier at the top). The cutoff index and
+ * damping glide toward their targets per block (gmfx.lp_idx/lp_kk) and
+ * the coefficients themselves ramp per sample between blocks
+ * (GM_LP35P/AP, gm_fx_process's frac), so a turn sweeps zipper-free.
+ * Coefficients are recomputed here from the table's g so resonance can
+ * move: a1 = 1/(1+g(g+k)), a2 = g*a1, a3 = g*a2 (all Q14).
  * VOWEL (mode 5) gets its formants here too: KNOB 1 walks (F1,F2,F3)
  * through the vowels i-e-a-o-u (waypoints below, PF_SVF row indices
  * Q8; row = 7*log2(f/30)) — "ee" at 0 (270/2300/3000 Hz), the
@@ -718,33 +732,21 @@ static void gm_svf_set(int32_t idx, int32_t kk, int16_t *out)
     out[1] = (int16_t)a2;
     out[2] = (int16_t)((a2 * g) >> 14);
 }
-/* LOW's linear-Hz map: PF_SVF row Q8 for 66 + iv*(15000-66)/127 Hz (30 Hz * 2^(row/7)) */
-static const int16_t GM_LP_LIN[128] = {
-    2038, 4683, 5963, 6815, 7455, 7968, 8395, 8762,
-    9083, 9368, 9626, 9860, 10074, 10272, 10456, 10628,
-    10789, 10940, 11083, 11219, 11348, 11471, 11588, 11700,
-    11808, 11911, 12010, 12106, 12198, 12287, 12373, 12456,
-    12537, 12615, 12691, 12764, 12836, 12906, 12974, 13040,
-    13104, 13167, 13229, 13289, 13348, 13405, 13461, 13516,
-    13570, 13623, 13674, 13725, 13775, 13823, 13871, 13918,
-    13964, 14009, 14054, 14098, 14141, 14183, 14225, 14266,
-    14306, 14346, 14385, 14424, 14462, 14499, 14536, 14572,
-    14608, 14644, 14678, 14713, 14747, 14780, 14814, 14846,
-    14879, 14910, 14942, 14973, 15004, 15034, 15064, 15094,
-    15123, 15152, 15181, 15209, 15238, 15265, 15293, 15320,
-    15347, 15374, 15400, 15426, 15452, 15477, 15503, 15528,
-    15553, 15577, 15602, 15626, 15650, 15673, 15697, 15720,
-    15743, 15766, 15789, 15811, 15834, 15856, 15878, 15899,
-    15921, 15942, 15963, 15984, 16005, 16026, 16046, 16067,
-};
 static void gm_fx_coef(void)
 {
-    int32_t iv = gm_fx_int, kk;
+    int32_t iv = gm_fx_int, kk, want, k2;
     kk = iv < 89 ? 3000 + iv * 56 : 7984 + (iv - 89) * 56;
-    gmfx.lp_idx += clamp((int32_t)GM_LP_LIN[iv] - gmfx.lp_idx, -512, 512);   /* glide: a few blocks per detent, ~0.3 s full range, never steps */
+    want = 2038 + (iv * 14029 + 63) / 127;                 /* exponential (constant ratio per unit): 66 Hz at 0, 400 Hz near 42, 15 kHz at 127 */
+    if (want > 16067) want = 16067;
+    for (k2 = 0; k2 < 3; k2++) { GM_LP35P[k2] = GM_LP35[k2]; GM_LP35AP[k2] = GM_LP35A[k2]; }   /* last block's set becomes the ramp start */
+    gmfx.lp_idx += clamp(want - gmfx.lp_idx, -512, 512);   /* glide target a few blocks per detent; gm_fx_process ramps the coefficients per sample between blocks */
     gmfx.lp_kk += clamp(kk - gmfx.lp_kk, -256, 256);
     gm_svf_set(gmfx.lp_idx, gmfx.lp_kk * 3 / 4, GM_LP35);    /* resonant stage (a little less damped: the damping stage costs ~3 dB at fc) */
     gm_svf_set(gmfx.lp_idx, 30280, GM_LP35A);                /* damping stage: Q 0.54, no peak of its own */
+    if (!gmfx.lp_primed) {
+        gmfx.lp_primed = 1;
+        for (k2 = 0; k2 < 3; k2++) { GM_LP35P[k2] = GM_LP35[k2]; GM_LP35AP[k2] = GM_LP35A[k2]; }
+    }
     kk = 768 + (iv > 96 ? (iv - 96) * 24 : 0);           /* vowel damping: keen (k 0.047, Q about 10 — human formants are narrow), broadening past 96 */
     {   /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {
@@ -794,15 +796,22 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n, int 
         gm_lfo_update();                                 /* the dry/wet sweep position for this block */
     for (i = 0; i < n && i < CTL; i++)
         gm_kick_liss[i] = 0;                             /* fresh measurement every block (audio.c reads it after) */
+    {   uint32_t fr = 0, frstep = n ? 256u / n : 256u;   /* LOW coefficient ramp position through this block */
     for (i = 0; i < n; i++) {
         int32_t l = mix_l[i], r = mix_r[i];
         int32_t pre_l = l, kick_pre = 0;
         if (gmfx_busy())
-            gm_fx_process(&l, &r);                       /* GEOMEUSIC's FX modes (above) */
+            gm_fx_process(&l, &r, fr);                   /* GEOMEUSIC's FX modes (above) */
         if (postwet) {                                   /* echo tails ring out past the FX layer (the stutter's point); in LOW mode the wet signal takes the same low-pass first, or full-band echoes leak straight past a buried dry signal */
             int32_t wl = wet[i], wr = wet[i];
             if (gm_fx_mode == 1u && gmfx.lp_a) {
-                int32_t wf = pf_svf(pf_svf(clamp(wet[i] >> 2, -32767, 32767), &gmfx.lpz[8], GM_LP35A, 0), &gmfx.lpz[10], GM_LP35, 0) << 2;
+                int16_t ca[3], cb[3];
+                uint32_t kk2;
+                for (kk2 = 0; kk2 < 3u; kk2++) {
+                    ca[kk2] = (int16_t)(GM_LP35AP[kk2] + (((int32_t)GM_LP35A[kk2] - GM_LP35AP[kk2]) * (int32_t)fr >> 8));
+                    cb[kk2] = (int16_t)(GM_LP35P[kk2] + (((int32_t)GM_LP35[kk2] - GM_LP35P[kk2]) * (int32_t)fr >> 8));
+                }
+                int32_t wf = pf_svf(pf_svf(clamp(wet[i] >> 2, -32767, 32767), &gmfx.lpz[8], ca, 0), &gmfx.lpz[10], cb, 0) << 2;
                 wl = pf_mix(wet[i], wf, gmfx.lp_a);
                 wr = wl;
             }
@@ -846,6 +855,9 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n, int 
         }
         out[2u * i] = l;
         out[2u * i + 1u] = r;
+        fr += frstep;
+        if (fr > 256u) fr = 256u;
+    }
     }
 }
 

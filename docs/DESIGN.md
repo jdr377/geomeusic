@@ -165,8 +165,8 @@ in-between word:
 
 - SELECT: tempo, 40 to 240 BPM in steps of 2, shown as a number at the bottom
   (pixel digits). Spawn speed follows it (120 bpm is the
-  old middle speed) and the REC loop is one bar (4 beats) at that tempo:
-  240000/bpm ms, so 2 seconds at 120 bpm. Event times are stored as ms at
+  old middle speed) and the REC loop is two bars (8 beats) at that tempo:
+  480000/bpm ms, so 4 seconds at 120 bpm (the ticker still ticks one bar). Event times are stored as ms at
   the tempo when recording started (`gm_loop_bpm`) and scaled by
   recorded/current bpm on playback, so turning SELECT after recording
   hastens or slows the whole loop proportionally rather than moving the
@@ -236,8 +236,9 @@ tempo change never fires it early, independent of the loop; its light
 flashes for 120 ms on each beat while it runs),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
-with a resonant 4-pole low-pass (KNOB 1 sweeps it linearly from 66 Hz to
-15 kHz, coefficients glided per block so turns sweep instead of stepping;
+with a resonant 4-pole low-pass (KNOB 1 sweeps it exponentially from
+66 Hz to 15 kHz at a constant ratio per unit, coefficients glided per
+block and ramped per sample so turns sweep instead of stepping;
 resonance easing up as it darkens), rule 30 with a phaser,
 rule 101 with tape flutter, rule 126 with mild distortion, rule 90 with a
 vowel (formant) filter, rule 45 (fresh random seed each tap) with a
@@ -281,18 +282,18 @@ wall retriggers rest on them too, and sparkle blips never start — or
 release — on a frozen pitch) — while polygons carry on moving and
 spawning as usual; its HOLD/GO words say which way it went; releasing
 SAVE stops the held notes, HOME stops them too), EDIT writes a fresh
-random sequence into the REC loop (`gm_loop_randomize()`: 5 to 8 notes
-on the quaver grid, a random walk near the middle keys, lengths of one
+random sequence into the REC loop (`gm_loop_randomize()`: 9 to 13 notes
+over the two bars on the quaver grid, a random walk near the middle keys, lengths of one
 to three quavers, now and then a harmony note) and restarts the loop
 from the top, so pressing it while the loop plays replaces the sequence
 outright, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and
-freeze), REC records one bar at the SELECT bpm and loops it, held lengths
+freeze), REC records two bars at the SELECT bpm and loops it, held lengths
 included (a release closes its event in `geomode_keys()`; a note still
-held at the barline is cut there by `gm_loop_finish()`, and playback
-gates are clamped to the bar's remainder; auto blobs are
+held at the end is cut there by `gm_loop_finish()`, and playback
+gates are clamped to the loop's remainder; auto blobs are
 never recorded into it),
 and OCT-/OCT+ transpose by two semitones with a squash so the change is visible.
 Buttons that pick a mode say its word (FX, SCL, ARP, ENV, LFO, GLO, SAVE
