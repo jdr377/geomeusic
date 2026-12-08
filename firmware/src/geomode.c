@@ -3214,15 +3214,16 @@ int geomode_frame(void)
     static uint32_t last = 0, phys = 0, pend;
     static uint8_t sc_skip;
     static uint8_t started;
-    uint32_t rel, p = fm1_input_edges(&rel), now = fm1_ms;
+    uint32_t rel, p, now = fm1_ms;
+    if (!geomode_on)
+        return 0;                                        /* not mine: leave the button edges for the UI (main.c calls us every turn) */
+    p = fm1_input_edges(&rel);
     uint32_t i, budget = 2;
     uint32_t dt = phys ? now - phys : 16u;
     if (dt > 64u) dt = 64u;                              /* a long stall must not wipe the field */
     phys = now;
     GM_PERF_ADD(6, 1);
     gm_now = now;
-    if (!geomode_on)
-        return 0;
     if (!started) {
         started = 1;
         gm_scheme_apply(0);                              /* sheet/scope colours, precomputed once */
