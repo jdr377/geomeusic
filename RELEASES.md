@@ -16,6 +16,11 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.28 · Elephant · December 8, 2026
+
+- Changing tempo no longer retriggers the kick: the upcoming beat is always skipped, and the kick resumes
+  on the beat after it at the new tempo.
+
 ## 5.27 · Elephant · December 8, 2026
 
 - Shape tops no longer chop off when they enter a cell row below its first pixel centre: the rasteriser's

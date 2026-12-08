@@ -233,7 +233,8 @@ chord instead of doubling it; wall bounces never come through
 SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
 tempo change never fires it early, independent of the loop; its light
-flashes for 120 ms on each beat while it runs),
+flashes for 120 ms on each beat while it runs; a tempo change always
+skips the upcoming kick, publishing the beat after it instead),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
 with a resonant 4-pole low-pass (KNOB 1 sweeps it exponentially from

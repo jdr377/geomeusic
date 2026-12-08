@@ -1087,6 +1087,8 @@ static uint16_t gm_loop_pos;
  * moment it falls due — the main loop's ~15 ms cadence must not be
  * allowed to quantise the kick (that jitter was the sloppiness). */
 volatile uint32_t gm_kick_due = 0xFFFFFFFFu;             /* next grid beat (fm1_ms); fx.c consumes it */
+static uint32_t gm_kick_bpm_seen;                        /* bpm the publisher last saw: a change skips the upcoming kick (below) */
+static uint32_t gm_kick_hold;                           /* 1 while a post-tempo-change skip holds its published due */
 static uint32_t gm_seq_due_after(uint32_t now)           /* first beat boundary strictly after now, exact to the SELECT bpm */
 {
     uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
@@ -3188,8 +3190,27 @@ int geomode_frame(void)
        once) — but never overwrite a due time that has fallen due and
        not been consumed yet: that would swallow a beat */
     {
+        uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
         uint32_t want = gm_ctl.seq_on ? gm_seq_due_after(now) : 0xFFFFFFFFu;
         uint32_t cur = gm_kick_due;
+        if (bpm != gm_kick_bpm_seen) {                    /* tempo changed: always skip the upcoming kick rather than
+                                                             * re-grid onto a boundary that lands as a glitch retrigger */
+            gm_kick_bpm_seen = bpm;
+            if (gm_ctl.seq_on) {
+                want = gm_seq_due_after(want + 1u);       /* the beat after the upcoming one (due_after of a floored boundary returns it again, hence +1) */
+                gm_kick_hold = 1u;
+                gm_kick_due = want;
+                cur = want;
+            } else
+                gm_kick_hold = 0u;
+        } else if (gm_kick_hold) {
+            if (!gm_ctl.seq_on)
+                gm_kick_hold = 0u;
+            else if (cur == 0xFFFFFFFFu)
+                gm_kick_hold = 0u;                        /* fx.c consumed the held due: resume normal publishing */
+            else
+                want = cur;                               /* hold the skipped-to beat against the per-frame recompute */
+        }
         if (cur == 0xFFFFFFFFu || (int32_t)(cur - now) > 0)
             gm_kick_due = want;
         else if (!gm_ctl.seq_on)
