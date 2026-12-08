@@ -2890,10 +2890,10 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             for (i = 0; i < 27u; i++)                    /* freeze the chord: pitches held now keep ringing after hands leave (arp can work through them) */
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
-            for (i = 0; i < 27u; i++)                    /* onto its own layer at half volume (background track): hands, loop and arp lanes then never touch its voices */
+            for (i = 0; i < 27u; i++)                    /* onto its own layer at velocity 80 (background track): hands, loop and arp lanes then never touch its voices */
                 if (gm_hold_note[i]) {
                     gm_q_off(&trk[i / 9u], gm_hold_note[i]);
-                    gm_q_on(&trk[4], gm_hold_note[i], 50u);
+                    gm_q_on(&trk[4], gm_hold_note[i], 80u);
                 }
             gm_protect_refresh();
         } else {
@@ -3008,8 +3008,13 @@ static void gm_leds(void)
     if (gm_ctl.auto_on || gm_loop_state == 2u)           /* SMK: PLAY's own (green) LED */
         led_put(nl, panel.btn[B_PLAY], 1);
 #endif
-    if (gm_ctl.seq_on)
-        led_put(nl, panel.btn[B_SEQ], 1);
+    if (gm_ctl.seq_on) {                                  /* SEQ flashes on every beat, so the kick's home is easy to find */
+        uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u, now = fm1_ms;
+        uint32_t k = (now / 60000u) * bpm + ((now % 60000u) * bpm) / 60000u;   /* beat index on the kick grid */
+        uint32_t due = (k / bpm) * 60000u + ((k % bpm) * 60000u) / bpm;        /* that beat's boundary, exact to the bpm */
+        if (now - due < 120u)
+            led_put(nl, panel.btn[B_SEQ], 1);
+    }
     if (gm_ctl.arp_mode)
         led_put(nl, panel.btn[B_ARP], 1);
     if (gm_lfo_on)

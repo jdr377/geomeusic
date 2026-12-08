@@ -232,7 +232,8 @@ chord instead of doubling it; wall bounces never come through
 `gm_trigger`, so they still sound on their own),
 SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
-tempo change never fires it early, independent of the loop),
+tempo change never fires it early, independent of the loop; its light
+flashes for 120 ms on each beat while it runs),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
 with a resonant low-pass (KNOB 1 sweeps it 66 Hz to 15 kHz, designed
@@ -272,7 +273,7 @@ GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
 SAVE holds the chord and nothing else (pitches under your fingers are
 snapshotted into `gm_hold_note` and moved to the background track at
-half volume, so they keep ringing on their own layer after you let go
+velocity 80, so they keep ringing on their own layer after you let go
 — hands, loop and arpeggio steps then never touch their voices
 (`gm_note_held` reads hand-held and frozen pitches alike, so loop and
 wall retriggers rest on them too, and sparkle blips never start — or
