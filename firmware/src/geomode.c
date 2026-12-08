@@ -1865,8 +1865,8 @@ static uint32_t gm_spawn_paint(uint32_t paint, uint32_t track, uint32_t note, ui
     l->y = y;
     l->vx = vx;
     l->vy = vy;
-    l->sc = gm_ctl.freeze ? 256 : quiet ? 195 : 150;     /* gentle pop from 150 (was 40: a 6x swell) */
-    l->scv = gm_ctl.freeze ? 0 : quiet ? 25 : 0;
+    l->sc = quiet ? 195 : 150;     /* gentle pop from 150 (was 40: a 6x swell) */
+    l->scv = quiet ? 25 : 0;
     l->spin = (int32_t)(gm_rnd() % 7u) - 3;
     if (!l->spin)
         l->spin = 1;
@@ -2067,15 +2067,15 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    s = gm_ctl.freeze ? NS : gm_spawn_paint(li, tli, n, vel, x, y, vx, vy, 0u,
+    s = gm_spawn_paint(li, tli, n, vel, x, y, vx, vy, 0u,
                        gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
-    if (s == NS && !gm_ctl.freeze)
+    if (s == NS)
         return;
     if (hold) {
         gm_key[k] = (uint8_t)n;
-        gm_slot_of[k] = s;                               /* NS while frozen: no blob (release paths read that as none) */
+        gm_slot_of[k] = s;
         gm_protect_refresh();                            /* the voice budget must never steal this voice */
-    } else if (s != NS) {
+    } else {
         gm[s].tapped = 1;                                /* always tapped: the gate releases it, held pitch or not */
         gm[s].tap_off = fm1_ms + (gate ? gate : gm_ctl.tap);   /* the loop's held length, or the usual tap */
     }
@@ -2104,7 +2104,8 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
  * plays at full velocity and sustains — and the arp layers its steps quietly (55) on the background
  * track (track 4, one voice at a time) over the top. Wall bounces are exempt (they never come through
  * gm_trigger; gm_hit sounds them direct). With nothing active it rests. Each step pops its blob. */
-static uint32_t gm_arp_idx;
+static uint32_t gm_arp_last;                             /* last pitch the arp played (0 = none): stepping is anchored on pitch, so notes joining/leaving the set never restart the pattern */
+static int32_t gm_arp_dir = 1;
 static void gm_arp_step(void)
 {
     uint32_t akeys[27], pitches[27], kinds[27], nh = 0, k, idx, kk, n, li, vel;
@@ -2140,18 +2141,32 @@ static void gm_arp_step(void)
     }
     if (!nh)
         return;
-    switch (gm_ctl.arp_mode) {
-    case 2u: idx = nh - 1u - (gm_arp_idx % nh); break;              /* down */
-    case 3u: {                                                     /* up/down, endpoints once a turn */
-        uint32_t period = nh > 1u ? 2u * nh - 2u : 1u, ph = gm_arp_idx % period;
-        idx = ph < nh ? ph : period - ph;
-        break; }
-    case 4u: idx = gm_rnd() % nh; break;                           /* random */
-    default: idx = gm_arp_idx % nh; break;                         /* up */
+    if (gm_ctl.arp_mode == 4u) {                                   /* random */
+        idx = gm_rnd() % nh;
+    } else {
+        int32_t dir = gm_ctl.arp_mode == 2u ? -1 : gm_ctl.arp_mode == 3u ? gm_arp_dir : 1;
+        uint32_t i;
+        idx = nh;
+        for (i = 0; i < nh; i++)                                   /* the next pitch past the last one played, in the current direction */
+            if (dir > 0 ? (pitches[i] > gm_arp_last && (idx == nh || pitches[i] < pitches[idx]))
+                        : (pitches[i] < gm_arp_last && (idx == nh || pitches[i] > pitches[idx])))
+                idx = i;
+        if (idx == nh) {                                           /* ran off the end */
+            if (gm_ctl.arp_mode == 3u) {
+                gm_arp_dir = -gm_arp_dir;
+                dir = gm_arp_dir;
+                for (i = 0; i < nh; i++)
+                    if (dir > 0 ? (pitches[i] > gm_arp_last && (idx == nh || pitches[i] < pitches[idx]))
+                                : (pitches[i] < gm_arp_last && (idx == nh || pitches[i] > pitches[idx])))
+                        idx = i;
+            }
+            if (idx == nh)
+                idx = dir > 0 ? 0u : nh - 1u;                      /* wrap (up/down with one pitch lands here too) */
+        }
     }
-    gm_arp_idx++;
     kk = akeys[idx];
     n = pitches[idx];
+    gm_arp_last = n;
     li = kk / 9u;
     if (kinds[idx]) {                                              /* a loop note: performed on its own track at loop velocity */
         vel = 100u;
@@ -2174,7 +2189,7 @@ static void gm_arp_step(void)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    s = gm_ctl.freeze ? NS : gm_spawn_paint(li, li, n, vel, x, y, vx, vy, 0u,
+    s = gm_spawn_paint(li, li, n, vel, x, y, vx, vy, 0u,
                        gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
     if (s != NS) {
         gm[s].tapped = 1;
@@ -2620,8 +2635,6 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
             gm_protect_refresh();
-            for (i = 0; i < NS; i++)                     /* and clear the sheet: while SAVE is on, notes ring with no polygons on screen */
-                gm_release_shape((uint32_t)i);
         } else {
             gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u);
             for (i = 0; i < 27u; i++)                    /* release the frozen chord (pitches a hand still holds just stop being frozen) */
@@ -2699,8 +2712,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
  * is playing" in DESIGN.md): a hand on a key, and the REC loop replaying
  * a hand, light that key full; the toy's own quieter notes -- the auto
  * rain, a wall bounce, a mixture -- light the key of the pitch they sound
- * at the mid level, and only while they sound (a tapped blob's gate, held
- * open while SAVE freezes). A blob still bouncing after its note let go
+ * at the mid level, and only while they sound (a tapped blob's gate). A blob still bouncing after its note let go
  * lights nothing beyond the idle glow. Before this, one fixed key per
  * paint zone (0, 9, 18) stayed lit for a blob's whole life, whatever key
  * had played it and long after it fell silent. */
@@ -2929,11 +2941,11 @@ int geomode_frame(void)
             uint32_t drop, steps, st;
             if (!l->live)
                 continue;
-            if (l->tapped && now >= l->tap_off && !gm_ctl.freeze) {
+            if (l->tapped && now >= l->tap_off) {
                 gm_q_off(&trk[l->pvoice], l->note);
                 l->tapped = 0;
             }
-            if (!gm_ctl.freeze) {
+            {
                 drop = (255u << 8) * mdt / (l->life ? l->life : gm_decay_ms());
                 if (drop >= l->op) l->op = 0;
                 else l->op = (uint16_t)(l->op - drop);
@@ -3028,7 +3040,7 @@ int geomode_frame(void)
         }
     }
     /* gentle auto rain: the toy plays by itself until a hand takes over */
-    if (gm_ctl.auto_on && !gm_ctl.freeze && !gm_ctl.arp_mode && now >= gm_ctl.next_auto &&
+    if (gm_ctl.auto_on && !gm_ctl.arp_mode && now >= gm_ctl.next_auto &&
         (!gm_ctl.last_hand || now - gm_ctl.last_hand > 8000u)) {
         uint32_t real = 0;
         for (i = 0; i < NS; i++)
@@ -3045,7 +3057,7 @@ int geomode_frame(void)
         return 1;
     last = now;
     gm_paint_due = now + 16u;
-    if (!gm_ctl.freeze && gm_ctl.mood != 2u)
+    if (gm_ctl.mood != 2u)
         gm_collide(now);                                 /* meetings at paint cadence, after everybody has moved (none: shapes never meet); at the main loop's spin rate the O(NS^2) scan was pure waste between paints */
     if (!(sc_skip ^= 1u)) {                            /* every other paint frame: the orbit phase steps every 32 ms anyway, and the line's cells repaint at half the wire cost */
 #if GM_PERF_TRACE

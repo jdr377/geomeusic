@@ -216,7 +216,9 @@ the REC loop bends to the arp — `gm_loop_poll` rests its triggers and
 the loop's own keys are worked through the pattern on their own tracks
 at full velocity, one note per quaver on the ticker grid, the ARP light
 on while it runs (held/frozen/poke steps ride the background track at
-55 as a quiet layer, one at a time, each with its blob; wall bounces
+55 as a quiet layer, one at a time, each with its blob, stepping pitch
+by pitch from the last note played so hands joining or leaving the set
+never restart the pattern; wall bounces
 never come through `gm_trigger`, so they still sound on their own),
 SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
@@ -244,14 +246,12 @@ they sharpen), SCL steps to the next
 scale like KNOB 1 (it used to flip the world; that trick is gone), ENV is three
 seconds of slow motion, LFO pops every blob, GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
-SAVE freezes the held chord and clears the picture (pitches under
-your fingers are snapshotted into `gm_hold_note`, so they keep ringing
-after you let go — that frozen chord is what the arpeggio works
-through with your hands off; every blob leaves the sheet at freeze-on
-and none spawn while it lasts, so the notes ring over a clean sheet;
-its HOLD/GO words say which way it went, so a frozen field never reads
-as broken; releasing SAVE stops the frozen notes, HOME stops them
-too), EDIT drops a random blob, HOME stops every
+SAVE holds the chord and nothing else (pitches under your fingers are
+snapshotted into `gm_hold_note`, so they keep ringing after you let go
+— that held chord is what the arpeggio works through with your hands
+off, while polygons carry on moving and spawning as usual; its HOLD/GO
+words say which way it went; releasing SAVE stops the held notes, HOME
+stops them too), EDIT drops a random blob, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and

@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.9 · Elephant · December 8, 2026
+
+- SAVE no longer freezes the picture: it holds the chord only, and polygons keep moving and spawning while
+  it lasts. The arpeggio steps pitch by pitch from the last note played, so hands joining or leaving the
+  chord no longer restart its pattern.
+
 ## 5.8 · Elephant · December 8, 2026
 
 - SAVE's freeze now clears the screen while the chord rings: the polygons leave when it goes on and none
