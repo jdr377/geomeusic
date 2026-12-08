@@ -1089,8 +1089,8 @@ static uint16_t gm_loop_pos;
 volatile uint32_t gm_kick_due = 0xFFFFFFFFu;             /* next grid beat (fm1_ms); fx.c consumes it */
 static uint32_t gm_kick_bpm_seen;                        /* bpm the publisher last saw: a change skips the upcoming kick (below) */
 static uint32_t gm_kick_hold;                           /* 1 while a post-tempo-change skip holds its published due */
-/* the bossa kick pattern over one bar of semiquavers (16ths): hits at steps 0, 3, 6, 10, 12 */
-#define GM_BOSSA_MASK 0x1449u
+/* the bossa kick pattern over two bars: the 16 steps read as quavers, hits at semiquavers 0, 6, 12, 20, 24 */
+#define GM_BOSSA_MASK 0x01101041u
 static uint32_t gm_kick_next_due(uint32_t now)           /* first kick boundary strictly after now, exact to the SELECT bpm:
                                                             every beat in mode 1, the next bossa-pattern semiquaver in mode 2 */
 {
@@ -1099,7 +1099,7 @@ static uint32_t gm_kick_next_due(uint32_t now)           /* first kick boundary 
     uint32_t a = now / 60000u, b = now % 60000u;         /* 32-bit decomposition: now*rate would overflow, and */
     uint32_t k = a * rate + (b * rate) / 60000u + 1u;    /* the 64-bit div helper is not linked in this build */
     if (gm_ctl.seq_on == 2u)
-        while (!((GM_BOSSA_MASK >> (k & 15u)) & 1u))
+        while (!((GM_BOSSA_MASK >> (k & 31u)) & 1u))
             k++;
     return (k / rate) * 60000u + ((k % rate) * 60000u) / rate;
 }
@@ -3032,7 +3032,7 @@ static void gm_leds(void)
         uint32_t k = (now / 60000u) * rate + ((now % 60000u) * rate) / 60000u;   /* current grid step's index */
         uint32_t due;
         if (gm_ctl.seq_on == 2u)
-            while (!((GM_BOSSA_MASK >> (k & 15u)) & 1u))
+            while (!((GM_BOSSA_MASK >> (k & 31u)) & 1u))
                 k--;                                      /* back to the last pattern hit */
         due = (k / rate) * 60000u + ((k % rate) * 60000u) / rate;        /* that hit's boundary, exact to the bpm */
         if (now - due < 120u)

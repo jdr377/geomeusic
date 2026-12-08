@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.31 · Elephant · December 9, 2026
+
+- The vowel's resonance eases down a touch more (damping 2560), and the vowel now drifts by itself:
+  a tempo-locked triangle over two bars shifts the formants +-32 around the knob's vowel.
+- The bossa pattern stretches over two bars instead of one. It felt twice as fast as it should.
+
 ## 5.30 · Elephant · December 8, 2026
 
 - Two more sounds join PRESETS from the analog engine's own list: PWM (soft PWM strings) and STRINGS.

@@ -752,9 +752,15 @@ static void gm_fx_coef(void)
         gmfx.lp_primed = 1;
         for (k2 = 0; k2 < 3; k2++) { GM_LP35P[k2] = GM_LP35[k2]; GM_LP35AP[k2] = GM_LP35A[k2]; }
     }
-    kk = 2048 + (iv > 96 ? (iv - 96) * 40 : 0);          /* vowel damping for the cascaded stages: k 0.125 (Q ~4 a stage, ~5.7 cascaded);
+    /* cyclic vowel movement: the formant position drifts +-32 around the knob's vowel on a
+       tempo-locked triangle, two bars a full there-and-back (i-e-a-o-u and back by itself);
+       KNOB 1 still sets the centre (and the gain, in gm_fx_process) */
+    int32_t bpm_v = gm_bpm_pub ? (int32_t)gm_bpm_pub : 120, period = 480000 / bpm_v, half = period / 2, ph = (int32_t)(fm1_ms % (uint32_t)period);
+    int32_t tri = ph < half ? ph * 255 / half : 255 - ((ph - half) * 255) / half;
+    int32_t ivv = clamp(iv + (tri - 127) * 32 / 127, 0, 127);
+    kk = 2560 + (ivv > 96 ? (ivv - 96) * 48 : 0);        /* vowel damping for the cascaded stages: k 0.156 (Q ~3.2 a stage, ~4.5 cascaded);
                                                            the old single-stage 768 (Q 10) squares its peak through two stages and shrieks */
-    {   /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
+    /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {
             {5696, 11238, 11878},   /* i: 270 / 2300 / 3000 Hz */
             {7424, 10650, 11418},   /* e: 530 / 1840 / 2480 */
@@ -765,13 +771,12 @@ static void gm_fx_coef(void)
         static const int32_t VF_IV[5] = {0, 32, 64, 96, 127};
         int32_t seg = 0, f, span, t;
         int16_t *vf[3] = {GM_VF1, GM_VF2, GM_VF3};
-        while (seg < 3 && iv > VF_IV[seg + 1])
+        while (seg < 3 && ivv > VF_IV[seg + 1])
             seg++;
         span = VF_IV[seg + 1] - VF_IV[seg];
-        t = iv - VF_IV[seg];
+        t = ivv - VF_IV[seg];
         for (f = 0; f < 3; f++)
             gm_svf_set(VF_WP[seg][f] + (VF_WP[seg + 1][f] - VF_WP[seg][f]) * t / span, kk, vf[f]);
-    }
 }
 
 /* the master with the FX layer's effects between its level and master_out (perform.c; not when they are on the

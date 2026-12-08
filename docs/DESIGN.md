@@ -232,7 +232,8 @@ and resting on any pitch already ringing from a hand or the frozen
 chord instead of doubling it; wall bounces never come through
 `gm_trigger`, so they still sound on their own),
 SEQ cycles the kick pattern off / every beat / bossa
-(1001001000101000 over the bar's semiquavers; synthesized in fx.c from
+(1001001000101000 spread over two bars, hits on semiquavers
+0, 6, 12, 20, 24; synthesized in fx.c from
 `gm_kick_trig`, scheduled by due time so a tempo change never fires it
 early, independent of the loop; its light flashes for 120 ms on each
 kick while it runs; a tempo change always skips the upcoming kick,
