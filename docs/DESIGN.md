@@ -359,10 +359,11 @@ window, 1/8 coefficients), `geomode.c.pre-keyscale.bak` (fixed gain, no key
 factor). The sheet under everything
 is black at boot; the FX button replaces it with a cellular
 automaton (preset rules 110, 30, 101, 126, 90, 45, 150 on the 120-cell
-row, edges wrapped; four rows are born per beat on the absolute tempo
-grid — one per quaver, 16 a second at 120 BPM, the same grid as the
+row, edges wrapped; six rows are born per beat on the absolute tempo
+grid — one per dotted quaver, 24 a second at 120 BPM, the same grid as the
 ticker squares and the SEQ kick — via `gm_ca_tick()`, whatever the
-hands are doing; it used to step on note triggers, which copied the
+hands are doing (a word said while a step's repaint is queued debuts one
+paint late instead, so the two never stack); it used to step on note triggers, which copied the
 whole sheet and forced a full repaint on every note and wall hit.
 Rows live in a ring (`gm_ca_head`), so a step writes one row instead
 of shifting 120, and the paint signatures carry each cell's CA bit

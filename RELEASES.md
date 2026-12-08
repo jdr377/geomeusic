@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.33 · Elephant · December 9, 2026
+
+- The cellular sheet scrolls half as fast again: six rows a beat (doubling to eight cost too much paint:
+  steady paints fell 53.5 to 46 a second; at six they hold 49.5).
+- A word said while a sheet step's repaint is queued, or due within the next paint, debuts one paint
+  late instead. The step and the word strip never land on the same paint.
+
 ## 5.32 · Elephant · December 9, 2026
 
 - The vowel's resonance eases down once more (damping 3584; the cascaded peak at a formant is about 21x

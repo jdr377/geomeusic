@@ -508,6 +508,7 @@ static const char *gm_word_text;
 static uint32_t gm_word_len, gm_word_until;
 static uint32_t gm_word_scale = 4;
 static uint32_t gm_word_echo, gm_echo_copies;            /* the ECHO word carries a fading trail of copies behind it */
+static uint32_t gm_word_pending;                         /* a word said while a CA step's repaint is queued: its debut waits one paint, the sheet never does */
 static uint32_t gm_bar_until, gm_bar_val;                /* KNOB 1's wordless intensity bar (0..127) */
 static int32_t gm_word_x0, gm_word_y0 = 200;
 
@@ -521,6 +522,8 @@ static void gm_word_invalidate(void)
     }
 }
 
+static uint32_t gm_ca_k;                               /* CA step index (defined with gm_ca_tick below) */
+static uint32_t gm_ca_due_ms(uint32_t k, uint32_t rate);
 static void gm_say_scale(const char *w, uint32_t scale)
 {
     uint32_t len = 0, maxs;
@@ -540,7 +543,15 @@ static void gm_say_scale(const char *w, uint32_t scale)
     gm_word_scale = scale;
     gm_word_x0 = (240 - (int32_t)(len * 5u * scale - scale)) / 2;
     gm_word_y0 = 240 - 12 - (int32_t)(5u * scale);         /* bottom-anchored, 12 px off the edge */
-    gm_word_invalidate();
+    {   /* debut after a queued/imminent CA step's repaint, not on it: defer when a step repaint is already
+           queued, or the next step falls due within the coming paint's interval */
+        uint32_t bpm = gm_bpm_pub ? gm_bpm_pub : 120u;   /* gm_ctl itself is defined further down; the published bpm is the same number */
+        int32_t due_in = (int32_t)(gm_ca_due_ms(gm_ca_k, bpm * 6u) - gm_now);
+        if (gm_dirty_all || (gm_ca_active() && due_in >= 0 && due_in <= 16))
+            gm_word_pending = 1u;
+        else
+            gm_word_invalidate();
+    }
 }
 
 /* every word at a comfortable fixed size by length: the letters never
@@ -1054,12 +1065,12 @@ static void gm_tempo_poll(void)
     }
 }
 /* The CA sheet's rows are born on the same absolute tempo grid as the
- * ticker: four per beat (one per quaver), 16 a second at 120 BPM.
+ * ticker: six per beat (one per dotted quaver), 24 a second at 120 BPM.
  * Boundaries are counted by index (k) at the current rate, not by
  * chaining floored millisecond times, and a SELECT turn re-grids the
  * next boundary at once. While no sheet is up the index just follows
- * the clock, so entering FX mode starts on the next quaver. */
-static uint32_t gm_ca_k, gm_ca_bpm_seen;
+ * the clock, so entering FX mode starts on the next step. */
+static uint32_t gm_ca_bpm_seen;                        /* (gm_ca_k itself is declared up with the words, for gm_say_scale's deferral test) */
 static uint32_t gm_ca_due_ms(uint32_t k, uint32_t rate)  /* ms of boundary k, 32-bit decomposed like the kick grid */
 {
     return (k / rate) * 60000u + ((k % rate) * 60000u) / rate;
@@ -1071,14 +1082,14 @@ static uint32_t gm_ca_k_after(uint32_t now, uint32_t rate)   /* first boundary i
 }
 static void gm_ca_tick(uint32_t now)
 {
-    uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u, rate = bpm * 4u, guard = 0;
+    uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u, rate = bpm * 6u, guard = 0;
     if (!gm_ca_active() || bpm != gm_ca_bpm_seen) {
-        gm_ca_bpm_seen = bpm;                            /* (re)grid: the next row falls on the next quaver */
+        gm_ca_bpm_seen = bpm;                            /* (re)grid: the next row falls on the next step */
         gm_ca_k = gm_ca_k_after(now, rate);
         return;
     }
     while ((int32_t)(now - gm_ca_due_ms(gm_ca_k, rate)) >= 0 && guard++ < 8u) {
-        gm_ca_advance();                                 /* one row per quaver, whatever the hands are doing */
+        gm_ca_advance();                                 /* one row per semiquaver, whatever the hands are doing */
         gm_ca_k++;
     }
     if ((int32_t)(now - gm_ca_due_ms(gm_ca_k, rate)) >= 0)
@@ -1595,7 +1606,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
      * echo word's trail when one is up */
     int32_t wbx0 = gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0);
     int32_t wby1 = gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0);
-    int word_col = gm_word_text && gm_now < gm_word_until &&
+    int word_col = gm_word_text && !gm_word_pending && gm_now < gm_word_until &&
                    (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 2 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) + 1 &&
                    (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 - 2 && (int32_t)(y * SXN) <= wby1 + 1;
     int ticker_cell = 0;
@@ -2003,6 +2014,10 @@ static void gm_paint(void)
 #if GM_PERF_TRACE
     { uint32_t dt = fm1_ticks() - t0; gm_perf[3] += dt; if (dt > gm_perf[5]) gm_perf[5] = dt; }
 #endif
+    if (gm_word_pending) {
+        gm_word_pending = 0u;
+        gm_word_invalidate();                            /* the CA repaint is spent: the word debuts on the next paint */
+    }
 }
 
 /* ---------------------------------------------------------------- spawn --- */
