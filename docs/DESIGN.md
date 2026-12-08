@@ -244,14 +244,14 @@ they sharpen), SCL steps to the next
 scale like KNOB 1 (it used to flip the world; that trick is gone), ENV is three
 seconds of slow motion, LFO pops every blob, GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
-SAVE freezes motion and the held chord (it snaps every blob to full size
-first, and blobs spawned while frozen start full-size; frozen blobs used to
-stay at their mid-pop few pixels; pitches under your fingers are
-snapshotted into `gm_hold_note`, so they keep ringing after you let go
-— that frozen chord is what the arpeggio works through with your hands
-off — and its HOLD/GO words say which way it went, so a frozen field
-never reads as broken; releasing SAVE stops the frozen notes, HOME
-stops them too), EDIT drops a random blob, HOME stops every
+SAVE freezes the held chord and clears the picture (pitches under
+your fingers are snapshotted into `gm_hold_note`, so they keep ringing
+after you let go — that frozen chord is what the arpeggio works
+through with your hands off; every blob leaves the sheet at freeze-on
+and none spawn while it lasts, so the notes ring over a clean sheet;
+its HOLD/GO words say which way it went, so a frozen field never reads
+as broken; releasing SAVE stops the frozen notes, HOME stops them
+too), EDIT drops a random blob, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and

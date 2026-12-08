@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.8 · Elephant · December 8, 2026
+
+- SAVE's freeze now clears the screen while the chord rings: the polygons leave when it goes on and none
+  spawn until it is released (notes still sound, and the arpeggio still works the frozen chord over the
+  clean sheet). The arpeggio's own voices are protected from being shed, so a hand bossing in no longer
+  cuts its notes off.
+
 ## 5.7 · Elephant · December 8, 2026
 
 - The arpeggio layers over your playing instead of replacing it: held keys and a SAVE-frozen chord sound

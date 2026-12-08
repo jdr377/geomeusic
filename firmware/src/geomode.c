@@ -1157,6 +1157,7 @@ static const char *const GM_ROOT_WORD[24] = {
 static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 2's root word */
 static uint8_t gm_key[27];
 static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
+static uint32_t gm_arp_prev, gm_arp_prevz[3];            /* the arpeggio lanes' currently sounding pitches (0 = none): voice-protected below */
 static uint8_t gm_arp_trans[27];                         /* one-shot notes (EDIT pokes) in the arpeggio set until their gate ends, pitch by key (0 = none) */
 static uint32_t gm_arp_trans_off[27];
 static uint32_t gm_slot_of[27];
@@ -1175,6 +1176,11 @@ static void gm_protect_refresh(void)
         if (gm_hold_note[k])
             gm_protect_note[gm_hold_note[k]] = 1u;       /* a frozen chord's voices are not shed either */
     }
+    if (gm_arp_prev)
+        gm_protect_note[gm_arp_prev & 127u] = 1u;        /* nor the arpeggio lane's (a hand bossing in must not cut its notes) */
+    for (k = 0; k < 3u; k++)
+        if (gm_arp_prevz[k])
+            gm_protect_note[gm_arp_prevz[k] & 127u] = 1u;
 }
 /* Is slot s the live blob of a hand-held key? (A tapped blob that later
  * recycled the slot does not count: held blobs are never tapped.) */
@@ -2061,15 +2067,15 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    s = gm_spawn_paint(li, tli, n, vel, x, y, vx, vy, 0u,
+    s = gm_ctl.freeze ? NS : gm_spawn_paint(li, tli, n, vel, x, y, vx, vy, 0u,
                        gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
-    if (s == NS)
+    if (s == NS && !gm_ctl.freeze)
         return;
     if (hold) {
         gm_key[k] = (uint8_t)n;
-        gm_slot_of[k] = s;
+        gm_slot_of[k] = s;                               /* NS while frozen: no blob (release paths read that as none) */
         gm_protect_refresh();                            /* the voice budget must never steal this voice */
-    } else {
+    } else if (s != NS) {
         gm[s].tapped = 1;                                /* always tapped: the gate releases it, held pitch or not */
         gm[s].tap_off = fm1_ms + (gate ? gate : gm_ctl.tap);   /* the loop's held length, or the usual tap */
     }
@@ -2098,7 +2104,7 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
  * plays at full velocity and sustains — and the arp layers its steps quietly (55) on the background
  * track (track 4, one voice at a time) over the top. Wall bounces are exempt (they never come through
  * gm_trigger; gm_hit sounds them direct). With nothing active it rests. Each step pops its blob. */
-static uint32_t gm_arp_idx, gm_arp_prev, gm_arp_prevz[3];
+static uint32_t gm_arp_idx;
 static void gm_arp_step(void)
 {
     uint32_t akeys[27], pitches[27], kinds[27], nh = 0, k, idx, kk, n, li, vel;
@@ -2109,6 +2115,7 @@ static void gm_arp_step(void)
         for (z = 0; z < 3u; z++)
             if (gm_arp_prevz[z]) { gm_q_off(&trk[z], (uint8_t)gm_arp_prevz[z]); gm_arp_prevz[z] = 0; }
     }
+    gm_protect_refresh();                                          /* arp lane pitches changed: re-mark who must not be shed */
     for (k = 0; k < 27u; k++) {                        /* the active set, ascending by key: held, frozen, poked, looped */
         uint32_t p, kind = 0;
         if (gm_key[k])
@@ -2159,6 +2166,7 @@ static void gm_arp_step(void)
         gm_q_on(&trk[4], n, vel);
         gm_arp_prev = n;
     }
+    gm_protect_refresh();                                          /* (the lane pitches just changed hands) */
     gm_key_pos(kk, &x, &y, &vx, &vy);
     if (gm_ctl.mood == 2u) {                                       /* none: one large shape at a time, at the centre */
         uint32_t i2;
@@ -2166,7 +2174,7 @@ static void gm_arp_step(void)
             if (!gm_slot_is_held(i2))
                 gm_release_shape(i2);
     }
-    s = gm_spawn_paint(li, li, n, vel, x, y, vx, vy, 0u,
+    s = gm_ctl.freeze ? NS : gm_spawn_paint(li, li, n, vel, x, y, vx, vy, 0u,
                        gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
     if (s != NS) {
         gm[s].tapped = 1;
@@ -2612,6 +2620,8 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
             gm_protect_refresh();
+            for (i = 0; i < NS; i++)                     /* and clear the sheet: while SAVE is on, notes ring with no polygons on screen */
+                gm_release_shape((uint32_t)i);
         } else {
             gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u);
             for (i = 0; i < 27u; i++)                    /* release the frozen chord (pitches a hand still holds just stop being frozen) */
