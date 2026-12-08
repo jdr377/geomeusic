@@ -304,8 +304,9 @@ Same renderer as the first build, new paint. The FM-1 has no frame buffer:
 `geomode.c` draws a 60 x 60 grid of cells, each 4 x 4 screen pixels. Shapes are
 flat polygons rasterised by scanline edge crossings into a coverage mask per
 cell (the solid-cell shortcut intersects all four row spans, so no row is
-painted outside the polygon, and each shape carries a 2-pixel black outline
-in a stamped edge mask); a 32-bit signature per cell hashes the masks
+painted outside the polygon, and each shape carries a 1-pixel black outline
+in a stamped edge mask; pixel words carry a 2-pixel one, drawn over their
+echo trails); a 32-bit signature per cell hashes the masks
 and packed paint amounts, so unchanged cells cost nothing. Changed cells are packed into exact runs and blitted
 in strips into `gfx.c`'s `cv_px` while the last strip goes out on SPI. There are 24
 slots (all of them real blobs now, no splatter or ghosts; a spawn evicts the

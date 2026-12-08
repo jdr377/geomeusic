@@ -264,7 +264,7 @@ static volatile struct { uint8_t note, touched; } gm_vis;
 
 /* one 16-bit mask per shape and cell for the row being drawn */
 static uint16_t gm_rowmask[NS][GW];
-static uint16_t gm_edge[NS][GW];                            /* per-shape 2 px outline bits (inside pixels within Chebyshev 2 of outside), stamped by gm_raster_row, drawn black by gm_composite */
+static uint16_t gm_edge[NS][GW];                            /* per-shape 1 px outline bits (inside pixels with a 4-neighbour outside), stamped by gm_raster_row, drawn black by gm_composite */
 /* composited pixels for one row of cells, packed into runs before blitting */
 static uint16_t gm_cellpx[GW][SPN] __attribute__((section(".pool")));
 /* what was last on screen, per cell: a hash of the masks and tints */
@@ -1480,16 +1480,15 @@ static void gm_raster_row(uint32_t y)
         for (sy = 0; sy < SXN; sy++)
             if (phave[sy])
                 gm_span(gm_rowmask[i], xa[sy], xb[sy], sy * SXN, bit, c0, c1);
-        /* the 2 px outline: the first/last two inside pixels of each span, and pixels within Chebyshev 2
-         * of a neighbouring row's span edge (neighbour row = sy+d for d -2..2 apart from the row itself;
-         * a pixel is outlined by that row when it falls outside the row's span shrunk by 1 px each side) */
+        /* the 1 px outline: the first/last inside pixel of each span, and pixels whose above/below
+         * neighbour falls outside the shape (neighbour row = sy+d for d -1..1) */
         for (sy = 0; sy < SXN; sy++) {
             int32_t dd;
             if (!phave[sy])
                 continue;
-            gm_edge_range(i, bit, sy, plo[sy], plo[sy] + 1);
-            gm_edge_range(i, bit, sy, phi[sy] - 1, phi[sy]);
-            for (dd = -2; dd <= 2; dd++) {
+            gm_edge_range(i, bit, sy, plo[sy], plo[sy]);
+            gm_edge_range(i, bit, sy, phi[sy], phi[sy]);
+            for (dd = -1; dd <= 1; dd++) {
                 int32_t nlo = 0, nhi = 0, rowpx;
                 uint32_t have_nr;
                 if (!dd)
@@ -1512,8 +1511,8 @@ static void gm_raster_row(uint32_t y)
                 if (!have_nr)
                     gm_edge_range(i, bit, sy, plo[sy], phi[sy]);
                 else {
-                    gm_edge_range(i, bit, sy, plo[sy], nlo + 1 < phi[sy] ? nlo + 1 : phi[sy]);
-                    gm_edge_range(i, bit, sy, nhi - 1 > plo[sy] ? nhi - 1 : plo[sy], phi[sy]);
+                    gm_edge_range(i, bit, sy, plo[sy], nlo - 1 < phi[sy] ? nlo - 1 : phi[sy]);
+                    gm_edge_range(i, bit, sy, nhi + 1 > plo[sy] ? nhi + 1 : plo[sy], phi[sy]);
                 }
             }
         }
@@ -1577,8 +1576,8 @@ static void gm_composite(uint32_t y, uint32_t cx)
     int32_t wbx0 = gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0);
     int32_t wby1 = gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0);
     int word_col = gm_word_text && gm_now < gm_word_until &&
-                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 1 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) &&
-                   (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 - 1 && (int32_t)(y * SXN) <= wby1;
+                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 2 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) + 1 &&
+                   (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 - 2 && (int32_t)(y * SXN) <= wby1 + 1;
     int ticker_cell = 0;
     uint16_t ticker565 = 0;
     if (y == GH - 1u && cx >= 84u / SXN && (cx - 84u / SXN) % (10u / SXN) == 0u) {   /* one cell square per quaver */
@@ -1628,7 +1627,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
                 return;
             }
             /* one blob, part of the cell (its edge): paint where it
-               covers (black on its 2 px outline), sheet where it does not */
+               covers (black on its 1 px outline), sheet where it does not */
             uint16_t m = shapem[0];
             for (fk = 0; fk < SPN; fk++)
                 gm_cellpx[cx][fk] = ((m >> fk) & 1u) ? ((shapedge[0] >> fk) & 1u ? 0u : s) : bg565;
@@ -1765,10 +1764,9 @@ static void gm_composite(uint32_t y, uint32_t cx)
                 if (word_col) {
                     int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
                     int32_t py = (int32_t)(y * SXN + (k / SXN));
-                    uint32_t wv = gm_word_val(px, py);
-                    if (wv)
-                        out565 = swap16(GM_RGB(wv, wv, wv));
-                    else {   /* the word's 2 px black outline: any glyph pixel within Chebyshev 2 */
+                    if (gm_word_px(px, py)) {
+                        out565 = 0xFFFFu;   /* the word itself, full white over everything */
+                    } else {   /* its 2 px black outline next, so echo-trail shadows fall UNDER the outline, never over it */
                         int32_t dx, dy;
                         uint32_t near_glyph = 0;
                         for (dy = -2; dy <= 2 && !near_glyph; dy++)
@@ -1776,6 +1774,11 @@ static void gm_composite(uint32_t y, uint32_t cx)
                                 if ((dx || dy) && gm_word_px(px + dx, py + dy)) { near_glyph = 1; break; }
                         if (near_glyph)
                             out565 = 0u;
+                        else {
+                            uint32_t wv = gm_word_val(px, py);   /* an echo trail copy, with no main glyph near */
+                            if (wv)
+                                out565 = swap16(GM_RGB(wv, wv, wv));
+                        }
                     }
                 }
                 if (bar_row) {

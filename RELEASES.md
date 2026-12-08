@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.23 · Elephant · December 8, 2026
+
+- Polygons go back to a 1-pixel black outline. Words keep 2 pixels, now on their top line too:
+  the word box widens by 2 pixels so the outline is not clipped there.
+- Echo-word shadows now fall under the word's outline instead of painting over it.
+
 ## 5.22 · Elephant · December 8, 2026
 
 - The black outline is 2 pixels now, on polygons and words alike.
