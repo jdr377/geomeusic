@@ -1,0 +1,2792 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 the GEOMEUSIC contributors
+ * Based on Felucca / Rainbow by Leo Kuroshita (@kurogedelic), Hügelton Instruments.
+ *
+ * GEOMEUSIC (Paint Blobs): poster paint on a black sheet. Press a key
+ * and a big wobbly blob of red, yellow or blue pops out of the keyboard
+ * and sings. Blobs bounce, squash and fade. Two different blobs that
+ * meet merge into orange, green or purple. All three primaries make
+ * mud. Same colours feed each other. There are no menus or goals:
+ * every knob and button does one visible thing and says its name in a
+ * short pixel word (FAST, BIG, MUD, ORANGE) for a moment. Idle blobs
+ * rain gently on their own until a hand takes over.
+ *
+ * C64-style rendering: no point-in-polygon tests in the pixel loop. Each
+ * shape is rasterised into coverage masks, one bit per screen pixel in
+ * an SXN x SXN cell, using scanline spans from the polygon edges. A 32-bit
+ * signature per cell says whether anything visible changed, so still
+ * cells cost nothing. Strips are built row by row into gfx.c's cv_px
+ * while the last strip goes out on SPI. Overlaps are paint, not XOR:
+ * each pixel adds up how much red, yellow and blue paint covers it, then
+ * takes the colour that the real paint pots would make.
+ */
+#ifndef GEOMUSIC
+#define GEOMUSIC 1
+#endif
+
+volatile uint8_t geomode_on = 1;
+static void settings_poll(void);
+
+/* SXN is the cell size in screen pixels (the whole scene's resolution):
+ * 2 is the original 120x120 cells, 4 is the half-resolution 60x60 grid
+ * the paint pass now runs on (a quarter of the cells to scan, rasterise
+ * and composite). Rollback to full resolution is this one number back
+ * to 2 (the scope has its own GM_SC_HALF switch below). */
+#define SXN 4u
+#define GW (240u / SXN)
+#define GH (240u / SXN)
+#define GS (GW * GH)
+#define SPN (SXN * SXN)
+#define UPS (16u / SXN)                                  /* Q4 units per screen pixel */
+#define GMX ((int32_t)(GW * 16u - 1u))
+#define GMY ((int32_t)(GH * 16u - 1u))
+#define NS 24u                                           /* blob slots */
+
+#define GM_RGB(r, g, b) (uint16_t)(((r) >> 3) << 11 | ((g) >> 2) << 5 | ((b) >> 3))
+/* paints: 0 red, 1 yellow, 2 blue (the keys), then the mixtures a child
+ * makes: 3 orange (red+yellow), 4 green (yellow+blue), 5 purple
+ * (blue+red), 6 mud (all three) */
+#define GM_NPAINT 7u
+/* THE palettes: every colour in the toy comes from one of these
+ * tables — the CA sheet and the Lissajous tones cycle through the
+ * current one (gm_pal_rgb), and the seven paints pick their entries
+ * by index. The GLO button hot-swaps between schemes. Each scheme
+ * parks its darkest entries at the tail, past its cycle length
+ * (the ground is black, so near-black inks would sink). */
+#define GM_PAL_N 24u
+#define GM_PAL_MAX 21u   /* longest cycle of any scheme (array sizing) */
+static const uint8_t GM_PAL_EARTH[GM_PAL_N][3] = {
+    {198u, 202u, 150u},   /* 0  #c6ca96 */
+    {218u, 165u, 73u},    /* 1  #daa549 */
+    {185u, 111u, 44u},    /* 2  #b96f2c */
+    {122u, 98u, 60u},     /* 3  #7a623c */
+    {69u, 66u, 54u},      /* 4  #454236 */
+    {165u, 74u, 52u},     /* 5  #a54a34 */
+    {83u, 36u, 30u},      /* 6  #53241e */
+    {159u, 160u, 137u},   /* 7  #9fa089 */
+    {110u, 127u, 128u},   /* 8  #6e7f80 */
+    {96u, 122u, 83u},     /* 9  #607a53 */
+    {66u, 90u, 88u},      /* 10 #425a58 */
+    {48u, 48u, 48u},      /* 11 #303030 */
+    {170u, 126u, 107u},   /* 12 #aa7e6b */
+    {117u, 96u, 106u},    /* 13 #75606a */
+    {79u, 77u, 96u},      /* 14 #4f4d60 */
+    {74u, 52u, 52u},      /* 15 #4a3434 */
+    {108u, 172u, 181u},   /* 16 #6cacb5 */
+    {66u, 121u, 159u},    /* 17 #42799f */
+    {54u, 61u, 80u},      /* 18 #363d50 */
+    {135u, 155u, 66u},    /* 19 #879b42 */
+    {57u, 122u, 65u},     /* 20 #397a41 */
+    {44u, 64u, 60u},      /* 21 #2c403c (out of cycle) */
+    {38u, 41u, 33u},      /* 22 #262921 */
+    {32u, 27u, 20u},      /* 23 #201b14 */
+};
+static const uint8_t GM_PAL_NEON[GM_PAL_N][3] = {
+    {85u, 85u, 85u},      /* 0  #555555 */
+    {170u, 170u, 170u},   /* 1  #aaaaaa */
+    {255u, 255u, 255u},   /* 2  #ffffff (the cross) */
+    {255u, 238u, 153u},   /* 3  #ffee99 */
+    {170u, 0u, 0u},       /* 4  #aa0000 */
+    {170u, 85u, 0u},      /* 5  #aa5500 */
+    {255u, 119u, 34u},    /* 6  #ff7722 */
+    {255u, 187u, 34u},    /* 7  #ffbb22 */
+    {0u, 85u, 0u},        /* 8  #005500 */
+    {0u, 170u, 0u},       /* 9  #00aa00 */
+    {51u, 255u, 34u},     /* 10 #33ff22 */
+    {255u, 255u, 68u},    /* 11 #ffff44 */
+    {0u, 0u, 187u},       /* 12 #0000bb */
+    {85u, 85u, 255u},     /* 13 #5555ff */
+    {0u, 170u, 170u},     /* 14 #00aaaa */
+    {51u, 255u, 255u},    /* 15 #33ffff */
+    {85u, 85u, 0u},       /* 16 #555500 */
+    {238u, 34u, 0u},      /* 17 #ee2200 */
+    {0u, 85u, 119u},      /* 18 #005577 */
+    {221u, 34u, 221u},    /* 19 #dd22dd */
+    {0u, 0u, 85u},        /* 20 #000055 (out of cycle) */
+    {85u, 0u, 0u},        /* 21 #550000 */
+    {0u, 51u, 34u},       /* 22 #003322 */
+    {0u, 0u, 0u},         /* 23 #000000 */
+};
+static const uint8_t GM_PAL_DUST[GM_PAL_N][3] = {
+    {230u, 218u, 197u},   /* 0  #e6dac5 (the cross) */
+    {164u, 153u, 131u},   /* 1  #a49983 */
+    {110u, 112u, 92u},    /* 2  #6e705c */
+    {74u, 72u, 74u},      /* 3  #4a484a */
+    {143u, 92u, 102u},    /* 4  #8f5c66 */
+    {90u, 66u, 86u},      /* 5  #5a4256 */
+    {228u, 193u, 131u},   /* 6  #e4c183 */
+    {191u, 141u, 119u},   /* 7  #bf8d77 */
+    {159u, 87u, 69u},     /* 8  #9f5745 */
+    {106u, 35u, 43u},     /* 9  #6a232b */
+    {102u, 167u, 130u},   /* 10 #66a782 */
+    {98u, 124u, 128u},    /* 11 #627c80 */
+    {66u, 75u, 90u},      /* 12 #424b5a */
+    {107u, 95u, 151u},    /* 13 #6b5f97 */
+    {145u, 131u, 161u},   /* 14 #9183a1 */
+    {116u, 141u, 65u},    /* 15 #748d41 */
+    {96u, 106u, 64u},     /* 16 #606a40 */
+    {26u, 73u, 41u},      /* 17 #1a4929 */
+    {128u, 89u, 46u},     /* 18 #80592e */
+    {85u, 67u, 35u},      /* 19 #554323 */
+    {50u, 50u, 19u},      /* 20 #323213 (out of cycle) */
+    {33u, 45u, 64u},      /* 21 #212d40 */
+    {42u, 27u, 38u},      /* 22 #2a1b26 */
+    {0u, 0u, 0u},         /* 23 #000000 */
+};
+/* a scheme: its table, cycle length, paint entries (red, yellow, blue,
+ * orange, green, purple, mud), the cross's entry, and its said word */
+typedef struct {
+    const uint8_t (*pal)[3];
+    uint8_t use, cross;
+    uint8_t paints[GM_NPAINT];
+    const char *word;
+} gm_scheme_t;
+static const gm_scheme_t GM_SCHEMES[3] = {
+    {GM_PAL_EARTH, 21u, 0u, {5u, 1u, 17u, 2u, 20u, 13u, 3u}, "EARTH"},
+    {GM_PAL_NEON, 20u, 2u, {17u, 11u, 13u, 6u, 10u, 19u, 16u}, "NEON"},
+    {GM_PAL_DUST, 20u, 0u, {8u, 6u, 12u, 7u, 15u, 13u, 19u}, "DUST"},
+};
+static const uint8_t (*gm_pal_base)[3] = GM_PAL_EARTH;   /* the current scheme's table */
+static uint32_t gm_pal_use = 21u, gm_scheme_idx, gm_cross_idx;
+static uint8_t gm_paint_pal[GM_NPAINT] = {5u, 1u, 17u, 2u, 20u, 13u, 3u};
+static const uint8_t GM_MASK[GM_NPAINT] = {1u, 2u, 4u, 3u, 6u, 5u, 7u};  /* red=1 yellow=2 blue=4 */
+static const uint8_t GM_PAINT_OF_MASK[8] = {0u, 0u, 1u, 3u, 2u, 5u, 4u, 6u};
+static const uint16_t GM_RAD[GM_NPAINT] = {224u, 208u, 196u, 244u, 232u, 232u, 224u};  /* Q4 units at SXN=2 */
+/* a paint's radius in Q4 cell units at the current resolution: the
+ * table is written for SXN=2, and halving the grid halves the cells
+ * per screen pixel, so radii scale by 2/SXN to keep their screen size */
+#define GM_RADU(p) ((int32_t)(GM_RAD[p] * 2u / SXN))
+/* display forms, drawn at random per note and kept for its whole life
+ * (the old paint-cycling made every shape morph forms in lockstep):
+ * 0 blob, 1 triangle, 2 square, 3 pentagon, 4 hexagon, 5 diamond,
+ * 6 circle, 7 cross (white) */
+#define GM_NFORM 8u
+static const uint8_t GM_NV[GM_NFORM] = {8u, 3u, 4u, 5u, 6u, 4u, 10u, 12u};
+/* the same sine at 1/256-turn steps (the old gm_sin_q outputs, tabulated):
+ * the decimated DFT and the scope evaluation both read this directly now,
+ * instead of interpolating two table loads per value */
+static const int8_t GM_SIN256[256] = {
+    0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22,
+    24, 25, 27, 28, 30, 31, 33, 34, 36, 37, 38, 39, 41, 42, 43, 44,
+    45, 46, 47, 48, 49, 50, 51, 52, 53, 53, 54, 55, 56, 56, 57, 58,
+    59, 59, 60, 60, 61, 61, 62, 62, 63, 63, 63, 63, 64, 64, 64, 64,
+    64, 64, 64, 64, 63, 63, 62, 62, 61, 61, 60, 60, 59, 59, 58, 57,
+    56, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42,
+    41, 40, 39, 38, 36, 35, 33, 32, 30, 29, 27, 26, 24, 23, 21, 20,
+    18, 17, 15, 14, 12, 11, 9, 8, 6, 5, 3, 2, 0, 0, 0, 0,
+    0, -1, -3, -4, -6, -7, -9, -10, -12, -13, -15, -16, -18, -19, -21, -22,
+    -24, -25, -27, -28, -30, -31, -33, -34, -36, -37, -38, -39, -41, -42, -43, -44,
+    -45, -46, -47, -48, -49, -50, -51, -52, -53, -53, -54, -55, -56, -56, -57, -58,
+    -59, -59, -60, -60, -61, -61, -62, -62, -63, -63, -63, -63, -64, -64, -64, -64,
+    -64, -64, -64, -64, -63, -63, -62, -62, -61, -61, -60, -60, -59, -59, -58, -57,
+    -56, -56, -55, -54, -53, -52, -51, -50, -49, -48, -47, -46, -45, -44, -43, -42,
+    -41, -40, -39, -38, -36, -35, -33, -32, -30, -29, -27, -26, -24, -23, -21, -20,
+    -18, -17, -15, -14, -12, -11, -9, -8, -6, -5, -3, -2, 0, 0, 0, 0,
+};
+/* the sheet is black at boot; the world itself (float, bounce, rain)
+ * is announced by a pixel word, so it needs no colour change. The FX
+ * button lays a cellular sheet under the paint instead (see below) */
+static const uint8_t GM_BG8[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+static uint8_t gm_bg8[3] = {0, 0, 0};
+static uint16_t gm_bg_paper = GM_RGB(0, 0, 0);
+static uint32_t gm_now;                                  /* this frame's fm1_ms, for paint + flash */
+
+static uint16_t geomode_paper(void) { return gm_bg_paper; }
+
+static void gm_set_bg(uint32_t mood)
+{
+    mood %= 3u;
+    gm_bg8[0] = GM_BG8[mood][0];
+    gm_bg8[1] = GM_BG8[mood][1];
+    gm_bg8[2] = GM_BG8[mood][2];
+    gm_bg_paper = GM_RGB(gm_bg8[0], gm_bg8[1], gm_bg8[2]);
+}
+
+/* a word-free hello: a black sheet and the three paint pots */
+void geomode_splash(void)
+{
+    uint32_t d, y;
+    lcd_fill(0, 0, 240, 240, GM_RGB(0, 0, 0));
+    for (d = 0; d < 3u; d++) {
+        uint16_t dot = GM_RGB(gm_pal_base[gm_paint_pal[d]][0], gm_pal_base[gm_paint_pal[d]][1], gm_pal_base[gm_paint_pal[d]][2]);   /* the three paint pots */
+        int32_t cx = 68 + (int32_t)d * 52, cy = 120;
+        for (y = 0; y < 34u; y++) {
+            int32_t dy = (int32_t)y - 17, half = 17;
+            while (half > 0 && half * half + dy * dy > 17 * 17)
+                half--;
+            lcd_fill((uint32_t)(cx - half), (uint32_t)(cy + dy), (uint32_t)(2 * half), 1u, dot);
+        }
+    }
+    lcd_sync();
+}
+
+static const int8_t GM_SIN[64] = {
+     0,  6, 12, 18, 24, 30, 36, 41, 45, 49, 53, 56, 59, 61, 63, 64,
+    64, 63, 61, 59, 56, 53, 49, 45, 41, 36, 30, 24, 18, 12,  6,  0,
+     0, -6,-12,-18,-24,-30,-36,-41,-45,-49,-53,-56,-59,-61,-63,-64,
+   -64,-63,-61,-59,-56,-53,-49,-45,-41,-36,-30,-24,-18,-12, -6,  0
+};
+static inline int32_t gm_sin_i(int32_t i) { return GM_SIN[(uint32_t)i & 63u]; }
+
+
+#define GMV 12u                                          /* vertex slots: 12 for the cross outline, 10 for the circle */
+typedef struct {
+    int32_t x, y, vx, vy, rad, spin;
+    int32_t ymin, ymax;                                    /* vertex Y range (Q4), refreshed by gm_corners: the rasteriser skips whole rows outside it */
+    int32_t xmin, xmax;                                    /* vertex X range (Q4), for the paint's dirty columns */
+    int32_t sc, scv;                                     /* jelly spring scale, Q8 (256 = true size) */
+    int32_t orb;                                         /* carousel orbit angle, 1/256 turns */
+    uint32_t born, hit, tap_off, touch, trail, life;    /* life: ms from full opacity to gone */
+    uint16_t op;                                         /* opacity, Q8: 255 << 8 at birth */
+    uint8_t ang, paint, voice, pvoice, live, note, vel, vel0, tapped, quiet;   /* pvoice: track sounding the tap (4 after a wall hit); vel0: spawn velocity, vel decays per hit */
+    uint8_t nv, dform, orb_ok;                           /* display form drawn for this note's whole life; carousel state */
+    int16_t v[GMV][2];
+} gm_shape_t;
+
+static gm_shape_t gm[NS];
+static uint16_t gm_tint[NS];
+static volatile struct { uint8_t note, touched; } gm_vis;
+
+/* one 16-bit mask per shape and cell for the row being drawn */
+static uint16_t gm_rowmask[NS][GW];
+/* composited pixels for one row of cells, packed into runs before blitting */
+static uint16_t gm_cellpx[GW][SPN] __attribute__((section(".pool")));
+/* what was last on screen, per cell: a hash of the masks and tints */
+static uint32_t gm_sig[GS] __attribute__((section(".pool")));
+/* dirty-row tracking for gm_paint: a row is scanned only if something
+ * that can change its pixels moved (a shape's current or last-painted
+ * row range, the scope's bounding rows while it is drawn, the word /
+ * bar / ticker rows, a CA grid step, or a forced row from a signature
+ * clear). Untouched rows keep their pixels and their signatures. */
+static int32_t gm_pv_ymin[NS], gm_pv_ymax[NS];           /* each slot's row range at the last paint */
+static int32_t gm_pv_xmin[NS], gm_pv_xmax[NS];
+static uint8_t gm_pv_live[NS], gm_row_force[GH], gm_dirty_all;
+static int16_t gm_clo[GH], gm_chi[GH];                   /* per-row dirty column ranges for this paint */
+static void gm_mark_range(uint8_t *dirty, int32_t q4lo, int32_t q4hi, int32_t q4xlo, int32_t q4xhi)
+{   /* Q4 box -> dirty cell rows and columns, padded by one cell */
+    int32_t lo = (q4lo >> 4) - 1, hi = (q4hi >> 4) + 1, y;
+    int32_t cx0 = (q4xlo >> 4) - 1, cx1 = (q4xhi >> 4) + 1;
+    if (lo < 0) lo = 0;
+    if (hi >= (int32_t)GH) hi = (int32_t)GH - 1;
+    if (cx0 < 0) cx0 = 0;
+    if (cx1 >= (int32_t)GW) cx1 = (int32_t)GW - 1;
+    for (y = lo; y <= hi; y++) {
+        dirty[y] = 1;
+        if (cx0 < gm_clo[y]) gm_clo[y] = (int16_t)cx0;
+        if (cx1 > gm_chi[y]) gm_chi[y] = (int16_t)cx1;
+    }
+}
+
+/* ---------------- FX sheets ----------------
+ * The FX button cycles seven 1D cellular automata as the sheet under
+ * the paint: rules 110, 30, 101, 126, 90, 45 and 150 on the GW-cell
+ * row, edges wrapped. The sheet breathes on the tempo grid: four
+ * rows are born per beat (16 a second at 120 BPM, on the quavers,
+ * the same grid as the tempo ticker), whether or not anyone is
+ * playing. It used to step on note triggers instead, which made
+ * every note and wall hit copy the whole sheet and force a full
+ * repaint; on the grid it costs one row step per quaver and only
+ * the cells that actually changed repaint (the paint signatures
+ * carry each cell's CA bit and row colour). Rows live in a ring
+ * (gm_ca_head is the storage slot of screen row 0), so a step
+ * writes the new row into the slot the old top row just freed
+ * instead of shifting every row.
+ * Colour is one 8-bit register, not one ink per mode, and it does not
+ * rotate row by row. Setting a new pattern steps it (an FX tap, or a
+ * turn of the KNOB 1 rule dial): every row born after that takes the
+ * new colour, and rows keep the colour they were born with as they
+ * scroll up, so a change grows the sheet over from the bottom. Each
+ * row stores its palette index (register % gm_pal_use, worked out
+ * once when the row is born), and the register indexes GM_PAL (at
+ * the top of the file: one table for the whole toy's colours, sheet,
+ * scope and paints alike); live cells are the palette colour itself,
+ * dead cells the same colour at a fifth, both precomputed in
+ * gm_pal_rgb so the paint loop never divides.
+ * KNOB 1 dials the rule itself (0..255, starting at the mode's preset):
+ * turning it keeps the last row and computes onwards with the new rule.
+ * The same press sets gm_fx_mode (fx.c),
+ * and each mode carries one fixed master effect: 1 resonant low-pass,
+ * 2 phaser, 3 tape flutter, 4 mild distortion, 5 vowel filter,
+ * 6 crush, 7 compressor. At boot the sheet is the plain black of
+ * gm_bg8 and no effect rides the master. */
+#define GM_CA_WORDS 4u                                   /* 4 x 32 bits >= the cells of a row (120 at SXN=2, 60 at SXN=4) */
+static uint32_t gm_ca[GH][GM_CA_WORDS];
+static uint32_t gm_ca_rule;                              /* the rule in force now (KNOB 1 dials it) */
+static uint32_t gm_ca_head;                              /* storage slot of screen row 0 (the sheet is a ring) */
+static uint8_t gm_ca_col[GH];                            /* palette index (0..gm_pal_use-1) per row, born with its row */
+static uint8_t gm_ca_reg, gm_ca_init;                    /* colour register for rows born now; steps only when a new pattern/rule is set */
+static const uint8_t GM_CA_RULE[7] = {110u, 30u, 101u, 126u, 90u, 45u, 150u};
+/* The cycle covers entries 0..gm_pal_use-1 (the darkest tail entries are
+ * left out: the ground is black too, so near-black inks would sink).
+ * gm_pal_rgb[idx][on] is that entry's colour, dead cells at a fifth. */
+static uint8_t gm_pal_rgb[GM_PAL_MAX][2][3];
+/* the same colours already packed for the LCD (byte-swapped RGB565),
+ * plus the seven paints, the tempo ticker's three shades, and the
+ * empty-cell paint signatures: the composite's fast paths and the
+ * signature scan's empty-cell shortcut read these instead of
+ * recomputing packed colours and hashes per cell */
+static uint16_t gm_pal565s[GM_PAL_MAX][2], gm_paint565s[GM_NPAINT + 1u], gm_ticker565s[3][6];   /* [7] = the cross's pale stone */
+static uint32_t gm_sig_ca[GM_PAL_MAX][2];
+static void gm_pal_cache_init(void)
+{
+    uint32_t idx, k, p, cls;
+    static const uint32_t TICK_PCT[3] = {100u, 55u, 25u};   /* current, passed, to come */
+    for (idx = 0; idx < gm_pal_use; idx++) {
+        for (k = 0; k < 3u; k++) {
+            gm_pal_rgb[idx][1][k] = gm_pal_base[idx][k];
+            gm_pal_rgb[idx][0][k] = (uint8_t)(((uint32_t)gm_pal_base[idx][k] * 51u) >> 8);   /* dead: a fifth of live */
+        }
+        gm_pal565s[idx][1] = swap16(GM_RGB(gm_pal_rgb[idx][1][0], gm_pal_rgb[idx][1][1], gm_pal_rgb[idx][1][2]));
+        gm_pal565s[idx][0] = swap16(GM_RGB(gm_pal_rgb[idx][0][0], gm_pal_rgb[idx][0][1], gm_pal_rgb[idx][0][2]));
+        for (k = 0; k < 2u; k++) {
+            uint32_t sig = 2166136261u;                /* an empty cell's signature: base hash, then its CA term */
+            sig ^= (((idx << 1) | k) * 0x9E3779B9u);
+            gm_sig_ca[idx][k] = sig * 16777619u;
+        }
+    }
+    for (p = 0; p < GM_NPAINT; p++) {
+        uint32_t e = gm_paint_pal[p];
+        gm_paint565s[p] = swap16(GM_RGB(gm_pal_base[e][0], gm_pal_base[e][1], gm_pal_base[e][2]));
+    }
+    gm_paint565s[7] = swap16(GM_RGB(gm_pal_base[gm_cross_idx][0], gm_pal_base[gm_cross_idx][1], gm_pal_base[gm_cross_idx][2]));   /* the cross */
+    for (cls = 0; cls < 3u; cls++)
+        for (p = 0; p < 6u; p++) {
+            uint32_t e = gm_paint_pal[p];
+            gm_ticker565s[cls][p] = swap16(GM_RGB((uint32_t)gm_pal_base[e][0] * TICK_PCT[cls] / 100u,
+                                                  (uint32_t)gm_pal_base[e][1] * TICK_PCT[cls] / 100u,
+                                                  (uint32_t)gm_pal_base[e][2] * TICK_PCT[cls] / 100u));
+        }
+}
+/* hot-swap the colour scheme (GLO button): rebuild every packed cache
+ * from the new table, clamp the sheet's row colours into the new
+ * cycle, and repaint the lot */
+static void gm_scheme_apply(uint32_t idx)
+{
+    uint32_t y, p;
+    gm_scheme_idx = idx % 3u;
+    gm_pal_base = GM_SCHEMES[gm_scheme_idx].pal;
+    gm_pal_use = GM_SCHEMES[gm_scheme_idx].use;
+    gm_cross_idx = GM_SCHEMES[gm_scheme_idx].cross;
+    for (p = 0; p < GM_NPAINT; p++)
+        gm_paint_pal[p] = GM_SCHEMES[gm_scheme_idx].paints[p];
+    gm_pal_cache_init();
+    for (y = 0; y < GH; y++)
+        if (gm_ca_col[y] >= gm_pal_use)
+            gm_ca_col[y] = (uint8_t)(gm_pal_use - 1u);
+    memset(gm_sig, 0, sizeof gm_sig);
+    gm_dirty_all = 1;
+}
+static inline uint32_t gm_ca_srow(uint32_t y)            /* screen row y -> storage slot */
+{
+    uint32_t r = gm_ca_head + y;
+    return r >= GH ? r - GH : r;
+}
+static inline uint32_t gm_ca_bit(const uint32_t *row, uint32_t x)
+{
+    return (row[x >> 5] >> (x & 31u)) & 1u;
+}
+static void gm_ca_step(const uint32_t *in, uint32_t *out, uint32_t rule)
+{
+    uint32_t x;
+    for (x = 0; x < GM_CA_WORDS; x++)
+        out[x] = 0;
+    for (x = 0; x < GW; x++) {
+        uint32_t l = gm_ca_bit(in, x ? x - 1u : GW - 1u), c = gm_ca_bit(in, x);
+        uint32_t r = gm_ca_bit(in, x + 1u >= GW ? 0u : x + 1u);
+        if ((rule >> ((l << 2) | (c << 1) | r)) & 1u)
+            out[x >> 5] |= 1u << (x & 31u);
+    }
+}
+static uint32_t gm_rnd(void);                            /* defined with the shapes below */
+static void gm_ca_fill(uint32_t mode)                    /* a fresh sheet: one seed cell, run in */
+{
+    uint32_t seedx = mode == 1u ? GW / 4u : GW / 2u;     /* seed cell: quarter in for rule 110, centre otherwise */
+    uint32_t cur[GM_CA_WORDS] = {0u, 0u, 0u, 0u}, nxt[GM_CA_WORDS], y, i;
+    if (mode < 1u || mode > 7u)
+        return;
+    gm_ca_rule = GM_CA_RULE[mode - 1u];                  /* the dial starts at this mode's preset rule */
+    gm_ca_init = 1;
+    if (mode == 6u) {                                    /* rule 45: a fresh random seed every tap */
+        for (i = 0; i < GM_CA_WORDS; i++)
+            cur[i] = ((uint32_t)gm_rnd() << 16) | (uint32_t)gm_rnd();
+        cur[GM_CA_WORDS - 1u] &= 0x00FFFFFFu;            /* cells 96..119 live in the top word's low bits */
+    } else
+        cur[seedx >> 5] |= 1u << (seedx & 31u);
+    for (i = GW; i < GM_CA_WORDS * 32u; i++)             /* no live bits past the row's end, at any width */
+        cur[i >> 5] &= ~(1u << (i & 31u));
+    for (i = 0; i < 110u; i++) {                         /* pre-roll, so the whole sheet is patterned at once */
+        gm_ca_step(cur, nxt, gm_ca_rule);
+        for (y = 0; y < GM_CA_WORDS; y++)
+            cur[y] = nxt[y];
+    }
+    gm_ca_head = 0;                                      /* the fill writes storage in screen order */
+    for (y = 0; y < GH; y++) {
+        gm_ca_col[y] = (uint8_t)(gm_ca_reg % gm_pal_use);   /* the whole fresh sheet takes the pattern's colour */
+        for (i = 0; i < GM_CA_WORDS; i++)
+            gm_ca[y][i] = cur[i];
+        gm_ca_step(cur, nxt, gm_ca_rule);
+        for (i = 0; i < GM_CA_WORDS; i++)
+            cur[i] = nxt[i];
+    }
+    memset(gm_sig, 0, sizeof gm_sig);                    /* every cell repaints over the new sheet */
+    gm_dirty_all = 1;
+}
+static void gm_ca_advance(void)                          /* one grid step: the bottom row births a new one */
+{
+    uint32_t mode = gm_fx_mode, nxt[GM_CA_WORDS], i;
+    if (mode < 1u || mode > 7u)
+        return;
+    gm_ca_step(gm_ca[gm_ca_srow(GH - 1u)], nxt, gm_ca_rule);
+    /* the ring turns: the slot the old top row occupied becomes the
+       new bottom row, and every other row moves up one screen row
+       without being copied. No signature clear either: the paint
+       signatures carry (row colour, cell bit), so a cell repaints
+       only where the pattern under it actually changed. */
+    for (i = 0; i < GM_CA_WORDS; i++)
+        gm_ca[gm_ca_head][i] = nxt[i];
+    gm_ca_col[gm_ca_head] = (uint8_t)(gm_ca_reg % gm_pal_use);   /* the new row takes the pattern's colour (no step here) */
+    if (++gm_ca_head >= GH)
+        gm_ca_head = 0;
+    gm_dirty_all = 1;                                    /* every row's sheet bits just changed slot */
+}
+
+/* ---------------- spicy pixel words ----------------
+ * Short, simple words in a chunky 4x5 pixel font, drawn into the
+ * composite at the bottom of the screen for a moment at a time, only
+ * when a hand turns a knob to change a setting. Blobs doing things on
+ * their own never say a word. Words for people just learning to read:
+ * FAST, BIG, CAROUSEL and so on. A knob with a range (size, wobble, echo,
+ * speed, scale) grows the letters as its value rises, from a small
+ * word at the low end to a big one at the high end, through an
+ * in-between word on the way (SMALL, MID, BIG). Saying a word clears
+ * the signatures of the bottom cells so the paint loop repaints the
+ * strip; expiring does the same. gm_word_px() is the topmost layer in
+ * gm_composite, over paint and over the Lissajous. */
+static const uint8_t GM_FONT[38][5] = {
+    {6, 9, 15, 9, 9}, {14, 9, 14, 9, 14}, {7, 8, 8, 8, 7}, {14, 9, 9, 9, 14},   /* A B C D */
+    {15, 8, 14, 8, 15}, {15, 8, 14, 8, 8}, {7, 8, 11, 9, 7}, {9, 9, 15, 9, 9},   /* E F G H */
+    {15, 6, 6, 6, 15}, {3, 1, 1, 9, 6}, {9, 14, 12, 14, 9}, {8, 8, 8, 8, 15},    /* I J K L */
+    {9, 15, 9, 9, 9}, {9, 13, 11, 9, 9}, {6, 9, 9, 9, 6}, {14, 9, 14, 8, 8},    /* M N O P */
+    {6, 9, 9, 10, 5}, {14, 9, 14, 10, 9}, {7, 8, 6, 1, 14}, {15, 6, 6, 6, 6},   /* Q R S T */
+    {9, 9, 9, 9, 15}, {9, 9, 9, 6, 6}, {9, 9, 15, 15, 9}, {9, 9, 6, 9, 9},      /* U V W X */
+    {9, 9, 6, 6, 6}, {15, 1, 6, 8, 15}, {6, 6, 6, 0, 6}, {10, 15, 10, 15, 10},  /* Y Z ! # */
+    {6, 9, 9, 9, 6}, {6, 6, 6, 6, 6}, {14, 1, 6, 8, 15}, {14, 1, 6, 1, 14},    /* 0 1 2 3 */
+    {9, 9, 15, 1, 1}, {15, 8, 14, 1, 14}, {6, 8, 14, 9, 6}, {15, 1, 2, 2, 2},  /* 4 5 6 7 */
+    {6, 9, 6, 9, 6}, {6, 9, 7, 1, 6},                                          /* 8 9 */
+};
+static const char *gm_word_text;
+static uint32_t gm_word_len, gm_word_until;
+static uint32_t gm_word_scale = 4;
+static uint32_t gm_word_echo, gm_echo_copies;            /* the ECHO word carries a fading trail of copies behind it */
+static uint32_t gm_bar_until, gm_bar_val;                /* KNOB 3's wordless intensity bar (0..127) */
+static int32_t gm_word_x0, gm_word_y0 = 200;
+
+static void gm_word_invalidate(void)
+{
+    uint32_t x, y;
+    for (y = GH - 40u; y < GH; y++) {                      /* the bottom strip, where words live */
+        gm_row_force[y] = 1;                             /* (and the paint must visit these rows) */
+        for (x = 0; x < GW; x++)
+            gm_sig[y * GW + x] = 0;
+    }
+}
+
+static void gm_say_scale(const char *w, uint32_t scale)
+{
+    uint32_t len = 0, maxs;
+    while (w[len])
+        len++;
+    if (!len)
+        return;
+    maxs = 224u / (len * 5u - 1u);                         /* the widest that still fits the sheet */
+    if (scale > maxs)
+        scale = maxs;
+    if (!scale)
+        scale = 1;
+    gm_word_text = w;
+    gm_word_len = len;
+    gm_word_echo = 0;                                    /* a plain say carries no trail */
+    gm_word_until = gm_now + 1500u;
+    gm_word_scale = scale;
+    gm_word_x0 = (240 - (int32_t)(len * 5u * scale - scale)) / 2;
+    gm_word_y0 = 240 - 12 - (int32_t)(5u * scale);         /* bottom-anchored, 12 px off the edge */
+    gm_word_invalidate();
+}
+
+/* every word at a comfortable fixed size by length: the letters never
+ * grow or shrink with a knob's value (PENTA is not smaller than DORIAN;
+ * a scale name carries no amount) */
+static void gm_say(const char *w)
+{
+    uint32_t len = 0;
+    while (w[len])
+        len++;
+    gm_say_scale(w, len <= 3u ? 4u : len <= 6u ? 3u : 2u);   /* smaller words at the half resolution */
+}
+
+/* the echo knob's word: ECHO with copies of itself trailing off
+ * down-left, more copies the more echo is dialled in */
+static void gm_say_echo(const char *w, uint32_t copies)
+{
+    gm_say(w);
+    gm_word_echo = 1;
+    gm_echo_copies = copies > 4u ? 4u : copies;          /* 0..4 trail copies */
+}
+
+static int gm_word_px_at(int32_t px, int32_t py, int32_t x0, int32_t y0)
+{
+    int32_t lx, ly;
+    uint32_t adv, ci, col, row, gi;
+    char c;
+    if (!gm_word_text || gm_now >= gm_word_until)
+        return 0;
+    lx = px - x0;
+    ly = py - y0;
+    if (lx < 0 || ly < 0)
+        return 0;
+    adv = 5u * gm_word_scale;
+    if ((uint32_t)ly >= 5u * gm_word_scale || (uint32_t)lx >= gm_word_len * adv)   /* outside the word's box: no divisions */
+        return 0;
+    ci = (uint32_t)lx / adv;
+    if (ci >= gm_word_len)
+        return 0;
+    col = ((uint32_t)lx % adv) / gm_word_scale;
+    row = (uint32_t)ly / gm_word_scale;
+    if (col > 3u || row > 4u)
+        return 0;
+    c = gm_word_text[ci];
+    if (c == ' ')
+        return 0;
+    gi = c == '!' ? 26u : c == '#' ? 27u : (c >= 'A' && c <= 'Z') ? (uint32_t)(c - 'A') :
+         (c >= '0' && c <= '9') ? 28u + (uint32_t)(c - '0') : 38u;
+    if (gi > 37u)
+        return 0;
+    return (GM_FONT[gi][row] >> (3u - col)) & 1u;
+}
+static int gm_word_px(int32_t px, int32_t py) { return gm_word_px_at(px, py, gm_word_x0, gm_word_y0); }
+
+/* the word's brightness at a pixel: full for the word itself, and for
+ * an echo word a trail of copies drifting down-left, each fainter,
+ * the count set by how much echo is dialled in */
+static uint32_t gm_word_val(int32_t px, int32_t py)
+{
+    static const uint8_t ECHO_BRIGHT[4] = {170u, 120u, 75u, 40u};
+    uint32_t v = gm_word_px(px, py) ? 255u : 0u, i;
+    if (gm_word_echo) {
+        for (i = 1; i <= gm_echo_copies; i++) {
+            if (gm_word_px_at(px + 6 * (int32_t)i, py - 3 * (int32_t)i, gm_word_x0, gm_word_y0) && ECHO_BRIGHT[i - 1] > v)
+                v = ECHO_BRIGHT[i - 1];
+        }
+    }
+    return v;
+}
+
+/* the white scope: one bit per point, the whole screen. GM_SC_HALF
+ * draws it at half resolution (one bit per 2x2 cell, so the line is a
+ * chunky 2 px wide and the bitmap is a quarter the size); set it to 0
+ * for the original full-resolution 240x240 line. Coordinates handed
+ * to gm_scope_set are in the bitmap's own units either way. */
+#define GM_SC_HALF 0
+#if GM_SC_HALF
+#define LISS_H GH
+#define LISS_BPR ((GW + 7u) / 8u)
+#define GM_SC_W GW
+#else
+#define LISS_H 240u
+#define LISS_BPR 30u
+#define GM_SC_W 240u
+#endif
+static uint8_t gm_scope[LISS_H][LISS_BPR] __attribute__((section(".pool")));
+static uint32_t gm_liss_seen;
+static uint8_t gm_scope_lum = 2;
+static uint8_t gm_scope_prev_lum;                        /* last paint's lum, so a fading line's rows repaint once more */
+
+static int32_t gm_sc_x0, gm_sc_y0, gm_sc_x1, gm_sc_y1;  /* the drawn line's bounding box (dirty rows) */
+static int16_t gm_sc_rowx0[GH], gm_sc_rowx1[GH];        /* per cell-row: the line's column range there (dirty columns) */
+/* last frame's box and row ranges: wherever the line was last frame
+ * must repaint too, or a contracting figure leaves its outer rings
+ * standing on the sheet (they would linger until the CA tick wiped
+ * them, and forever with the sheet off) */
+static int32_t gm_sc_p_y0 = 240, gm_sc_p_y1 = -1;
+static int16_t gm_sc_prowx0[GH], gm_sc_prowx1[GH];
+static inline void gm_scope_set(int32_t x, int32_t y)
+{
+    uint32_t r, c;
+    if ((uint32_t)x >= GM_SC_W || (uint32_t)y >= LISS_H)
+        return;
+    gm_scope[y][(uint32_t)x >> 3] |= (uint8_t)(1u << ((uint32_t)x & 7u));
+    if (x < gm_sc_x0) gm_sc_x0 = x;
+    if (x > gm_sc_x1) gm_sc_x1 = x;
+    if (y < gm_sc_y0) gm_sc_y0 = y;
+    if (y > gm_sc_y1) gm_sc_y1 = y;
+#if GM_SC_HALF
+    r = (uint32_t)y;
+    c = (uint32_t)x;
+#else
+    r = (uint32_t)y / SXN;
+    c = (uint32_t)x / SXN;
+#endif
+    if ((int16_t)c < gm_sc_rowx0[r]) gm_sc_rowx0[r] = (int16_t)c;
+    if ((int16_t)c > gm_sc_rowx1[r]) gm_sc_rowx1[r] = (int16_t)c;
+}
+
+static void gm_scope_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+{
+    /* fixed-point DDA: one division per segment instead of two per
+       pixel (the old per-pixel dx*i/n). A pixel can land 1 px off
+       the exact line now and then; on a glowing curve nobody sees it. */
+    int32_t dx = x1 - x0, dy = y1 - y0;
+    uint32_t n = (uint32_t)(dx < 0 ? -dx : dx);
+    uint32_t m = (uint32_t)(dy < 0 ? -dy : dy), i;
+    int32_t ax, ay, stepx, stepy;
+    if (m > n) n = m;
+    if (!n) { gm_scope_set(x0, y0); return; }
+    stepx = (dx << 8) / (int32_t)n;
+    stepy = (dy << 8) / (int32_t)n;
+    ax = x0 << 8;
+    ay = y0 << 8;
+    for (i = 0; i <= n; i++) {
+        gm_scope_set(ax >> 8, ay >> 8);
+        if (gm_scope_lum == 3u)
+            gm_scope_set((ax >> 8) + 1, ay >> 8);     /* a bolder line when the output is loud */
+        ax += stepx;
+        ay += stepy;
+    }
+}
+
+static uint16_t gm_scope_cell(uint32_t cx, uint32_t cy)
+{
+#if GM_SC_HALF
+    /* one bit per cell: a lit cell lights every sub-pixel in it */
+    if (cy >= GH)
+        return 0;
+    return ((gm_scope[cy][cx >> 3] >> (cx & 7u)) & 1u) ? (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u)) : 0u;
+#else
+    /* full-resolution bitmap. At SXN=4 a cell's four pixel columns are
+       one nibble of one byte per row: four loads folded into the mask
+       (sub-pixel bit k = sy*4+sx, the nibble's bit sx at sy*4+sx). At
+       other SXN gather bit by bit (correct, just slower). */
+    if (cy >= GH)
+        return 0;
+#if SXN == 4
+    {
+        uint32_t sy, sh = (cx & 1u) * 4u;
+        uint16_t m = 0;
+        for (sy = 0; sy < 4u; sy++)
+            m |= (uint16_t)(((gm_scope[cy * 4u + sy][cx >> 1] >> sh) & 15u) << (sy * 4u));
+        return m;
+    }
+#else
+    {
+        uint32_t k;
+        uint16_t m = 0;
+        for (k = 0; k < SPN; k++) {
+            uint32_t px = cx * SXN + (k & (SXN - 1u)), py = cy * SXN + (k / SXN);
+            if ((gm_scope[py][px >> 3] >> (px & 7u)) & 1u)
+                m |= (uint16_t)(1u << k);
+        }
+        return m;
+    }
+#endif
+#endif
+}
+
+/* The curve comes from a small DFT of the master, not from raw samples.
+ * Eight harmonics are evaluated at 64 display angles, so high bells give a
+ * detailed but smooth figure instead of aliased spikes. No float, no atan. */
+#define LISS_K 6u
+#define LISS_PTS 256u
+#define LISS_W 1024u                                     /* averaging window (rollback: pre-smooth3 bak) */
+/* sine with half-table-step interpolation, q in 1/128 turns */
+static inline int32_t gm_sin_h(int32_t q)
+{
+    int32_t a = gm_sin_i(q >> 1), b = gm_sin_i((q >> 1) + 1);
+    return a + ((b - a) * (q & 1)) / 2;
+}
+/* sine in 1/256 turns is GM_SIN256 now (tabulated above, and used for
+ * both the decimated DFT bins and the 256 display points) */
+static int32_t gm_sx[LISS_PTS], gm_sy[LISS_PTS];
+static int16_t gm_liss_avg[LISS_W / 4u];                 /* the master window, block-averaged by 4 for the DFT */
+static int32_t gm_re[LISS_K + 1u], gm_im[LISS_K + 1u];
+static const uint8_t GM_HW[LISS_K + 1u] = {0u, 255u, 218u, 179u, 154u, 128u, 115u};
+#define GM_FIXED_SCALE 14                                /* tenths of a Q12 unit: gain floor 0.35x at the lowest key (low notes draw big) */
+static int32_t gm_scope_scale = GM_FIXED_SCALE;        /* in tenths, moves toward the key-average target */
+/* Rolling window of the last 3 manually triggered keys (0..26). The
+ * Lissajous gain targets 0.35x at the lowest key and 10.0x at the highest
+ * (in tenths of the old base unit: 14..400), from their weighted average
+ * (weights 1:2:3, newest heaviest, so a leap to a high key pulls the
+ * scale with it at once), so high notes (which draw small at fixed gain)
+ * get more detail. Auto-rain never enters it. */
+static uint8_t gm_key_hist[3];
+static uint32_t gm_key_hist_n;
+static void gm_key_hist_push(uint32_t k)
+{
+    gm_key_hist[0] = gm_key_hist[1];
+    gm_key_hist[1] = gm_key_hist[2];
+    gm_key_hist[2] = (uint8_t)(k > 26u ? 26u : k);
+    if (gm_key_hist_n < 3u)
+        gm_key_hist_n++;
+}
+/* Rolling window of the last 5 pitches a hand played (MIDI notes): BOUNCE
+ * retriggers anchor their I/V to the lowest note the hand is holding, or
+ * failing that to the most recent note here, so wall echoes harmonize
+ * with what the player is playing instead of only KNOB 2's root. */
+static uint8_t gm_anchor_hist[5];
+static uint32_t gm_anchor_n;
+static void gm_anchor_push(uint32_t note)
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        gm_anchor_hist[i] = gm_anchor_hist[i + 1u];
+    gm_anchor_hist[4] = (uint8_t)(note > 127u ? 127u : note);
+    if (gm_anchor_n < 5u)
+        gm_anchor_n++;
+}
+static int32_t gm_key_scale_target(void)
+{
+    uint32_t sum = 0, wsum = 0, i;
+    if (!gm_key_hist_n)
+        return GM_FIXED_SCALE;
+    /* weighted average, biased to the most recent key: the valid entries
+     * (oldest..newest in hist[3-n .. 2]) carry weights 1, 2, 3 */
+    for (i = 0; i < gm_key_hist_n; i++) {
+        uint32_t w = i + 1u;
+        sum += (uint32_t)gm_key_hist[3u - gm_key_hist_n + i] * w;
+        wsum += w;
+    }
+    /* weighted average key (Q8) -> tenths 14 + avg*386/26, i.e. 0.35x..10.0x of the old base */
+    return GM_FIXED_SCALE + (int32_t)(((sum << 8) / wsum) * 386u / (26u * 256u));
+}
+static uint32_t gm_scope_phase;
+static uint32_t gm_level_smooth;                         /* smoothed level for brightness thresholds */
+
+static void gm_scope_draw(void)
+{
+    uint32_t w = liss_w, n = w - gm_liss_seen, k, j, s, shift = n;
+    uint32_t raw = 0;
+    int32_t px = 0, py = 0;
+    memset(gm_scope, 0, sizeof gm_scope);
+    gm_sc_p_y0 = gm_sc_y0;                               /* last frame's footprint, kept for the dirty union */
+    gm_sc_p_y1 = gm_sc_y1;
+    {   uint32_t ri;
+        for (ri = 0; ri < GH; ri++) {
+            gm_sc_prowx0[ri] = gm_sc_rowx0[ri];
+            gm_sc_prowx1[ri] = gm_sc_rowx1[ri];
+            gm_sc_rowx0[ri] = (int16_t)GW;
+            gm_sc_rowx1[ri] = -1;
+        }
+    }
+    gm_sc_x0 = gm_sc_y0 = (int32_t)GM_SC_W;
+    gm_sc_x1 = gm_sc_y1 = -1;
+    if (n > LISS_N) { gm_liss_seen = w - LISS_N; n = LISS_N; }
+    gm_liss_seen = w;
+    if (n < 2u)
+        return;
+    /* Bin sums over the last LISS_W master samples, decimated by 4:
+     * bins 1..6 of a 1024 window at 44.1 kHz sit at 43..258 Hz, so the
+     * signal only has to be sampled at 256 points (each the average of
+     * 4 consecutive master samples, itself a tidy little low-pass) to
+     * get the same bins. The within-block phase spread at bin 6 is a
+     * few hundredths of a radian, invisible in the figure. This reads
+     * the window once instead of six times, and the inner loop is a
+     * table lookup and a multiply instead of two interpolated sines. */
+    {
+        uint32_t idx = w - LISS_W, b = 0;
+        int32_t acc = 0;
+        for (j = 0; j < LISS_W; j++) {
+            int32_t v = liss_m[idx & (LISS_N - 1u)];
+            idx++;
+            raw += (uint32_t)(v < 0 ? -v : v);
+            acc += v;
+            if ((j & 3u) == 3u) {
+                gm_liss_avg[b++] = (int16_t)(acc >> 2);
+                acc = 0;
+            }
+        }
+    }
+    for (k = 1; k <= LISS_K; k++) {
+        int32_t re = 0, im = 0;
+        uint32_t b, ang = 0;
+        for (b = 0; b < LISS_W / 4u; b++) {
+            int32_t v = gm_liss_avg[b];
+            re += v * GM_SIN256[(ang + 64u) & 255u];
+            im += v * GM_SIN256[ang];
+            ang = (ang + k) & 255u;                    /* bin k over 256 blocks: k steps of 1/256 turn */
+        }
+        {
+            int32_t tr = (re / 2048 * GM_HW[k]) >> 8;   /* /2048: 256 bin terms at the old 1024-window scale */
+            int32_t ti = (im / 2048 * GM_HW[k]) >> 8;
+            /* the window slides by `shift` samples; undo that phase so a steady
+               note holds still instead of spinning between frames */
+            uint32_t ai = (k * shift * 128u / LISS_W) & 127u;
+            int32_t c = gm_sin_h((int32_t)ai + 32), sn = gm_sin_h((int32_t)ai);
+            int32_t rr = (tr * c + ti * sn) / 64;
+            int32_t ri = (ti * c - tr * sn) / 64;
+            gm_re[k] += (rr - gm_re[k]) >> 5;          /* one-pole 1/32: steadier lines, slower morph */
+            gm_im[k] += (ri - gm_im[k]) >> 5;
+        }
+    }
+    {   /* gain follows the rolling 3-key average (0.35x..10.0x), easing a
+         * quarter of the way per frame so a new key glides the size
+         * instead of popping it */
+        int32_t target = gm_key_scale_target(), diff = target - gm_scope_scale;
+        int32_t step = diff >> 2;
+        if (diff && !step)
+            step = diff > 0 ? 1 : -1;
+        gm_scope_scale += step;
+    }
+    {   /* gate on the smoothed input: a quiet tail must not be auto-scaled
+         * back up, and brightness must not pop frame to frame */
+        uint32_t level = raw / LISS_W;
+        gm_level_smooth = (uint32_t)((int32_t)gm_level_smooth + (((int32_t)level - (int32_t)gm_level_smooth) >> 3));
+        gm_scope_lum = (uint8_t)(gm_level_smooth > 200u ? 3u : gm_level_smooth > 80u ? 2u : gm_level_smooth > 24u ? 1u : 0u);
+        if (level < 24u) {
+            for (k = 1; k <= LISS_K; k++) {
+                gm_re[k] -= gm_re[k] >> 4;
+                gm_im[k] -= gm_im[k] >> 4;
+            }
+        }
+    }
+    if (!gm_scope_lum)
+        return;                                        /* inaudible: the bitmap stays blank and no cell reads it */
+    /* evaluate the harmonic sum at display resolution, one point per angle
+     * (256 points, angles in 1/256 turns; the orbit phase still steps every
+     * 32 ms as before, just doubled into the finer units) */
+    gm_scope_phase = (fm1_ms >> 5) & 127u;             /* slow orbit, tied to time not frame count */
+    for (s = 0; s < LISS_PTS; s++) {
+        int32_t x = 0, y = 0;
+        for (k = 1; k <= LISS_K; k++) {
+            int32_t q = (int32_t)(s * k) & 255;
+            int32_t b = (q + (int32_t)(gm_scope_phase << 1)) & 255;  /* the phasing delay turns */
+            x += gm_re[k] * GM_SIN256[(q + 64) & 255] - gm_im[k] * GM_SIN256[q];
+            y += gm_re[k] * GM_SIN256[(b + 64) & 255] - gm_im[k] * GM_SIN256[b];
+        }
+        gm_sx[s] = x;
+        gm_sy[s] = y;
+    }
+    if (gm_scope_scale < 1) gm_scope_scale = 1;
+    {
+        int32_t x0 = 0, y0 = 0;
+        for (s = 0; s < LISS_PTS; s++) {
+            /* tenths of a Q12 unit, then a radial soft clamp: low
+               fundamentals draw huge, and no figure may leave the
+               sheet. The octagonal radius (max + min/2 >= the true
+               radius) needs no sqrt and never under-clamps. */
+            int32_t dx = (gm_sx[s] * gm_scope_scale) / 40960;
+            int32_t dy = (gm_sy[s] * gm_scope_scale) / 40960;
+            int32_t ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            int32_t am = ax > ay ? ax : ay, an = ax > ay ? ay : ax;
+            int32_t rr = am + (an >> 1);
+            if (rr > 112) {
+                dx = dx * 112 / rr;
+                dy = dy * 112 / rr;
+            }
+            int32_t x = 120 + dx;
+            int32_t y = 120 - dy;
+#if GM_SC_HALF
+            x /= (int32_t)SXN;                           /* plot the same 240-space points into the cell bitmap */
+            y /= (int32_t)SXN;
+#endif
+            if (s)
+                gm_scope_line(px, py, x, y);
+            else {
+                x0 = x;
+                y0 = y;
+            }
+            px = x; py = y;
+        }
+        gm_scope_line(px, py, x0, y0);                 /* close the loop: the last point joins the first */
+    }
+}
+
+static uint32_t gm_rnd_s = 0x13572468u;
+static uint32_t gm_rnd(void) { gm_rnd_s = gm_rnd_s * 1664525u + 1013904223u; return gm_rnd_s >> 16; }
+
+static struct {
+    int8_t trans;
+    uint16_t tempo;                                      /* Q8 speed scale, derived from bpm (120 = 256) */
+    uint16_t bpm;                                        /* 40..240 (SELECT); REC loop is one bar of it */
+    uint16_t tap;                                        /* gate length of a wall-hit note, ms */
+    uint8_t decay;                                       /* fixed lifetime setting (the old KNOB 4 job) */
+    uint8_t scale;                                       /* 0..6 scales (KNOB 1) */
+    int8_t root;                                         /* -5..+6 root offset (KNOB 2; 0 = C at boot) */
+    uint8_t wob;                                         /* 0..127 (KNOB 4): jelly wobble + chorus */
+    uint8_t echo;                                        /* fixed: echo ghosts + delay amount */
+    int16_t size;                                        /* percent (KNOB 3): blob size, 40..136, boots at 40 */
+    uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
+    uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
+    uint8_t freeze, flip, auto_on, seq_on;
+    uint32_t slow_until, wiggle_until, last_hand, next_auto;
+} gm_ctl;
+static uint32_t gm_wob_amp(void)
+{
+    return (uint32_t)gm_ctl.wob * 3u / 4u;               /* fixed jelly amount: no knob, no burst */
+}
+#define GM_HIT_GAP 140u                                  /* shortest gap between any two wall notes */
+#define GM_SHAPE_GAP 500u                                /* one shape cannot retrigger faster than this */
+static uint32_t gm_next_hit;
+
+static uint32_t gm_harmonize(uint32_t note);             /* defined with the keys below */
+
+/* Note on/off from this (frame) thread is queued to the audio block
+ * instead of touching voice state directly. Calling the note functions
+ * from here used to rewrite voices' phases, filters and envelopes
+ * while the audio ISR rendered those same voices, and the torn updates
+ * came out as loud clicks on the hardware whenever several notes
+ * landed together (hand + loop + wall retrigger + kick). The queue is
+ * single-producer (frame) / single-consumer (audio block, drained at
+ * the top of mix_block via gm_drain_events), one packed word per event,
+ * dropped only if 128 events pile up inside one ~3 ms block. */
+#define GM_EVQ_N 128u
+static volatile uint32_t gm_evq[GM_EVQ_N];
+static volatile uint32_t gm_evq_head, gm_evq_tail;
+static void gm_q_push(uint32_t track, uint32_t note, uint32_t vel, uint32_t on)
+{
+    uint32_t h = gm_evq_head;
+    if (h - gm_evq_tail >= GM_EVQ_N)
+        return;                                          /* full: drop (needs a storm of notes in one block) */
+    gm_evq[h & (GM_EVQ_N - 1u)] = (on << 31) | (track << 24) | (note << 16) | vel;
+    RING_PUBLISH();
+    gm_evq_head = h + 1u;
+}
+static void gm_q_on(track_t *t, uint32_t note, uint32_t vel) { gm_q_push((uint32_t)(t - trk), note, vel, 1u); }
+static void gm_q_off(track_t *t, uint32_t note) { gm_q_push((uint32_t)(t - trk), note, 0u, 0u); }
+void gm_drain_events(void)                               /* audio thread: apply the frame thread's notes before rendering */
+{
+    uint32_t t = gm_evq_tail;
+    while (t != gm_evq_head) {
+        uint32_t e = gm_evq[t & (GM_EVQ_N - 1u)];
+        t++;
+        if (e & 0x80000000u)
+            input_on(&trk[(e >> 24) & 7u], (e >> 16) & 127u, e & 255u);
+        else
+            input_off(&trk[(e >> 24) & 7u], (e >> 16) & 127u);
+    }
+    gm_evq_tail = t;
+}
+
+/* one short sounded blip with no blob of its own (merges, feeds, tricks) */
+static struct { uint8_t track, note, on; uint32_t off; } gm_blip;
+static void gm_blip_play(uint32_t track, uint32_t note, uint32_t vel, uint32_t ms)
+{
+    if (gm_blip.on)
+        gm_q_off(&trk[gm_blip.track], gm_blip.note);
+    if (note < 1u)
+        note = 1u;
+    if (note > 127u)
+        note = 127u;
+    note = gm_harmonize(note);                           /* sparkles stay in harmony with the player too */
+    gm_q_on(&trk[track], note, vel);
+    gm_blip.track = (uint8_t)track;
+    gm_blip.note = (uint8_t)note;
+    gm_blip.on = 1u;
+    gm_blip.off = gm_now + ms;
+}
+
+/* REC loop: tap REC to record one bar of keys, tap again to loop it.
+ * One bar at the SELECT bpm: 4 beats, so 120 bpm loops in 2 seconds,
+ * 60 bpm in 4 seconds. Tap REC while it loops to record a new pass. */
+static uint32_t gm_loop_ms(void)
+{
+    uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+    return 240000u / bpm;
+}
+
+/* Tempo ticker: eight 2 px squares along the bottom edge, one per quaver
+ * (eighth note) of the bar, in the blob paint colours. It free-runs on
+ * fm1_ms at the SELECT bpm, always looping, whether or not REC is on:
+ * tap REC when the first square lights and the loop starts on the bar.
+ * The current quaver is full colour, ones already passed this bar are
+ * dimmed to 55%, ones still to come to 25%. */
+#define GM_TEMPO_N 8u
+static uint32_t gm_tempo_idx;
+static void gm_tempo_poll(void)
+{
+    static uint32_t last = 0xFFFFFFFFu;
+    uint32_t bar = gm_loop_ms();
+    uint32_t idx = bar ? (gm_now % bar) * GM_TEMPO_N / bar : 0u;
+    gm_tempo_idx = idx;
+    if (idx != last) {
+        uint32_t x;
+        for (x = 0; x < GW; x++)
+            gm_sig[(GH - 1u) * GW + x] = 0;
+        last = idx;
+    }
+}
+/* The CA sheet's rows are born on the same absolute tempo grid as the
+ * ticker: four per beat (one per quaver), 16 a second at 120 BPM.
+ * Boundaries are counted by index (k) at the current rate, not by
+ * chaining floored millisecond times, and a SELECT turn re-grids the
+ * next boundary at once. While no sheet is up the index just follows
+ * the clock, so entering FX mode starts on the next quaver. */
+static uint32_t gm_ca_k, gm_ca_bpm_seen;
+static uint32_t gm_ca_due_ms(uint32_t k, uint32_t rate)  /* ms of boundary k, 32-bit decomposed like the kick grid */
+{
+    return (k / rate) * 60000u + ((k % rate) * 60000u) / rate;
+}
+static uint32_t gm_ca_k_after(uint32_t now, uint32_t rate)   /* first boundary index strictly after now */
+{
+    uint32_t a = now / 60000u, b = now % 60000u;
+    return a * rate + (b * rate) / 60000u + 1u;
+}
+static void gm_ca_tick(uint32_t now)
+{
+    uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u, rate = bpm * 4u, guard = 0;
+    if (gm_fx_mode < 1u || gm_fx_mode > 7u || bpm != gm_ca_bpm_seen) {
+        gm_ca_bpm_seen = bpm;                            /* (re)grid: the next row falls on the next quaver */
+        gm_ca_k = gm_ca_k_after(now, rate);
+        return;
+    }
+    while ((int32_t)(now - gm_ca_due_ms(gm_ca_k, rate)) >= 0 && guard++ < 8u) {
+        gm_ca_advance();                                 /* one row per quaver, whatever the hands are doing */
+        gm_ca_k++;
+    }
+    if ((int32_t)(now - gm_ca_due_ms(gm_ca_k, rate)) >= 0)
+        gm_ca_k = gm_ca_k_after(now, rate);              /* a long stall: drop the missed rows rather than burst them */
+}
+#define GM_LOOP_MAX 64u
+static struct { uint16_t t; uint16_t len; uint8_t k; } gm_loop[GM_LOOP_MAX];   /* len: held ms at the recording tempo (0 = still held) */
+static uint32_t gm_gate_ms;                            /* loop playback: gate for the next tapped trigger (0 = the usual tap) */
+static uint8_t gm_loop_n, gm_loop_state;                 /* 0 off, 1 recording, 2 playing, 3 paused (PLAY) */
+static uint32_t gm_loop_start, gm_loop_next;
+static uint16_t gm_loop_pos;
+/* SEQ kick timing: beats fall on the absolute tempo grid (the same
+ * phase as the tempo ticker), never on whenever SEQ was pressed, and
+ * the due time is published for fx.c to fire in the audio block the
+ * moment it falls due — the main loop's ~15 ms cadence must not be
+ * allowed to quantise the kick (that jitter was the sloppiness). */
+volatile uint32_t gm_kick_due = 0xFFFFFFFFu;             /* next grid beat (fm1_ms); fx.c consumes it */
+static uint32_t gm_seq_due_after(uint32_t now)           /* first beat boundary strictly after now, exact to the SELECT bpm */
+{
+    uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+    uint32_t a = now / 60000u, b = now % 60000u;         /* 32-bit decomposition: now*bpm would overflow, and */
+    uint32_t k = a * bpm + (b * bpm) / 60000u + 1u;      /* the 64-bit div helper is not linked in this build */
+    return (k / bpm) * 60000u + ((k % bpm) * 60000u) / bpm;
+}
+static uint16_t gm_loop_bpm;                             /* SELECT bpm when the recording was made */
+static uint32_t gm_loop_ref_ms(void)                     /* one bar at the recording tempo */
+{
+    uint32_t bpm = gm_loop_bpm ? gm_loop_bpm : (gm_ctl.bpm ? gm_ctl.bpm : 120u);
+    return 240000u / bpm;
+}
+static uint32_t gm_loop_at(uint32_t pos)                 /* event pos's ms offset, scaled to the SELECT bpm now */
+{
+    uint32_t ref = gm_loop_bpm ? gm_loop_bpm : (gm_ctl.bpm ? gm_ctl.bpm : 120u);
+    uint32_t cur = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+    return (uint32_t)gm_loop[pos].t * ref / cur;         /* stored t is ms at the recording tempo: */
+}                                                        /* turning SELECT hastens/slows the whole loop */
+static uint32_t gm_loop_len_at(uint32_t pos)             /* event pos's held length, scaled likewise */
+{
+    uint32_t ref = gm_loop_bpm ? gm_loop_bpm : (gm_ctl.bpm ? gm_ctl.bpm : 120u);
+    uint32_t cur = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+    return (uint32_t)gm_loop[pos].len * ref / cur;
+}
+static void gm_loop_finish(void)                         /* barline cutoff: notes still held run to the bar's end */
+{
+    uint32_t i, bar = gm_loop_ref_ms();
+    for (i = 0; i < gm_loop_n; i++)
+        if (!gm_loop[i].len) {
+            uint32_t room = bar > gm_loop[i].t ? bar - gm_loop[i].t : 0u;
+            gm_loop[i].len = (uint16_t)(room ? room : 1u);
+        }
+}
+
+static uint32_t gm_decay_ms(void)
+{
+    uint32_t ms = 5000u + (uint32_t)gm_ctl.decay * 35000u / 127u;
+    ms = ms * 256u / gm_ctl.tempo;                       /* faster shapes die sooner, so the hit rate holds */
+    return ms < 3000u ? 3000u : ms > 40000u ? 40000u : ms;
+}
+
+static uint8_t gm_fxbase[5][4];                           /* per-track DIST/CHOR/DLY/REV base sends (the one sound) */
+/* All 27 keys are unique notes, low to high: key 0 is the lowest note
+ * of the scale and every key to the right is the next scale step up,
+ * repeating the pattern at the octave. No pitch repeats anywhere on
+ * the keyboard. The paint pots still change colour and shape at keys
+ * 9 and 18, they just no longer restart the pitch or the sound. KNOB 1 scrolls the
+ * scale (pentatonic at power-on), KNOB 2 sets its root. JAPAN is
+ * Hirajoshi: 0 2 3 7 8. */
+static const uint8_t GM_PENT[9] = {0u, 2u, 4u, 7u, 9u, 12u, 14u, 16u, 19u};   /* sparkle blips only */
+#define GM_NSCALE 17u
+static const uint8_t GM_SCALES[GM_NSCALE][12] = {
+    {0u, 2u, 4u, 7u, 9u},                                 /* PENTA */
+    {0u, 2u, 3u, 7u, 8u},                                 /* JAPAN (Hirajoshi) */
+    {0u, 2u, 3u, 5u, 7u, 8u, 10u},                        /* MINOR */
+    {0u, 2u, 4u, 5u, 7u, 9u, 11u},                        /* MAJOR */
+    {0u, 3u, 5u, 6u, 7u, 10u},                            /* BLUES */
+    {0u, 2u, 4u, 6u, 8u, 10u},                            /* WHOLE */
+    {0u, 2u, 3u, 5u, 7u, 9u, 10u},                        /* DORIAN */
+    {0u, 2u, 4u, 6u, 7u, 9u, 11u},                        /* LYDIAN */
+    {0u, 2u, 4u, 5u, 7u, 9u, 10u},                        /* MIXO (mixolydian) */
+    {0u, 1u, 3u, 5u, 7u, 8u, 10u},                        /* PHRYG (phrygian) */
+    {0u, 2u, 3u, 5u, 7u, 9u, 11u},                        /* MELODIC (melodic minor) */
+    {0u, 3u, 5u, 7u, 10u},                                /* MINPENT (minor pentatonic) */
+    {0u, 2u, 3u, 6u, 7u, 8u, 11u},                        /* HUNGAR (hungarian minor) */
+    {0u, 1u, 4u, 5u, 7u, 8u, 11u},                        /* PERSIA (persian) */
+    {0u, 1u, 4u, 7u, 8u},                                 /* INSEN (in-sen) */
+    {0u, 3u, 4u, 7u, 8u},                                 /* AUG (augmented) */
+    {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u},   /* CHROME (chromatic) */
+};
+static const uint8_t GM_SCALE_LEN[GM_NSCALE] = {5u, 5u, 7u, 7u, 6u, 6u, 7u, 7u, 7u, 7u, 7u, 5u, 7u, 7u, 5u, 5u, 12u};
+static const char *const GM_SCALE_WORD[GM_NSCALE] = {"PENTA", "JAPAN", "MINOR", "MAJOR", "BLUES", "TONE", "DORIAN",
+    "LYDIAN", "MIXO", "PHRYG", "MELODIC", "MINPENT", "HUNGAR", "PERSIA", "INSEN", "AUG", "CHROME"};   /* no W in any said word: the W glyph reads as H */
+#define GM_PBASE 36u                                     /* MIDI note of key 0 in C (before the root offset) */
+/* root words for KNOB 2: pairs of MAJ/MIN per chromatic root from C */
+static const char *const GM_ROOT_WORD[24] = {
+    "C MAJ", "C MIN", "C# MAJ", "C# MIN", "D MAJ", "D MIN", "D# MAJ", "D# MIN",
+    "E MAJ", "E MIN", "F MAJ", "F MIN", "F# MAJ", "F# MIN", "G MAJ", "G MIN",
+    "G# MAJ", "G# MIN", "A MAJ", "A MIN", "A# MAJ", "A# MIN", "B MAJ", "B MIN",
+};
+static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 2's root word */
+static uint8_t gm_key[27];
+static uint32_t gm_slot_of[27];
+/* Pitches a hand is holding right now (by MIDI note). voice.c's shared
+ * voice budget skips these when it needs a victim (gm_protect_note in
+ * core.h), so no loop note, retrigger or sparkle can steal the voice of
+ * a note still under the player's fingers. */
+volatile uint8_t gm_protect_note[128];
+static void gm_protect_refresh(void)
+{
+    uint32_t k;
+    memset((void *)gm_protect_note, 0, sizeof gm_protect_note);
+    for (k = 0; k < 27u; k++)
+        if (gm_key[k])
+            gm_protect_note[gm_key[k]] = 1u;
+}
+/* Is slot s the live blob of a hand-held key? (A tapped blob that later
+ * recycled the slot does not count: held blobs are never tapped.) */
+static int gm_slot_is_held(uint32_t s)
+{
+    uint32_t k;
+    if (s >= NS || !gm[s].live || gm[s].tapped)
+        return 0;
+    for (k = 0; k < 27u; k++)
+        if (gm_key[k] && gm_slot_of[k] == s && gm[s].note == gm_key[k])
+            return 1;
+    return 0;
+}
+
+/* ----------------------------------------------------------- polygons ---- */
+static uint32_t gm_wob_amp(void);                        /* defined with the controls below */
+/* A shape's display form (dform) is drawn at random when it spawns
+ * and kept for its whole life; its colour is its true paint (crosses
+ * excepted: they are pale). Mixing still uses the true paint. */
+static void gm_corners(uint32_t s)
+{
+    gm_shape_t *l = &gm[s];
+    uint32_t k, n = l->nv;
+    uint8_t form = l->dform;
+    /* the blob form spins and wobbles; the poster polygons hold a
+     * canonical pose (triangle and pentagon point up, square flat,
+     * hexagon flat-top) so they read as their shapes at this size —
+     * a slowly rotating triangle just looks like a wobbly blob */
+    int32_t a = form == 0u ? (int32_t)l->ang * 64 / 256 : 0;
+    static const uint8_t GM_POFF[GM_NFORM] = {0u, 48u, 8u, 48u, 0u, 0u, 0u, 0u};   /* vertex-0 angle offset, 64ths of a turn
+                                                           * (diamond: vertices at compass points) */
+    static const int8_t GM_CROSS[12][2] = {   /* the plus outline, in 64ths of the radius (arm half-thickness 24) */
+        {24, -64}, {24, -24}, {64, -24}, {64, 24}, {24, 24}, {24, 64},
+        {-24, 64}, {-24, 24}, {-64, 24}, {-64, -24}, {-24, -24}, {-24, -64},
+    };
+    int32_t wob = (int32_t)gm_wob_amp();
+    if (l->quiet)
+        wob = 0;
+    if (!n)
+        n = GM_NV[form];
+    l->ymin = 0x7FFFFFFF;
+    l->ymax = -0x7FFFFFFF;
+    l->xmin = 0x7FFFFFFF;
+    l->xmax = -0x7FFFFFFF;
+    for (k = 0; k < n; k++) {
+        int32_t vx, vy;
+        if (form == 7u) {                                /* cross: the plus outline scaled by the radius */
+            int32_t r = l->rad * l->sc >> 8;
+            vx = (GM_CROSS[k][0] * r) / 64;
+            vy = (GM_CROSS[k][1] * r) / 64;
+        } else {
+            int32_t ai = (a + GM_POFF[form] + (int32_t)(k * 64u / n)) & 63;
+            int32_t lobe = 256;                          /* only the blob form wobbles; the poster polygons stay clean */
+            int32_t r;
+            if (form == 0u)
+                lobe += gm_sin_i((2 * ai + (int32_t)(l->ang >> 3)) & 63) * wob / 448;
+            r = (l->rad * l->sc >> 8) * lobe >> 8;
+            vx = (gm_sin_i(ai + 16) * r) / 64;
+            vy = (gm_sin_i(ai) * r) / 64;
+        }
+        l->v[k][0] = (int16_t)vx;
+        l->v[k][1] = (int16_t)vy;
+        if (l->y + vy < l->ymin)
+            l->ymin = l->y + vy;
+        if (l->y + vy > l->ymax)
+            l->ymax = l->y + vy;
+        if (l->x + vx < l->xmin)
+            l->xmin = l->x + vx;
+        if (l->x + vx > l->xmax)
+            l->xmax = l->x + vx;
+    }
+}
+
+static void gm_shape_set(uint32_t s)
+{
+    gm_shape_t *l = &gm[s];
+    l->nv = GM_NV[l->dform];
+    gm_corners(s);
+}
+
+/* ------------------------------------------------------ span rasterising --- */
+/* one row's shape presence: only cells with a bit are hashed or composited */
+static uint32_t gm_present[GW], gm_was[GW];
+
+/* set the bits whose pixel centres lie in [xa, xb], in Q4 screen units */
+static inline void gm_span(uint16_t *row, int32_t xa, int32_t xb, uint32_t row_base,
+                           uint32_t bit, int32_t solid_lo, int32_t solid_hi)
+{
+    int32_t cell = xa >> 4, last = xb >> 4, sx;
+    if (cell < 0) cell = 0;
+    if (last >= (int32_t)GW) last = (int32_t)GW - 1;
+    for (; cell <= last; cell++) {
+        uint16_t bits = 0;
+        if (cell >= solid_lo && cell <= solid_hi)
+            continue;
+        for (sx = 0; sx < (int32_t)SXN; sx++) {
+            int32_t centre = cell * 16 + sx * (int32_t)UPS + (int32_t)(UPS / 2u);
+            if (centre >= xa && centre <= xb)
+                bits |= (uint16_t)(1u << (row_base + (uint32_t)sx));
+        }
+        if (bits) {
+            row[cell] |= bits;
+            gm_present[cell] |= bit;
+        }
+    }
+}
+
+/* horizontal crossings of a polygon at yq, as sorted x pairs */
+static uint32_t gm_crossings(uint32_t s, int32_t yq, int32_t *xs)
+{
+    gm_shape_t *l = &gm[s];
+    uint32_t i, j, n = 0;
+    for (i = 0, j = l->nv - 1u; i < l->nv; j = i++) {
+        int32_t y1 = l->y + l->v[j][1], y2 = l->y + l->v[i][1];
+        int32_t x1 = l->x + l->v[j][0], x2 = l->x + l->v[i][0];
+        if ((y1 <= yq && y2 > yq) || (y2 <= yq && y1 > yq)) {
+            int32_t x = x1 + (x2 - x1) * (yq - y1) / (y2 - y1);
+            xs[n++] = x;
+            if (n == GMV) break;
+        }
+    }
+    for (i = 1; i < n; i++) {                             /* insertion sort, n <= 10 */
+        int32_t t = xs[i];
+        j = i;
+        while (j && xs[j - 1] > t) { xs[j] = xs[j - 1]; j--; }
+        xs[j] = t;
+    }
+    return n & ~1u;
+}
+
+static void gm_raster_row(uint32_t y)
+{
+    uint32_t i, sy, cx, s;
+    int32_t xa[4], xb[4], lo, hi, c0, c1;
+    /* clear only what the previous row of cells actually used: walk
+       the set bits of gm_was[cx] (typically 0..3) instead of scanning
+       all NS shapes for every cell — that scan was a third of the CPU */
+    for (cx = 0; cx < GW; cx++) {
+        uint32_t w = gm_was[cx];
+        while (w) {
+            s = (uint32_t)__builtin_ctz(w);
+            gm_rowmask[s][cx] = 0;
+            w &= w - 1u;
+        }
+        gm_present[cx] = 0;
+    }
+    for (i = 0; i < NS; i++) {
+        gm_shape_t *l = &gm[i];
+        uint32_t bit = 1u << i, have = 0;
+        if (!l->live)
+            continue;
+        {   /* the whole cell row above or below the shape cannot cross it */
+            int32_t rowlo = (int32_t)(y * 16u) + (int32_t)(UPS / 2u);
+            if (rowlo + (int32_t)UPS < l->ymin || rowlo > l->ymax)
+                continue;
+        }
+        lo = 0x7FFFFFFF;
+        hi = -0x7FFFFFFF;
+        for (sy = 0; sy < SXN; sy++) {
+            int32_t yq = (int32_t)(y * 16u + sy * UPS + UPS / 2u);
+            xa[sy] = xb[sy] = 0;
+            {
+                int32_t xs[GMV];
+                uint32_t n = gm_crossings(i, yq, xs);
+                if (!n)
+                    continue;
+                xa[sy] = xs[0];
+                xb[sy] = xs[1];
+            }
+            have = 1;
+            if (xa[sy] < lo) lo = xa[sy];
+            if (xb[sy] > hi) hi = xb[sy];
+        }
+        if (!have)
+            continue;
+        /* cells wholly inside every span take one 0xFFFF store, no edge tests */
+        c0 = (lo + 16) >> 4;
+        c1 = (hi - 16) >> 4;
+        if (c0 < 0) c0 = 0;
+        if (c1 >= (int32_t)GW) c1 = (int32_t)GW - 1;
+        if (c0 <= c1)
+            for (cx = (uint32_t)c0; cx <= (uint32_t)c1; cx++) {
+                gm_rowmask[i][cx] = 0xFFFFu;
+                gm_present[cx] |= bit;
+            }
+        for (sy = 0; sy < SXN; sy++)
+            if (xa[sy] || xb[sy])
+                gm_span(gm_rowmask[i], xa[sy], xb[sy], sy * SXN, bit, c0, c1);
+    }
+    for (cx = 0; cx < GW; cx++)   /* word copy (memcpy compiled to a byte loop here) */
+        gm_was[cx] = gm_present[cx];
+}
+
+/* ------------------------------------------------------------- painting --- */
+/* gm_tint[i] packs one blob's look for a cell: display paint << 8 | amount
+ * (always 4: the paint is opaque). gm_composite adds amounts per primary
+ * colour. Red paint over a pixel adds to its red pot, orange adds to red
+ * and yellow, and so on. The pot totals name the paint you would get in a
+ * real pot: red+yellow is orange, all three is mud. The music
+ * Lissajous is drawn over the paint as an invert overlay (white over the
+ * black sheet, complementary over a blob, stronger when loud), and
+ * a spicy pixel word, if one is up, is drawn over everything. */
+static inline uint32_t gm_hash(uint32_t h, uint32_t a, uint32_t b, uint32_t c)
+{
+    h ^= a * 0x9E3779B9u + b * 0x85EBCA6Bu + c * 0xC2B2AE35u;
+    return h * 16777619u;
+}
+
+/* The Lissajous colour dance: the line is SET to a tone from GM_PAL
+ * (the same table and lookup the CA sheet uses, gm_pal_rgb live)
+ * that steps once per half note (two beats) at the SELECT tempo,
+ * rolling through entries 0..gm_pal_use-1 in turn — the darkest tail
+ * entries are skipped so the line never sinks into the black ground.
+ * DIFFERENCE and EXCLUDE both bent the
+ * result back toward the ground colour and washed out; the pure tone
+ * is the vibrant choice, with one guard in gm_composite: where the
+ * ground falls within 80 (per channel) of the tone, the tone's inverse
+ * is used instead, so the line always contrasts with what is under it. */
+static uint32_t gm_scope_hue(void)
+{
+    /* cached per millisecond: this runs per scope pixel, and the
+       60000/bpm division per pixel was measurable in the profile */
+    static uint32_t gm_hue_ms = 0xFFFFFFFFu, gm_hue_val;
+    if (gm_now != gm_hue_ms) {
+        uint32_t beat = 60000u / (gm_ctl.bpm ? gm_ctl.bpm : 120u);
+        gm_hue_ms = gm_now;
+        gm_hue_val = (gm_now / (2u * (beat ? beat : 1u))) % gm_pal_use;   /* a half note per palette colour */
+    }
+    return gm_hue_val;
+}
+
+static void gm_composite(uint32_t y, uint32_t cx)
+{
+    /* Two fast paths carry most cells: an empty cell is one packed
+     * sheet colour four times, and a cell one blob covers completely
+     * is that paint's packed colour four times. Everything else (part
+     * cover, overlaps, the scope line, word, ticker, bar) takes the
+     * slow path below. The gates are all decided once per cell here,
+     * so the common paths never touch a per-pixel test. */
+    uint16_t scope_m = gm_scope_lum ? gm_scope_cell(cx, y) : 0;
+    /* the cell's pixel range must intersect the word's box (the +1
+     * fudge here used to clip glyph edges at SXN=4), widened by the
+     * echo word's trail when one is up */
+    int32_t wbx0 = gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0);
+    int32_t wby1 = gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0);
+    int word_col = gm_word_text && gm_now < gm_word_until &&
+                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 && (int32_t)(cx * SXN) < gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) &&
+                   (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 && (int32_t)(y * SXN) < wby1;
+    int ticker_cell = 0;
+    uint16_t ticker565 = 0;
+    if (y == GH - 1u && cx >= 84u / SXN && (cx - 84u / SXN) % (10u / SXN) == 0u) {   /* one cell square per quaver */
+        uint32_t ti = (cx - 84u / SXN) / (10u / SXN);
+        if (ti < GM_TEMPO_N) {
+            ticker_cell = 1;
+            ticker565 = gm_ticker565s[ti == gm_tempo_idx ? 0u : ti < gm_tempo_idx ? 1u : 2u][ti % 6u];
+        }
+    }
+    int bar_active = gm_now < gm_bar_until;
+    /* who covers this cell? (collected first; the paint pots are only
+       mixed on the slow path, which most cells no longer take) */
+    uint16_t shapem[NS];
+    uint32_t shapet[NS], nshape = 0;
+    {
+        uint32_t pr = gm_present[cx];
+        while (pr) {
+            uint32_t i = (uint32_t)__builtin_ctz(pr);
+            pr &= pr - 1u;
+            shapem[nshape] = gm_rowmask[i][cx];
+            shapet[nshape] = gm_tint[i];
+            nshape++;
+        }
+    }
+    int ca_mode = gm_fx_mode >= 1u && gm_fx_mode <= 7u;
+    uint16_t bg565 = swap16(gm_bg_paper);               /* (gm_pal565s are stored swapped already) */
+    if (ca_mode) {
+        uint32_t srow = gm_ca_srow(y);
+        bg565 = gm_pal565s[gm_ca_col[srow]][(gm_ca[srow][cx >> 5] >> (cx & 31u)) & 1u];
+    }
+    if (!scope_m && !word_col && !ticker_cell && !(bar_active && y == 233u / SXN)) {
+        uint32_t fk;
+        if (!nshape) {                                 /* the bare sheet, packed */
+            for (fk = 0; fk < SPN; fk++)
+                gm_cellpx[cx][fk] = bg565;
+            return;
+        }
+        if (nshape == 1u) {
+            uint16_t s = ((shapet[0] >> 8) & 15u) == 7u ? gm_paint565s[7]   /* cross: pale stone */
+                                                         : gm_paint565s[(shapet[0] >> 12) & 7u];
+            if (shapem[0] == (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u))) {   /* one blob, whole cell */
+                for (fk = 0; fk < SPN; fk++)
+                    gm_cellpx[cx][fk] = s;
+                return;
+            }
+            /* one blob, part of the cell (its edge): paint where it
+               covers, sheet where it does not — no pot mixing needed */
+            uint16_t m = shapem[0];
+            for (fk = 0; fk < SPN; fk++)
+                gm_cellpx[cx][fk] = ((m >> fk) & 1u) ? s : bg565;
+            return;
+        }
+    }
+    /* slow path: mix the pots per sub-pixel, then the top layers.
+     * xon_[k] stays 1 while every shape covering sub-pixel k is a cross
+     * (crosses paint pale stone whatever their true paint mixes as). */
+    uint8_t pr_[SPN], py_[SPN], pb_[SPN], xon_[SPN];
+    uint32_t k, si;
+    for (k = 0; k < SPN; k++) { pr_[k] = 0; py_[k] = 0; pb_[k] = 0; xon_[k] = 1; }
+    for (si = 0; si < nshape; si++) {
+        uint16_t m = shapem[si];
+        uint32_t t = shapet[si];
+        uint8_t mask = GM_MASK[(t >> 12) & 7u];
+        uint32_t amt = t & 15u;
+        uint32_t is_cross = ((t >> 8) & 15u) == 7u;
+        for (k = 0; k < SPN; k++) {
+            if (!((m >> k) & 1u))
+                continue;
+            if (!is_cross)
+                xon_[k] = 0;
+            if (mask & 1u) pr_[k] = (uint8_t)(pr_[k] + amt > 8u ? 8u : pr_[k] + amt);
+            if (mask & 2u) py_[k] = (uint8_t)(py_[k] + amt > 8u ? 8u : py_[k] + amt);
+            if (mask & 4u) pb_[k] = (uint8_t)(pb_[k] + amt > 8u ? 8u : pb_[k] + amt);
+        }
+    }
+    /* the sheet under this cell in 8-bit channels (for scope blends;
+       the packed form is bg565, computed above) */
+    uint32_t bg_r = gm_bg8[0], bg_g = gm_bg8[1], bg_b = gm_bg8[2];
+    if (ca_mode) {
+        uint32_t srow = gm_ca_srow(y);
+        const uint8_t *ca_rgb = gm_pal_rgb[gm_ca_col[srow]][(gm_ca[srow][cx >> 5] >> (cx & 31u)) & 1u];
+        bg_r = ca_rgb[0]; bg_g = ca_rgb[1]; bg_b = ca_rgb[2];
+    }
+    int32_t tone_r = 0, tone_g = 0, tone_b = 0;
+    if (scope_m) {
+        const uint8_t *sc = gm_pal_rgb[gm_scope_hue()][1];
+        tone_r = sc[0]; tone_g = sc[1]; tone_b = sc[2];
+    }
+    for (k = 0; k < SPN; k++) {
+        uint32_t mask = (pr_[k] ? 1u : 0u) | (py_[k] ? 2u : 0u) | (pb_[k] ? 4u : 0u);
+        uint32_t xonly = xon_[k] && mask;
+        uint16_t out565 = xonly ? gm_paint565s[7] : mask ? gm_paint565s[GM_PAINT_OF_MASK[mask]] : bg565;
+        if ((scope_m >> k) & 1u) {                     /* the Lissajous, SET to its stepping tone */
+            static const uint8_t SCOPE_PCT[4] = {0u, 35u, 65u, 100u};
+            uint32_t r8, g8, b8;
+            uint32_t pct = SCOPE_PCT[gm_scope_lum];
+            int32_t tr, tg, tb;
+            if (!mask && ca_mode)
+                pct = 100u;                            /* bare cellular pixels take the full effect */
+            if (xonly) {                                 /* a cross alone here: pale stone ground */
+                r8 = g8 = b8 = 255u;
+            } else if (!mask) {                        /* poster paint is opaque: full colour */
+                r8 = bg_r; g8 = bg_g; b8 = bg_b;       /* however faint the blob is getting */
+            } else {
+                uint32_t e = gm_paint_pal[GM_PAINT_OF_MASK[mask]];
+                r8 = gm_pal_base[e][0]; g8 = gm_pal_base[e][1]; b8 = gm_pal_base[e][2];
+            }
+            {   /* SET to the pure stepping tone (fetched once per cell, above):
+                   flipped to its inverse where the ground is too close
+                   to the tone, so the line always contrasts */
+                int32_t bx = tone_r, by = tone_g, bz = tone_b;
+                int32_t dr = (int32_t)r8 - bx, dg = (int32_t)g8 - by, db = (int32_t)b8 - bz;
+                int32_t dm = dr < 0 ? -dr : dr, ad;
+                ad = dg < 0 ? -dg : dg; if (ad > dm) dm = ad;
+                ad = db < 0 ? -db : db; if (ad > dm) dm = ad;
+                if (dm < 80) {
+                    bx = 255 - bx; by = 255 - by; bz = 255 - bz;
+                }
+                tr = bx; tg = by; tb = bz;
+            }
+            r8 = (uint32_t)((int32_t)r8 + ((tr - (int32_t)r8) * (int32_t)pct) / 100);
+            g8 = (uint32_t)((int32_t)g8 + ((tg - (int32_t)g8) * (int32_t)pct) / 100);
+            b8 = (uint32_t)((int32_t)b8 + ((tb - (int32_t)b8) * (int32_t)pct) / 100);
+            out565 = swap16(GM_RGB(r8, g8, b8));
+        }
+        if (ticker_cell)                               /* the ticker paints over everything but the word */
+            out565 = ticker565;
+        if (word_col) {
+            int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
+            int32_t py = (int32_t)(y * SXN + (k / SXN));
+            uint32_t wv = gm_word_val(px, py);
+            if (wv)
+                out565 = swap16(GM_RGB(wv, wv, wv));
+        }
+        if (bar_active) {                              /* KNOB 3: a 1 px bar on py 233, ends always lit */
+            int32_t py = (int32_t)(y * SXN + (k / SXN));
+            if (py == 233) {
+                int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
+                int32_t bx = px - 90;
+                if (bx >= 0 && bx <= 59 && (bx == 0 || bx == 59 || (uint32_t)bx * 127u <= gm_bar_val * 59u))
+                    out565 = 0xFFFFu;
+            }
+        }
+        gm_cellpx[cx][k] = out565;
+    }
+}
+
+static void gm_paint(void)
+{
+    uint32_t y, cx, sbuf = 0, i;
+    uint32_t ca_mode = gm_fx_mode >= 1u && gm_fx_mode <= 7u;
+    uint8_t row_dirty[GH];
+    memset(row_dirty, 0, sizeof row_dirty);
+    for (i = 0; i < GH; i++) {                             /* dirty columns start empty; each source below widens its rows */
+        gm_clo[i] = (int16_t)GW;
+        gm_chi[i] = -1;
+    }
+    if (gm_dirty_all) {
+        memset(row_dirty, 1, sizeof row_dirty);          /* a CA grid step (or a signature clear): every row may differ */
+        for (i = 0; i < GH; i++) {
+            gm_clo[i] = 0;
+            gm_chi[i] = (int16_t)GW - 1;
+        }
+        gm_dirty_all = 0;
+    }
+    for (i = 0; i < GH; i++)                               /* rows forced by word changes and reseeds: full width */
+        if (gm_row_force[i]) {
+            row_dirty[i] = 1;
+            gm_clo[i] = 0;
+            gm_chi[i] = (int16_t)GW - 1;
+            gm_row_force[i] = 0;
+        }
+    for (i = 0; i < NS; i++) {                             /* shapes: where they are now, and where they were last painted */
+        if (gm[i].live) {
+            gm_mark_range(row_dirty, gm[i].ymin, gm[i].ymax, gm[i].xmin, gm[i].xmax);
+            if (gm_pv_live[i])
+                gm_mark_range(row_dirty, gm_pv_ymin[i], gm_pv_ymax[i], gm_pv_xmin[i], gm_pv_xmax[i]);
+            gm_pv_ymin[i] = gm[i].ymin;
+            gm_pv_ymax[i] = gm[i].ymax;
+            gm_pv_xmin[i] = gm[i].xmin;
+            gm_pv_xmax[i] = gm[i].xmax;
+            gm_pv_live[i] = 1;
+        } else if (gm_pv_live[i]) {                        /* died or was cleared since the last paint: repaint its old box once */
+            gm_mark_range(row_dirty, gm_pv_ymin[i], gm_pv_ymax[i], gm_pv_xmin[i], gm_pv_xmax[i]);
+            gm_pv_live[i] = 0;
+        }
+    }
+    if ((gm_scope_lum || gm_scope_prev_lum) && gm_sc_y1 >= 0) {   /* the line's rows (and once more as it fades out) */
+        int32_t lo = (GM_SC_HALF ? gm_sc_y0 : gm_sc_y0 / (int32_t)SXN) - 1, hi = (GM_SC_HALF ? gm_sc_y1 : gm_sc_y1 / (int32_t)SXN) + 1;
+        if (lo < 0) lo = 0;
+        if (hi >= (int32_t)GH) hi = (int32_t)GH - 1;
+        for (y = (uint32_t)lo; y <= (uint32_t)hi; y++) {
+            row_dirty[y] = 1;
+            if (gm_sc_rowx1[y] >= 0) {                     /* this row's own piece of line, padded */
+                int32_t cx0 = gm_sc_rowx0[y] - 1, cx1 = gm_sc_rowx1[y] + 1;
+                if (cx0 < 0) cx0 = 0;
+                if (cx1 >= (int32_t)GW) cx1 = (int32_t)GW - 1;
+                if (cx0 < gm_clo[y]) gm_clo[y] = (int16_t)cx0;
+                if (cx1 > gm_chi[y]) gm_chi[y] = (int16_t)cx1;
+            }
+        }
+    }
+    if (gm_sc_p_y1 >= 0) {                               /* where the line was last frame: a contracting */
+        int32_t lo = (GM_SC_HALF ? gm_sc_p_y0 : gm_sc_p_y0 / (int32_t)SXN) - 1, hi = (GM_SC_HALF ? gm_sc_p_y1 : gm_sc_p_y1 / (int32_t)SXN) + 1;
+        if (lo < 0) lo = 0;                              /* figure (or a vanished one) leaves those cells */
+        if (hi >= (int32_t)GH) hi = (int32_t)GH - 1;
+        for (y = (uint32_t)lo; y <= (uint32_t)hi; y++) {
+            row_dirty[y] = 1;
+            if (gm_sc_prowx1[y] >= 0) {
+                int32_t cx0 = gm_sc_prowx0[y] - 1, cx1 = gm_sc_prowx1[y] + 1;
+                if (cx0 < 0) cx0 = 0;
+                if (cx1 >= (int32_t)GW) cx1 = (int32_t)GW - 1;
+                if (cx0 < gm_clo[y]) gm_clo[y] = (int16_t)cx0;
+                if (cx1 > gm_chi[y]) gm_chi[y] = (int16_t)cx1;
+            }
+        }
+    }
+    gm_scope_prev_lum = gm_scope_lum;
+    if (gm_word_text && gm_now < gm_word_until) {         /* the word's rows and columns */
+        int32_t lo = gm_word_y0 / (int32_t)SXN, hi = (gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0) - 1) / (int32_t)SXN;
+        int32_t cx0 = (gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0)) / (int32_t)SXN, cx1 = (gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) - 1) / (int32_t)SXN;
+        if (lo < 0) lo = 0;
+        if (hi >= (int32_t)GH) hi = (int32_t)GH - 1;
+        if (cx0 < 0) cx0 = 0;
+        if (cx1 >= (int32_t)GW) cx1 = (int32_t)GW - 1;
+        for (y = (uint32_t)lo; y <= (uint32_t)hi; y++) {
+            row_dirty[y] = 1;
+            if (cx0 < gm_clo[y]) gm_clo[y] = (int16_t)cx0;
+            if (cx1 > gm_chi[y]) gm_chi[y] = (int16_t)cx1;
+        }
+    }
+    if (gm_now < gm_bar_until) {                         /* the KNOB 3 bar's row and columns (px 90..149) */
+        row_dirty[233u / SXN] = 1;
+        if ((int32_t)(90u / SXN) < gm_clo[233u / SXN]) gm_clo[233u / SXN] = (int16_t)(90u / SXN);
+        if ((int32_t)(149u / SXN) > gm_chi[233u / SXN]) gm_chi[233u / SXN] = (int16_t)(149u / SXN);
+    }
+    row_dirty[GH - 1u] = 1;                              /* the tempo ticker's row, full width */
+    gm_clo[GH - 1u] = 0;
+    gm_chi[GH - 1u] = (int16_t)GW - 1;
+    for (y = 0; y < GH; y++) {
+        uint32_t run_from = GW, run_to = 0, changed[GW];
+        uint32_t ca_srow = gm_ca_srow(y);                /* this screen row's ring slot */
+        if (!row_dirty[y])
+            continue;                                    /* nothing landed here: pixels and signatures stand */
+        gm_raster_row(y);
+        memset(changed, 0, sizeof changed);              /* columns outside the dirty range keep their pixels */
+        for (cx = gm_clo[y] > 0 ? (uint32_t)gm_clo[y] : 0u; gm_chi[y] >= 0 && cx <= (uint32_t)gm_chi[y]; cx++) {
+            uint32_t sig;
+            uint32_t pr = gm_present[cx];
+            /* the scope mask joins the signature only while the line is
+               actually drawn (lum > 0, as in the composite); a quiet
+               tail then leaves the cells alone instead of repainting
+               them for a line nobody can see */
+            uint16_t sm = gm_scope_lum ? gm_scope_cell(cx, y) : 0;
+            if (!pr && !sm) {
+                /* empty cell: its signature is a table entry, no hashing */
+                sig = ca_mode ? gm_sig_ca[gm_ca_col[ca_srow]][(gm_ca[ca_srow][cx >> 5] >> (cx & 31u)) & 1u]
+                              : 2166136261u;
+            } else {
+                sig = 2166136261u;
+                while (pr) {
+                    uint32_t i = (uint32_t)__builtin_ctz(pr);
+                    pr &= pr - 1u;
+                    sig = gm_hash(sig, i + 1u, gm_rowmask[i][cx], gm_tint[i]);
+                }
+                if (sm)
+                    sig = gm_hash(sig, 0xFFFFu, sm, gm_scope_lum | (gm_scope_hue() << 3));
+                if (ca_mode) {                           /* the sheet under this cell: its row's colour and this cell's bit, */
+                    uint32_t on = (gm_ca[ca_srow][cx >> 5] >> (cx & 31u)) & 1u;   /* so a grid step repaints only the cells it changes */
+                    sig ^= (((uint32_t)gm_ca_col[ca_srow] << 1) | on) * 0x9E3779B9u;
+                    sig *= 16777619u;
+                }
+            }
+            changed[cx] = (uint8_t)(sig != gm_sig[y * GW + cx]);
+            if (!changed[cx])
+                continue;
+            gm_sig[y * GW + cx] = sig;
+            gm_composite(y, cx);
+        }
+        /* small gaps are composited too, then one transfer covers the whole run */
+        for (cx = 0; cx <= GW; cx++) {
+            if (cx < GW && changed[cx]) {
+                if (run_from == GW) run_from = cx;
+                run_to = cx;
+                continue;
+            }
+            if (run_from == GW)
+                continue;
+            if (cx < GW && cx - run_to <= 0u) {
+                uint32_t x;
+                for (x = run_to + 1u; x < cx; x++)
+                    gm_composite(y, x);
+                run_to = cx;
+                continue;
+            }
+            {
+                uint16_t *px = cv_px + sbuf * (CV_MAX / 2u);
+                uint32_t w = (run_to - run_from + 1u) * SXN, x, sy, sx;
+                for (x = run_from; x <= run_to; x++)
+                    for (sy = 0; sy < SXN; sy++)
+                        for (sx = 0; sx < SXN; sx++)
+                            px[sy * w + (x - run_from) * SXN + sx] = gm_cellpx[x][sy * SXN + sx];
+                lcd_blit(run_from * SXN, y * SXN, w, SXN, px);
+                sbuf ^= 1u;
+                run_from = GW;
+            }
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- spawn --- */
+static void gm_release_shape(uint32_t s)
+{
+    if (s < NS && gm[s].live && gm[s].tapped)
+        gm_q_off(&trk[gm[s].pvoice], gm[s].note);
+    if (s < NS) {
+        gm[s].live = 0;
+        gm[s].tapped = 0;
+    }
+}
+
+/* quiet_only: splatters and echo ghosts may only take a free slot or an
+ * older quiet slot, never a real blob. Returns NS when there is no slot. */
+static uint32_t gm_spawn_paint(uint32_t paint, uint32_t track, uint32_t note, uint32_t vel,
+                               int32_t x, int32_t y, int32_t vx, int32_t vy,
+                               uint32_t life, uint32_t rad, uint32_t quiet, uint32_t quiet_only)
+{
+    uint32_t i, s = NS;
+    gm_shape_t *l;
+    for (i = 0; i < NS; i++)
+        if (!gm[i].live) { s = i; break; }
+    if (s == NS && quiet_only)
+        for (i = 0; i < NS; i++)
+            if (gm[i].quiet && (s == NS || gm[i].born < gm[s].born))
+                s = i;
+    if (s == NS) {
+        if (quiet_only)
+            return NS;
+        s = NS;                                          /* steal the oldest blob that is not hand-held: */
+        for (i = 0; i < NS; i++)                         /* a held blob keeps its slot however old it is, */
+            if (!gm_slot_is_held(i) && (s == NS || gm[i].born < gm[s].born))
+                s = i;
+        if (s == NS) {                                   /* every slot held (only if > NS keys are down): the oldest goes */
+            s = 0;
+            for (i = 1; i < NS; i++)
+                if (gm[i].born < gm[s].born)
+                    s = i;
+        }
+    }
+    gm_release_shape(s);
+    l = &gm[s];
+    memset(l, 0, sizeof *l);
+    l->paint = (uint8_t)(paint % GM_NPAINT);
+    l->dform = (uint8_t)(gm_rnd() % GM_NFORM);           /* this note's shape, drawn once, kept for life */
+    l->voice = (uint8_t)track;
+    l->pvoice = (uint8_t)track;
+    l->live = 1;
+    l->quiet = (uint8_t)(quiet != 0u);
+    l->born = fm1_ms;
+    l->touch = fm1_ms;
+    l->life = life ? life : gm_decay_ms();
+    l->op = 255u << 8;
+    l->note = (uint8_t)note;
+    l->vel = (uint8_t)vel;
+    l->vel0 = (uint8_t)vel;
+    l->x = x;
+    l->y = y;
+    l->vx = vx;
+    l->vy = vy;
+    l->sc = gm_ctl.freeze ? 256 : quiet ? 195 : 150;     /* gentle pop from 150 (was 40: a 6x swell) */
+    l->scv = gm_ctl.freeze ? 0 : quiet ? 25 : 0;
+    l->spin = (int32_t)(gm_rnd() % 7u) - 3;
+    if (!l->spin)
+        l->spin = 1;
+    l->ang = (uint8_t)(gm_rnd() & 255u);
+    l->rad = (int32_t)(rad ? rad : (uint32_t)GM_RADU(l->paint) * (uint32_t)gm_ctl.size / 100u);
+    if (l->rad < (int32_t)(48u / SXN))
+        l->rad = (int32_t)(48u / SXN);
+    gm_shape_set(s);
+    gm_tint[s] = (uint16_t)((l->paint << 12) | (l->dform << 8) | 4u);   /* true paint high, form mid, amount 4 */
+    return s;
+}
+
+/* a key pops out anywhere on the sheet: X and Y are both randomised on
+ * every spawn (nothing about the place depends on the note), as are the
+ * direction and speed. In the NONE world the shape instead sits still
+ * at the centre, large. */
+static void gm_key_pos(uint32_t k, int32_t *x, int32_t *y, int32_t *vx, int32_t *vy)
+{
+    uint32_t v = 6u + gm_rnd() % 9u;
+    (void)k;
+    v = v * gm_ctl.tempo / 256u;
+    if (v < 2u)
+        v = 2u;
+    if (v > 26u)
+        v = 26u;
+    v = v * GW / 120u;                                   /* keep screen speeds when the grid halves */
+    if (v < 1u)
+        v = 1u;
+    if (gm_ctl.mood == 2u) {                             /* none: the centre of the sheet, still */
+        *x = GMX / 2;
+        *y = GMY / 2;
+        *vx = 0;
+        *vy = 0;
+        return;
+    }
+    {   /* anywhere across the field, Q4 units (margin scales with the grid) */
+        int32_t mgx = GMX / 6, mgy = GMY / 6;
+        *x = mgx + (int32_t)(gm_rnd() % (uint32_t)(GMX - 2 * mgx));
+        *y = mgy + (int32_t)(gm_rnd() % (uint32_t)(GMY - 2 * mgy));
+    }
+    *vy = -(int32_t)(v * 3u / 4u + 3u);
+    if (gm_ctl.flip)
+        *vy = -(int32_t)*vy;
+    *vx = (int32_t)(gm_rnd() % (2u * v + 1u)) - (int32_t)v;
+    if (!*vx && !*vy)
+        *vx = 2;
+}
+
+/* ------------------------------------------------------------ the keys --- */
+static uint32_t gm_group(uint32_t k, uint32_t *deg)      /* 9 keys per paint pot */
+{
+    *deg = k % 9u;
+    return k / 9u;
+}
+
+static uint32_t gm_note_key(uint32_t k)                  /* key 0..26, low to high, never repeating */
+{
+    uint32_t sc = gm_ctl.scale % GM_NSCALE, len = GM_SCALE_LEN[sc];
+    int32_t step = (int32_t)GM_SCALES[sc][k % len] + 12 * (int32_t)(k / len);
+    int32_t n = (int32_t)GM_PBASE + step + (((int32_t)gm_ctl.root % 12 + 12) % 12) + gm_ctl.trans;
+    return (uint32_t)(n < 1 ? 1 : n > 127 ? 127 : n);
+}
+
+
+/* Every note the toy makes by itself (wall retriggers, merged chords,
+ * sparkle blips) is retuned to the nearest I or V of the anchor: the
+ * lowest note the hand is holding, or the most recent hand note in the
+ * rolling 5-note window, or KNOB 2's root. Hand notes themselves and
+ * loop playback keep their exact pitches. */
+static uint32_t gm_harmonize(uint32_t note)
+{
+    int32_t anchor = -1, kk, pc, cand, best, bd = 1000000;
+    for (kk = 0; kk < 27; kk++)
+        if (gm_key[kk] && (anchor < 0 || gm_key[kk] < anchor))
+            anchor = gm_key[kk];
+    if (anchor < 0 && gm_anchor_n)
+        anchor = gm_anchor_hist[4];
+    if (anchor < 0)
+        anchor = (int32_t)GM_PBASE + (((int32_t)gm_ctl.root % 12) + 12) % 12 + gm_ctl.trans;
+    pc = ((anchor % 12) + 12) % 12;
+    best = anchor;
+    for (cand = pc ? pc : 12; cand <= 127; cand += 12) {
+        int32_t dd = cand - (int32_t)note;
+        if (dd < 0)
+            dd = -dd;
+        if (dd < bd) {
+            bd = dd;
+            best = cand;
+        }
+    }
+    for (cand = (pc + 7) % 12 ? (pc + 7) % 12 : 12; cand <= 127; cand += 12) {
+        int32_t dd = cand - (int32_t)note;
+        if (dd < 0)
+            dd = -dd;
+        if (dd < bd) {
+            bd = dd;
+            best = cand;
+        }
+    }
+    return (uint32_t)clamp(best, 1, 127);
+}
+
+static int gm_note_held(uint32_t note)
+{
+    uint32_t k;
+    for (k = 0; k < 27u; k++)
+        if (gm_key[k] == note)
+            return 1;
+    return 0;
+}
+
+/* A wall hit is the same note again, quieter than a hand playing it:
+ * a blob bouncing is background, a key pressed is the lead. Every hit
+ * keeps two fifths of the blob's loudness, so bounces go roughly
+ * 25%, 10%, 4% of the played note and stop, each gated for half the
+ * usual tap: a short tail, never a long ringing. Two
+ * gaps (500 ms for one blob, 140 ms between any two) keep it musical.
+ * A bounce never interrupts a note a hand is holding: while that pitch
+ * is held the blob still squashes, but it says nothing and spends
+ * nothing, so the held note keeps ringing clean. */
+static void gm_hit(gm_shape_t *l, uint32_t now, uint32_t *budget)
+{
+    uint32_t n = l->note;
+    int32_t vel;
+    if (l->quiet)
+        return;
+    if (gm_note_held(l->note)) {                         /* the hand owns this blob's pitch: it never */
+        l->scv += 45;                                   /* retriggers, and nothing here touches that note */
+        return;
+    }
+    n = gm_harmonize(n);                                 /* wall notes are I or V of the player's anchor */
+    /* (adopted into l->note only once the hit actually plays, below) */
+    if (gm_note_held(n)) {                               /* a hand owns this pitch: no re-attack */
+        l->scv += 45;
+        return;
+    }
+    if (!*budget || now < gm_next_hit || now - l->hit < GM_SHAPE_GAP)
+        return;
+    if (l->vel <= 10u)
+        return;                                          /* this blob's echoes have tailed off */
+    vel = (int32_t)l->vel * (int32_t)(l->op >> 8) / 255 / 4;   /* background, not lead (halved again from a half) */
+    if (vel < 1) vel = 1;
+    l->vel = (uint8_t)((uint32_t)l->vel * 2u / 5u);      /* keep 40%: the next hit is much quieter, then done */
+    if (!gm_note_held(l->note))
+        gm_q_off(&trk[l->pvoice], l->note);             /* release the pitch actually sounding (it may */
+    gm_q_on(&trk[4], n, (uint32_t)vel);                 /* differ from n: the old off left notes stuck, */
+                                                         /* and a held pitch is never released here) */
+    l->note = (uint8_t)n;                                /* the blob adopts the I/V pitch from here on */
+    l->pvoice = 4;                                       /* the background track: its own darker filter */
+    /* (the CA sheet steps on the tempo grid now, not on notes) */
+    l->tapped = 1;
+    l->tap_off = now + gm_ctl.tap / 2 + (l->paint >= 3u ? 130u : 0u);   /* short gate: no long ringing */
+    l->hit = now;
+    l->scv += 45;                                       /* boing */
+    gm_next_hit = now + GM_HIT_GAP;
+    (*budget)--;
+}
+
+/* One key, whether a hand, the loop or the gentle auto rain, makes one
+ * note and one paint blob. A hand (and the REC loop replaying a hand)
+ * plays at full velocity; the auto rain plays at about half, so it
+ * sits behind a human lead. Auto blobs are never written to the loop.
+ * (Wall retriggers are quieter still: a quarter of the blob's loudness.)
+ * Nothing but the hand itself re-attacks a pitch a hand is holding:
+ * loop playback, the rain and EDIT all leave a held lead note alone.
+ * A loop/edit note whose pitch is held still pops its blob, but makes
+ * no sound at all: the hand owns that pitch outright, and a long held
+ * note is never pulled out from under the player by its own loop. */
+static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
+{
+    uint32_t deg, li, n, vel, s;
+    int32_t x, y, vx, vy;
+    li = gm_group(k, &deg);
+    n = gm_note_key(k);
+    uint32_t gate = gm_gate_ms;                          /* the loop's gate for this trigger, consumed now */
+    gm_gate_ms = 0;
+    if (!hold && from_auto && gm_note_held(n))
+        return;                                          /* the auto rain still skips a held pitch */
+    int silent = !hold && gm_note_held(n);               /* a loop/edit note on a held pitch: blob yes, sound no */
+    uint32_t tli = silent ? 4u : li;                     /* (its tapped gate releases the background track) */
+    if (!from_auto)
+        gm_key_hist_push(k);                             /* hands (and the loop replaying them) drive the scope scale */
+    if (hold)
+        gm_anchor_push(n);                               /* the player's own notes, for the retrigger anchor */
+    vel = 100u;                                          /* hardware default: the FM-1 keys have no velocity */
+    if (from_auto)
+        vel = vel * 55u / 100u;                            /* background rain stays behind the lead */
+    if (!silent)
+        gm_q_on(&trk[tli], n, vel);
+    gm_key_pos(k, &x, &y, &vx, &vy);
+    if (gm_ctl.mood == 2u) {                             /* none: one large shape at a time, at the centre */
+        uint32_t i2;
+        for (i2 = 0; i2 < NS; i2++)                      /* hand-held blobs are never swept away */
+            if (!gm_slot_is_held(i2))
+                gm_release_shape(i2);
+    }
+    s = gm_spawn_paint(li, tli, n, vel, x, y, vx, vy, 0u,
+                       gm_ctl.mood == 2u ? (uint32_t)GM_RADU(li) * 140u / 100u : 0u, 0u, 0u);
+    if (s == NS)
+        return;
+    if (hold) {
+        gm_key[k] = (uint8_t)n;
+        gm_slot_of[k] = s;
+        gm_protect_refresh();                            /* the voice budget must never steal this voice */
+    } else {
+        gm[s].tapped = 1;                                /* always tapped: the gate releases it, held pitch or not */
+        gm[s].tap_off = fm1_ms + (gate ? gate : gm_ctl.tap);   /* the loop's held length, or the usual tap */
+    }
+    gm_vis.note = (uint8_t)k;
+    gm_vis.touched = 1;
+    /* (the CA sheet steps on the tempo grid now, not on notes) */
+    if (!from_auto) {
+        gm_ctl.last_hand = fm1_ms;
+        if (gm_loop_state == 1u && gm_loop_n < GM_LOOP_MAX) {
+            uint32_t dt = fm1_ms - gm_loop_start;
+            if (dt < gm_loop_ref_ms()) {
+                gm_loop[gm_loop_n].t = (uint16_t)dt;
+                gm_loop[gm_loop_n].len = 0;              /* held length filled in on release (or at the barline) */
+                gm_loop[gm_loop_n].k = (uint8_t)k;
+                gm_loop_n++;
+            }
+        }
+    }
+}
+
+/* two blobs meet: same paint feeds, mud eats, otherwise they mix.
+ * A hand-held blob never takes part: it cannot be fed, eaten, mixed
+ * away or have a loop blob merge into it from under the player's hand. */
+static void gm_collide(uint32_t now)
+{
+    uint32_t i, j;
+    for (i = 0; i < NS; i++) {
+        gm_shape_t *a = &gm[i];
+        if (!a->live || a->quiet || now - a->touch < 350u || gm_slot_is_held(i))
+            continue;
+        for (j = i + 1u; j < NS; j++) {
+            gm_shape_t *b = &gm[j];
+            int32_t dx, dy, ra, rb, rr;
+            if (!b->live || b->quiet || now - b->touch < 350u || gm_slot_is_held(j))
+                continue;
+            dx = b->x - a->x;
+            dy = b->y - a->y;
+            ra = a->rad * a->sc >> 8;
+            rb = b->rad * b->sc >> 8;
+            /* same paint bounces at a touch; different paints must bump properly to mix.
+             * In carousel the ring is calm: neighbours only engage on a deep
+             * overlap (55% of the usual reach), so merely touching while
+             * orbiting past stays quiet */
+            rr = (GM_MASK[a->paint] == GM_MASK[b->paint]) ? (ra + rb) * 3 / 4 : (ra + rb) >> 1;
+            if (gm_ctl.mood == 0u)
+                rr = rr * 55 / 100;
+            if (dx * dx + dy * dy >= rr * rr)
+                continue;
+            if (GM_MASK[a->paint] == GM_MASK[b->paint]) {   /* same paint: feed the bigger one */
+                gm_shape_t *big = a->rad >= b->rad ? a : b;
+                gm_shape_t *sml = big == a ? b : a;
+                big->rad = (int32_t)((uint32_t)big->rad * 11u / 10u);
+                if (big->rad > (int32_t)GM_RADU(big->paint) * gm_ctl.size / 100 * 15 / 10)
+                    big->rad = (int32_t)GM_RADU(big->paint) * gm_ctl.size / 100 * 15 / 10;
+                big->scv += 90;
+                sml->scv -= 55;
+                {   /* bounce apart */
+                    int32_t tvx = a->vx, tvy = a->vy;
+                    a->vx = b->vx; a->vy = b->vy;
+                    b->vx = tvx; b->vy = tvy;
+                    a->x = a->x - dx / 3; a->y = a->y - dy / 3;
+                    b->x = b->x + dx / 3; b->y = b->y + dy / 3;
+                }
+                gm_blip_play(4u, (uint32_t)big->note + 12u + GM_PENT[gm_rnd() % 5u], 36u, 160u);   /* sparkle inherits the parent's octave */
+                a->touch = b->touch = now;
+            } else if (a->paint == 6u || b->paint == 6u) {  /* mud eats the other blob */
+                gm_shape_t *mud = a->paint == 6u ? a : b;
+                gm_shape_t *food = mud == a ? b : a;
+                gm_release_shape(food == a ? i : j);
+                mud->rad = (int32_t)((uint32_t)mud->rad * 21u / 20u);
+                if (mud->rad > (int32_t)GM_RADU(6) * gm_ctl.size / 100 * 23 / 20)
+                    mud->rad = (int32_t)GM_RADU(6) * gm_ctl.size / 100 * 23 / 20;
+                mud->scv += 95;
+                gm_blip_play(3u, (uint32_t)(mud->note ? mud->note + 12u : 48u), 40u, 180u);   /* mud's own octave, up one */
+                mud->touch = now;
+            } else {                                         /* mix! */
+                uint8_t mask = (uint8_t)(GM_MASK[a->paint] | GM_MASK[b->paint]);
+                uint32_t np = GM_PAINT_OF_MASK[mask];
+                uint32_t note = a->note < b->note ? a->note : b->note;
+                int32_t mx = (a->x + b->x) / 2, my = (a->y + b->y) / 2;
+                int32_t mvx = (a->vx + b->vx) / 2, mvy = (a->vy + b->vy) / 2;
+                uint32_t s;
+                if (np == 6u) {
+                    note = (uint32_t)(36 + gm_ctl.trans < 1 ? 1 : 36 + gm_ctl.trans);
+                    mvx /= 2;                            /* mud is heavy and slow */
+                    mvy /= 2;
+                }
+                uint32_t rem_a = a->life * (a->op >> 8) / 255u, rem_b = b->life * (b->op >> 8) / 255u;
+                uint32_t rem = rem_a < rem_b ? rem_a : rem_b;   /* the mixture inherits the parents' remaining life, */
+                uint16_t opm = a->op < b->op ? a->op : b->op;   /* so crowds cannot refresh each other for ever */
+                if (rem < 600u)
+                    rem = 600u;
+                gm_release_shape(i);
+                gm_release_shape(j);
+                {   /* a mixture plays at 10% of a key trigger's velocity (about 10 against a hand's 100) */
+                    uint32_t mvel = ((uint32_t)a->vel0 + (uint32_t)b->vel0) / 20u;
+                    if (mvel < 4u)
+                        mvel = 4u;
+                    note = gm_harmonize(note);           /* merged chords land on I or V too */
+                    gm_q_on(&trk[3], note, mvel);
+                    s = gm_spawn_paint(np, 3u, note, mvel, mx, my, mvx, mvy, 0u, 0u, 0u, 0u);
+                }
+                if (s != NS) {
+                    gm[s].tapped = 1;
+                    gm[s].tap_off = now + 1000u;       /* the mixed chord rings, then lets itself go */
+                    gm[s].touch = now;
+                    gm[s].sc = 205;
+                    gm[s].scv = 55;
+                    gm[s].op = opm;
+                    gm[s].life = rem;
+                    if (np == 6u) {                      /* mud is a brief monster, not a takeover */
+                        gm[s].life = 2600u;
+                        gm[s].rad = (int32_t)GM_RADU(6) * 85 / 100;
+                        gm[s].spin /= 3;
+                        gm[s].sc = 252;
+                        gm[s].scv = 35;
+                    }
+                    gm_corners(s);
+                }
+                gm_blip_play(4u, note + 12u + GM_PENT[gm_rnd() % 3u], 12u, 160u);   /* the merged note's own octave */
+                return;                                    /* slots moved: scan again next frame */
+            }
+            break;                                         /* a touched blob rests this frame */
+        }
+    }
+}
+
+void geomode_keys(uint32_t cur, uint32_t ch)
+{
+    uint32_t k;
+    if (kb_boot_hold)
+        return;
+    for (k = 0; k < 27u; k++) {
+        if (!((ch >> k) & 1u))
+            continue;
+        if ((cur >> k) & 1u) {
+            uint32_t deg, li;
+            li = gm_group(k, &deg);
+            if (gm_key[k])
+                gm_q_off(&trk[li], gm_key[k]);
+            gm_trigger(k, 1, 0);
+        } else if (gm_key[k]) {
+            uint32_t deg, li, s;
+            li = gm_group(k, &deg);
+            gm_q_off(&trk[li], gm_key[k]);
+            s = gm_slot_of[k];
+            if (s < NS && gm[s].live && gm[s].note == gm_key[k] && gm[s].tapped) {
+                gm_q_off(&trk[gm[s].pvoice], gm[s].note);
+                gm[s].tapped = 0;
+            }
+            if (gm_loop_state == 1u) {                   /* the held length: close this note's event */
+                uint32_t ei = gm_loop_n;
+                while (ei > 0u) {
+                    ei--;
+                    if (gm_loop[ei].k == (uint8_t)k && !gm_loop[ei].len) {
+                        uint32_t dt = fm1_ms - gm_loop_start, t0 = gm_loop[ei].t;
+                        uint32_t room = gm_loop_ref_ms() > t0 ? gm_loop_ref_ms() - t0 : 0u;
+                        uint32_t d = dt > t0 ? dt - t0 : 1u;
+                        if (d > room)
+                            d = room;
+                        gm_loop[ei].len = (uint16_t)(d ? d : 1u);
+                        break;
+                    }
+                }
+            }
+            gm_key[k] = 0;
+            gm_protect_refresh();
+        }
+    }
+}
+
+/* --------------------------------------------------------------- knobs --- */
+/* Every knob does one thing you can see or hear at once. Nothing is
+ * labelled on the screen; turn a knob and the blobs answer. Knobs are
+ * read through panel_enc() (role -> the panel table's matrix encoder,
+ * as calibrated on the unit): reading fm1_enc_take() by role number
+ * instead shifts every knob after ALGORITHM by one position, so the
+ * hardware PRESETS knob landed in the KNOB 4 slot. */
+/* One sound for the whole keyboard, chosen by PRESETS: every track
+ * (the three paint pots, the mixed paints and the sparkle blips) runs
+ * the same engine, preset and envelope within a family. The colours
+ * and shapes still change along the keys; the sound does not. Tracks
+ * stay separate parts only so notes can overlap without stealing each
+ * other's voices. Families: ROUND (sine, opened up), PLUCK (triangle,
+ * the boot sound), TINE (FM6 tine EP: the bell's softer cousin, kept
+ * for its difference from the other three), DREAM (soft pad). */
+static void gm_apply_family(uint32_t fam, uint32_t at_init)
+{
+    static const uint8_t ENG[4] = {0u, 0u, 12u, 0u};     /* ANALOG, ANALOG, FM6, ANALOG */
+    static const uint8_t PR[4] = {7u, 8u, 0u, 1u};       /* SUB BASS, PLUCK, TINE EP, SOFT PAD */
+    static const int8_t WAVE[4] = {3, 2, -1, -1};        /* sine, triangle, FM patch, pad's saw */
+    static const uint8_t CUT[4] = {92u, 80u, 0u, 0u};    /* ROUND's SUB BASS preset sits at 40: too dark */
+    static const uint8_t RES[4] = {14u, 0u, 0u, 0u};     /* a gentle presence peak for ROUND */
+    static const uint8_t OMIX[4] = {20u, 0u, 0u, 0u};    /* ROUND: a whisper of the detuned second osc */
+    static const uint8_t ODTN[4] = {5u, 0u, 0u, 0u};
+    static const uint8_t ENV[4][4] = {                   /* ATK DEC SUS REL */
+        {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u},
+    };
+    uint32_t i;
+    fam %= 4u;
+    gm_ctl.family = (uint8_t)fam;
+    for (i = 0; i < 5u; i++) {
+        track_t *t = &trk[i];
+        set_engine_of(t, ENG[fam]);
+        apply_preset_to(t, PR[fam]);
+        if (at_init)
+            t->engine = t->eng_req;
+        if (ENG[fam] == 0u && WAVE[fam] >= 0)
+            t->p[P_E0] = WAVE[fam];
+        if (CUT[fam])
+            t->p[P_E4] = CUT[fam];
+        if (ENG[fam] == 0u) {
+            if (RES[fam])
+                t->p[P_E5] = RES[fam];
+            if (OMIX[fam])
+                t->p[P_E2] = OMIX[fam];
+            if (ODTN[fam])
+                t->p[P_E1] = ODTN[fam];
+        }
+        t->p[P_ATK] = ENV[fam][0];
+        t->p[P_DEC] = ENV[fam][1];
+        t->p[P_SUS] = ENV[fam][2];
+        t->p[P_REL] = ENV[fam][3];
+        t->p[P_LEVEL] = 100;
+        gm_fxbase[i][0] = 6u;                            /* DIST */
+        gm_fxbase[i][1] = 12u;                           /* CHOR (the fixed jelly amount adds to this) */
+        gm_fxbase[i][2] = 18u;                           /* DLY base (KNOB 4 echo adds to this) */
+        gm_fxbase[i][3] = 34u;                           /* REV base (KNOB 4 echo adds to this) */
+        t->p[P_DIST] = 6;
+        t->p[P_CHOR] = 12;
+        t->p[P_DLY] = 18;
+        t->p[P_REV] = 34;
+    }
+    /* track 4 is the background track (sparkle blips and wall retriggers):
+     * same family sound, but darker, so retriggers sit behind the hand
+     * notes with a filter of their own and never touch the hand tracks */
+    if (ENG[fam] == 0u)
+        trk[4].p[P_E4] = (int16_t)(trk[4].p[P_E4] * 55 / 100);
+    else
+        trk[4].p[P_E2] = (int16_t)clamp(trk[4].p[P_E2] - 24, -64, 63);
+}
+
+static void gm_knobs(void)
+{
+    int32_t d, i;
+    static const uint8_t GM_MOOD_BG[3] = {0u, 1u, 2u};
+    d = panel_enc(EN_SELECT);                        /* BPM: shown as a number at the bottom */
+    if (d) {
+        static char bpm_buf[6];
+        uint32_t bpm;
+        gm_ctl.bpm = (uint16_t)clamp((int32_t)gm_ctl.bpm + d * 2, 40, 240);
+        gm_ctl.tempo = (uint16_t)(gm_ctl.bpm * 256u / 120u);   /* spawn speed follows the bpm */
+        bpm = gm_ctl.bpm;
+        bpm_buf[0] = (char)('0' + bpm / 100u);
+        bpm_buf[1] = (char)('0' + (bpm / 10u) % 10u);
+        bpm_buf[2] = (char)('0' + bpm % 10u);
+        bpm_buf[3] = 0;
+        gm_say(bpm_buf);
+    }
+    d = panel_enc(EN_ALGO);                          /* world: float / bounce / none */
+    if (d) {
+        int32_t m = (int32_t)gm_ctl.mood + d;
+        gm_ctl.mood = (uint8_t)((m % 3 + 3) % 3);
+        gm_set_bg(GM_MOOD_BG[gm_ctl.mood]);
+        for (i = 0; i < (int32_t)NS; i++)
+            if (gm[i].live && !gm[i].quiet) {
+                gm[i].scv += 60;
+                if (gm_ctl.mood == 0u) { gm[i].vy /= 2; }
+            }
+        if (gm_ctl.mood == 2u)                         /* none starts empty: one centre shape at a time */
+            for (i = 0; i < (int32_t)NS; i++)
+                gm_release_shape((uint32_t)i);
+        memset(gm_sig, 0, sizeof gm_sig);               /* the sheet changed: repaint every cell */
+        gm_dirty_all = 1;
+        {
+            static const char *const MOOD_WORD[3] = {"CAROUSEL", "BOUNCE", "NONE"};
+            gm_say(MOOD_WORD[gm_ctl.mood]);
+        }
+    }
+    d = panel_enc(EN_PRESET);                        /* PRESETS: the one sound for every key */
+    if (d) {
+        int32_t f = (int32_t)gm_ctl.family + (d > 0 ? 1 : -1);
+        gm_apply_family((uint32_t)((f % 4 + 4) % 4), 0u);
+        for (i = 0; i < (int32_t)NS; i++)
+            if (gm[i].live)
+                gm[i].scv += 110;                       /* every blob pops when the sound changes */
+        gm_blip_play(4u, 84u, 60u, 180u);
+        {
+            static const char *const FAM_WORD[4] = {"ROUND", "PLUCK", "TINE", "DREAM"};
+            gm_say(FAM_WORD[gm_ctl.family]);
+        }
+    }
+    d = panel_enc(EN_K1);                            /* KNOB 1: the CA rule dial (SCL steps the scale) */
+    if (d) {
+        static char rule_buf[6];
+        uint32_t r = (gm_ca_rule + (uint32_t)d) & 255u;   /* drift rule by rule, wrapping 0..255 */
+        gm_ca_rule = r;                                   /* new rows onwards from the last known row */
+        if (gm_fx_mode >= 1u && gm_fx_mode <= 7u) {       /* a new rule is set: future rows take the next colour */
+            uint32_t wi;                                  /* (and reseed it: rules like 0 and 255 collapse any row */
+            gm_ca_reg = (uint8_t)(gm_ca_reg + 1u);        /* to all 0s or all 1s, absorbing states no rule) */
+            for (wi = 0; wi < GM_CA_WORDS; wi++)          /* change can escape; a random last row cannot brick */
+                gm_ca[gm_ca_srow(GH - 1u)][wi] = ((uint32_t)gm_rnd() << 16) | (uint32_t)gm_rnd();
+            gm_ca[gm_ca_srow(GH - 1u)][GM_CA_WORDS - 1u] &= 0x00FFFFFFu;
+            /* the reseeded row keeps the colour it was born with, and
+               the signatures carry the CA bits, so only the flipped
+               cells repaint (no full-sheet clear needed) */
+            gm_row_force[GH - 1u] = 1;
+        }
+        rule_buf[0] = (char)('0' + r / 100u);
+        rule_buf[1] = (char)('0' + (r / 10u) % 10u);
+        rule_buf[2] = (char)('0' + r % 10u);
+        rule_buf[3] = 0;
+        gm_say(rule_buf);
+    }
+    d = panel_enc(EN_K2);                            /* KNOB 2: the key (root note), centred on C */
+    if (d) {
+        int32_t r = (int32_t)gm_ctl.root + d;
+        r = ((r + 5) % 12 + 12) % 12 - 5;                /* wrap into -5..+6: down from C goes to B, A, .. */
+        gm_ctl.root = (int8_t)r;
+        gm_say(GM_ROOT_WORD[(uint32_t)((r + 12) % 12) * 2u + GM_SCALE_MINOR[gm_ctl.scale % GM_NSCALE]]);
+    }
+    d = panel_enc(EN_K3);                            /* KNOB 3: the active effect's intensity (fx.c) */
+    if (d) {                                           /* shapes stay at the smallest size: 40% */
+        gm_fx_int = (uint8_t)clamp((int32_t)gm_fx_int + d * 4, 0, 127);
+        gm_bar_val = gm_fx_int;                          /* no word for intensity: the little bar shows it */
+        gm_bar_until = gm_now + 1500u;
+        gm_word_invalidate();
+    }
+    d = panel_enc(EN_K4);                            /* KNOB 4: echo = how much delay + reverb wet signal */
+    if (d) {
+        gm_ctl.echo = (uint8_t)clamp((int32_t)gm_ctl.echo + d * 4, 0, 127);
+        gm_say_echo("ECHO", gm_ctl.echo / 26u);
+    }
+    for (i = 0; i < 5u; i++) {                          /* fixed jelly amount on chorus; echo knob rides the wet sends */
+        trk[i].p[P_CHOR] = (int16_t)clamp(gm_fxbase[i][1] + (int32_t)gm_ctl.wob / 2, 0, 127);
+        trk[i].p[P_DLY] = (int16_t)clamp(gm_fxbase[i][2] + (int32_t)gm_ctl.echo * 3 / 10, 0, 127);
+        trk[i].p[P_REV] = (int16_t)clamp(gm_fxbase[i][3] + (int32_t)gm_ctl.echo * 3 / 10, 0, 127);
+    }
+}
+
+/* every button does one obvious trick: poke a button, watch the blobs
+ * answer. Buttons say no word; only knob turns do. */
+static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
+{
+    uint32_t i;
+    if ((p >> panel.btn[B_REC]) & 1u) {                 /* loop: tap to record, tap to play it back */
+        if (gm_loop_state != 1u) {
+            gm_loop_state = 1u;
+            gm_loop_n = 0;
+            gm_loop_start = now;
+            gm_loop_bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;   /* event times are ms at this tempo */
+        } else {
+            gm_loop_finish();                            /* notes still held are cut at the barline */
+            gm_loop_state = gm_loop_n ? 2u : 0u;
+            if (gm_loop_state == 2u) {
+                gm_loop_start = now;
+                gm_loop_pos = 0;
+                gm_loop_next = gm_loop_start + gm_loop_at(0u);
+            }
+        }
+    }
+    if ((p >> panel.btn[B_PLAY]) & 1u) {                /* PLAY: pure transport, never a note of its own */
+        if (gm_loop_state == 2u) {                       /* playing: hold it (the bar is kept) */
+            gm_loop_state = 3u;
+        } else if (gm_loop_n && gm_loop_state != 1u) {   /* paused (or stopped): play from the top of the bar */
+            gm_loop_state = 2u;
+            gm_loop_start = now;
+            gm_loop_pos = 0;
+            gm_loop_next = gm_loop_start + gm_loop_at(0u);
+        }
+        /* with no loop recorded PLAY does nothing, SEQ kick either way */
+    }
+    /* B_ARP: empty. It does nothing. */
+    if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: a 707-style kick on every beat, tempo-locked */
+        gm_ctl.seq_on = gm_ctl.seq_on ? 0u : 1u;         /* (the due time is published every frame, below) */
+    }
+    if ((p >> panel.btn[B_FX]) & 1u) {                  /* next cellular sheet, with its fixed effect (fx.c); the eighth tap is none */
+        static const uint8_t NOTE[7] = {60u, 62u, 64u, 67u, 69u, 72u, 74u};
+        static const char *const FX_WORD[8] = {"NONE", "LOW", "SPIN", "SLOP", "DIRT", "VOWEL", "CRUNCH", "STUTTER"};
+        uint32_t prev_mode = gm_fx_mode;
+        gm_fx_mode = (uint8_t)((gm_fx_mode + 1u) % 8u); /* cycles 1..7, then none (0), then round again */
+        gm_ca_reg = (uint8_t)(gm_ca_reg + 1u);           /* a new pattern: future rows take the next colour */
+        if (gm_fx_mode) {
+            if (!gm_ca_init)                             /* first entry only: seed the sheet */
+                gm_ca_fill(gm_fx_mode);                  /* later taps keep every row on screen */
+            else if (!prev_mode)
+                gm_dirty_all = 1;                        /* sheet back from none: repaint it whole */
+            gm_blip_play(4u, NOTE[gm_fx_mode - 1u], 70u, 180u);
+        } else {                                         /* none: plain black sheet, no effect, CA stops */
+            memset(gm_sig, 0, sizeof gm_sig);
+            gm_dirty_all = 1;
+            gm_blip_play(4u, 48u, 50u, 120u);
+        }
+        gm_say(FX_WORD[gm_fx_mode]);                     /* name the effect you just got */
+    }
+    if ((p >> panel.btn[B_SCL]) & 1u) {                 /* SCALE button: next scale (same scroll as KNOB 1) */
+        gm_ctl.scale = (uint8_t)(((uint32_t)gm_ctl.scale + 1u) % GM_NSCALE);
+        gm_say(GM_SCALE_WORD[gm_ctl.scale]);
+        for (i = 0; i < NS; i++)
+            if (gm[i].live)
+                gm[i].scv += 60;
+        /* silent: SCL only changes what the keys will play, it plays nothing itself */
+    }
+    if ((p >> panel.btn[B_ENV]) & 1u) {                 /* slow motion for a few seconds */
+        gm_ctl.slow_until = now + 3000u;
+        gm_blip_play(4u, 60u, 66u, 200u);
+    }
+    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* pop every blob (the jelly boost is gone) */
+        for (i = 0; i < NS; i++)
+            if (gm[i].live)
+                gm[i].scv += 55;
+    }
+    if ((p >> panel.btn[B_GLO]) & 1u) {                 /* GLO: hot-swap the colour scheme */
+        gm_scheme_apply(gm_scheme_idx + 1u);
+        gm_say(GM_SCHEMES[gm_scheme_idx].word);
+        gm_blip_play(4u, 69u, 60u, 140u);
+    }
+    if ((p >> panel.btn[B_SAVE]) & 1u) {                /* freeze / go: snap to full size first, so nothing shrinks */
+        gm_ctl.freeze = gm_ctl.freeze ? 0u : 1u;
+        for (i = 0; i < NS; i++)
+            if (gm[i].live) {
+                if (gm_ctl.freeze) {
+                    gm[i].sc = 256;
+                    gm[i].scv = 0;
+                } else {
+                    gm[i].scv += 70;
+                }
+            }
+    }
+    if ((p >> panel.btn[B_EDIT]) & 1u) {                /* one more blob, any colour */
+        gm_trigger((uint32_t)(gm_rnd() % 27u), 0, 0);
+    }
+    if ((p >> panel.btn[B_HOME]) & 1u) {                /* HOME: stop every active note, clear the loop. Nothing else. */
+        for (i = 0; i < 27u; i++) {
+            if (gm_key[i]) {
+                uint32_t deg2, zone2 = gm_group(i, &deg2);
+                gm_q_off(&trk[zone2], gm_key[i]);
+                gm_key[i] = 0;
+                gm_slot_of[i] = 0;
+            }
+        }
+        gm_protect_refresh();
+        if (gm_blip.on) {
+            gm_q_off(&trk[gm_blip.track], gm_blip.note);
+            gm_blip.on = 0;
+        }
+        for (i = 0; i < NS; i++) {
+            if (gm[i].live && gm[i].tapped)
+                gm_q_off(&trk[gm[i].pvoice], gm[i].note);
+            gm[i].live = 0;
+            gm[i].tapped = 0;
+            gm[i].op = 0;
+        }
+        gm_loop_state = 0;
+        gm_loop_n = 0;
+        gm_loop_pos = 0;
+        gm_next_hit = 0;
+    }
+    if ((b & (1u << panel.btn[B_OCTDN])) && !(b & (1u << panel.btn[B_OCTUP]))) {
+        if ((p >> panel.btn[B_OCTDN]) & 1u) {
+            gm_ctl.trans = (int8_t)clamp(gm_ctl.trans - 2, -24, 24);
+            for (i = 0; i < NS; i++)
+                if (gm[i].live)
+                    gm[i].scv -= 42;
+        }
+    }
+    if ((b & (1u << panel.btn[B_OCTUP])) && !(b & (1u << panel.btn[B_OCTDN]))) {
+        if ((p >> panel.btn[B_OCTUP]) & 1u) {
+            gm_ctl.trans = (int8_t)clamp(gm_ctl.trans + 2, -24, 24);
+            for (i = 0; i < NS; i++)
+                if (gm[i].live)
+                    gm[i].scv += 55;
+        }
+    }
+}
+
+/* The key lights, in the same sizes as the sound (see "Velocity says who
+ * is playing" in DESIGN.md): a hand on a key, and the REC loop replaying
+ * a hand, light that key full; the toy's own quieter notes -- the auto
+ * rain, a wall bounce, a mixture -- light the key of the pitch they sound
+ * at the mid level, and only while they sound (a tapped blob's gate, held
+ * open while SAVE freezes). A blob still bouncing after its note let go
+ * lights nothing beyond the idle glow. Before this, one fixed key per
+ * paint zone (0, 9, 18) stayed lit for a blob's whole life, whatever key
+ * had played it and long after it fell silent. */
+static int32_t gm_key_of_note(uint32_t note)             /* the key that plays this pitch now, or -1 */
+{
+    uint32_t k;
+    for (k = 0; k < 27u; k++)
+        if (gm_note_key(k) == note)
+            return (int32_t)k;
+    return -1;
+}
+
+static void gm_leds(void)
+{
+    uint8_t nl[LED_BUF] = {0}, nm[LED_BUF] = {0};          /* lit, and the mid level */
+    uint32_t k, i;
+    for (k = 0; k < 27u; k++)
+        led_put(nl, LED_KEY0 + k, (int)((fm1_in.notes >> k) & 1u));
+    if (gm_loop_state == 2u || (gm_loop_state == 1u && ((fm1_ms >> 8) & 1u)) ||
+        (gm_loop_state == 3u && ((fm1_ms >> 9) & 1u)))      /* paused: a slow blink on REC */
+        led_put(nl, panel.btn[B_REC], 1);
+    if (gm_ctl.auto_on || gm_loop_state == 2u)
+        led_put(nl, panel.btn[B_PLAY], 1);
+    if (gm_ctl.seq_on)
+        led_put(nl, panel.btn[B_SEQ], 1);
+    if (gm_ctl.freeze)
+        led_put(nl, panel.btn[B_SAVE], 1);
+    for (i = 0; i < NS; i++) {
+        gm_shape_t *l = &gm[i];
+        int32_t kk;
+        int mid;
+        if (!l->live || l->quiet)
+            continue;
+        if (gm_slot_is_held(i))
+            mid = 0;                                       /* a hand owns this blob (its key is lit anyway) */
+        else if (!l->tapped || l->voice == 4u)
+            continue;                                      /* silent now: a spent gate, or a blob on a held pitch (voice 4: no sound of its own) */
+        else
+            mid = l->pvoice == 4u || l->voice == 3u || l->vel0 < 100u;   /* a wall bounce, a mixture, or the rain: background, not lead */
+        kk = gm_key_of_note(l->note);
+        if (kk >= 0)
+            led_put(mid ? nm : nl, LED_KEY0 + (uint32_t)kk, 1);
+    }
+#if BOARD_SMK37
+    {   /* the pads take the mid level at a quarter (ui_input.c smk_leds) */
+        uint8_t nb[64] = {0}, z[64] = {0};
+        smk_leds(nl, nb, nm, z, z);
+    }
+#else
+    {   /* every key and button keeps the dim glow, so the panel can be found in the dark */
+        uint8_t nd[FM1_NCOL] = {0};
+        uint32_t c;
+        for (k = 0; k < 27u; k++) led_put(nd, LED_KEY0 + k, 1);
+        for (k = 0; k < NB; k++) led_put(nd, panel.btn[k], 1);
+        fm1_led_dim_level(0);
+        for (c = 0; c < FM1_NCOL; c++) {
+            fm1_led_dim[c] = nd[c];
+            fm1_led_breath[c] = 0;
+            fm1_led_mid[c] = (uint8_t)(nm[c] & (uint8_t)~nl[c]);
+            fm1_led[c] = nl[c];
+        }
+    }
+#endif
+}
+
+/* ----------------------------------------------------------------- boot --- */
+void geomode_init(void)
+{
+    uint32_t i;
+    led_pos_init();                                      /* the key/button LED table (ui_input.c): without it led_pos stays zeroed and */
+                                                       /* every led_put lands on column 0 bit 0, a row with no LED: nothing lights */
+    memset(&gm_ctl, 0, sizeof gm_ctl);
+    memset(gm, 0, sizeof gm);
+    memset(&gm_blip, 0, sizeof gm_blip);
+    gm_ctl.tempo = 256;
+    gm_ctl.bpm = 120;
+    gm_ctl.tap = 150;
+    gm_ctl.decay = 48;
+    gm_ctl.wob = 55;
+    gm_ctl.echo = 36;                                    /* KNOB 4 echo default */
+    gm_ctl.size = 54;                                    /* was 40 at the old resolution; at SXN=4 the shapes
+                                                           * need the extra size to read as their polygons */
+    gm_ctl.mood = 1;
+    gm_ctl.auto_on = 0;                                    /* silent at boot: nothing spawns until a hand plays (ARP turns the rain on) */
+    gm_set_bg(1u);
+    gm_next_hit = 0;
+    gm_fx_mode = 0;                                      /* plain black sheet until the FX button is tapped */
+    gm_loop_state = 0;
+    gm_loop_n = 0;
+    gm_loop_bpm = 120u;
+    gm_apply_family(1u, 1u);                             /* boot sound: PLUCK on every track */
+    for (i = 0; i < NS; i++) {
+        gm[i].paint = (uint8_t)(i % 3u);
+        gm[i].voice = (uint8_t)(i % 3u);
+        gm[i].rad = GM_RADU(gm[i].paint);
+        gm[i].sc = 256;
+        gm[i].x = GW * 8;
+        gm[i].y = GH * 8;
+        gm_shape_set(i);
+    }
+    song.g[G_BPM] = 104;
+    song.g[G_DTIME] = 1;
+    song.g[G_DFDBK] = 30;                                /* lower feedback: each repeat is well under the last */
+    song.g[G_DCOLOR] = 50;
+    song.g[G_DMIX] = 24;                                 /* quieter wet delay overall */
+    song.g[G_RSIZE] = 115;                               /* hall: comb feedback 0.94, a long tail */
+    song.g[G_RDAMP] = 30;
+    song.g[G_CRATE] = 30;
+    song.g[G_CDEPTH] = 35;
+}
+
+void geomode_master(void)
+{
+    lim_t = LIM_T;                                       /* hardware default: full MASTER range, stock limiter ceiling */
+}
+
+/* REC playback: replay the recorded keys on a one-bar clock at the SELECT bpm. */
+static void gm_loop_poll(uint32_t now)
+{
+    uint32_t loopms = gm_loop_ms();
+    if (gm_loop_state == 1u && now - gm_loop_start >= gm_loop_ref_ms()) {
+        gm_loop_finish();                                /* notes still held are cut at the barline */
+        gm_loop_state = gm_loop_n ? 2u : 0u;
+        if (gm_loop_state == 2u) {
+            gm_loop_pos = 0;
+            gm_loop_next = gm_loop_start + gm_loop_at(0u);
+        }
+    }
+    if (gm_loop_state != 2u || !gm_loop_n)
+        return;
+    while (now >= gm_loop_start + loopms) {
+        gm_loop_start += loopms;
+        gm_loop_pos = 0;
+        gm_loop_next = gm_loop_start + gm_loop_at(0u);
+    }
+    if (gm_loop_pos < gm_loop_n)                         /* the pending event follows the SELECT bpm now */
+        gm_loop_next = gm_loop_start + gm_loop_at(gm_loop_pos);
+    while (gm_loop_pos < gm_loop_n && now >= gm_loop_next) {
+        uint32_t at = gm_loop_at(gm_loop_pos), len = gm_loop_len_at(gm_loop_pos);
+        uint32_t room = loopms > at ? loopms - at : 0u;  /* never ring past the barline */
+        gm_gate_ms = len < room ? len : room;
+        gm_trigger(gm_loop[gm_loop_pos].k, 0, 0);
+        gm_loop_pos++;
+        gm_loop_next = gm_loop_pos < gm_loop_n ? gm_loop_start + gm_loop_at(gm_loop_pos)
+                                               : gm_loop_start + loopms;
+    }
+}
+
+int geomode_frame(void)
+{
+    static uint32_t last = 0, phys = 0;
+    static uint8_t started;
+    uint32_t rel, p = fm1_input_edges(&rel), now = fm1_ms;
+    uint32_t i, budget = 2;
+    uint32_t dt = phys ? now - phys : 16u;
+    if (dt > 64u) dt = 64u;                              /* a long stall must not wipe the field */
+    phys = now;
+    gm_now = now;
+    if (!geomode_on)
+        return 0;
+    if (!started) {
+        started = 1;
+        gm_scheme_apply(0);                              /* sheet/scope colours, precomputed once */
+        gm_ctl.next_auto = now + 450u;                   /* the paper shows first, then blobs rain in */
+    }
+    gm_knobs();
+    gm_buttons(p, fm1_in.buttons, now);
+    gm_loop_poll(now);
+    settings_poll();
+    gm_tempo_poll();
+    gm_bpm_pub = gm_ctl.bpm ? gm_ctl.bpm : 120u;         /* fx.c's stutter steps follow SELECT */
+    gm_ca_tick(now);                                     /* CA rows are born on the quaver grid (4 per beat) */
+    /* publish the next grid beat for fx.c to fire on time in the audio
+       block (recomputed every frame, so a SELECT turn re-grids at
+       once) — but never overwrite a due time that has fallen due and
+       not been consumed yet: that would swallow a beat */
+    {
+        uint32_t want = gm_ctl.seq_on ? gm_seq_due_after(now) : 0xFFFFFFFFu;
+        uint32_t cur = gm_kick_due;
+        if (cur == 0xFFFFFFFFu || (int32_t)(cur - now) > 0)
+            gm_kick_due = want;
+        else if (!gm_ctl.seq_on)
+            gm_kick_due = 0xFFFFFFFFu;
+    }
+    if (gm_word_until && now >= gm_word_until) {         /* a spent word: repaint the bottom strip clean */
+        gm_word_until = 0;
+        gm_word_text = 0;
+        gm_word_invalidate();
+    }
+    if (gm_bar_until && now >= gm_bar_until) {           /* a spent intensity bar: repaint it away clean */
+        gm_bar_until = 0;
+        gm_word_invalidate();
+    }
+    if (gm_blip.on && now >= gm_blip.off) {
+        gm_q_off(&trk[gm_blip.track], gm_blip.note);
+        gm_blip.on = 0;
+    }
+    {
+        uint32_t mdt = (now < gm_ctl.slow_until) ? dt / 3u + 1u : dt;
+        uint32_t orb_base = (now >> 6) & 255u, orb_n = 0, orb_used = 0;   /* carousel ring phase, ~16 s a turn */
+        if (gm_ctl.mood == 0u) {
+            uint32_t j;
+            for (j = 0; j < NS; j++)
+                if (gm[j].live)
+                    orb_n++;
+        }
+        for (i = 0; i < NS; i++) {
+            gm_shape_t *l = &gm[i];
+            uint32_t drop, steps, st;
+            if (!l->live)
+                continue;
+            if (l->tapped && now >= l->tap_off && !gm_ctl.freeze) {
+                gm_q_off(&trk[l->pvoice], l->note);
+                l->tapped = 0;
+            }
+            if (!gm_ctl.freeze) {
+                drop = (255u << 8) * mdt / (l->life ? l->life : gm_decay_ms());
+                if (drop >= l->op) l->op = 0;
+                else l->op = (uint16_t)(l->op - drop);
+                if (!l->op) {
+                    gm_release_shape(i);
+                    continue;
+                }
+                /* the jelly spring, calmed: a pop grows from 150 to true
+                 * size with one gentle overshoot (~113%) and settles, instead
+                 * of boinging between 60% and 155% of true size, which hurt
+                 * to watch. Kicks elsewhere are sized for this spring. */
+                steps = mdt / 16u ? mdt / 16u : 1u;
+                for (st = 0; st < steps && st < 4u; st++) {
+                    l->scv += (256 - l->sc) >> 4;
+                    l->scv -= l->scv / 6;
+                    l->sc += l->scv;
+                    if (l->sc < 80) { l->sc = 80; l->scv = 0; }
+                    if (l->sc > 330) { l->sc = 330; l->scv = 0; }
+                }
+                if (gm_ctl.mood == 0u) {                 /* carousel: evenly spaced on a slowly turning ring;
+                                                           * shapes glide to their slots as the count changes */
+                    if (!l->orb_ok) {                    /* first carousel frame: start from wherever it is */
+                        int32_t dx = l->x - GMX / 2, dy = l->y - GMY / 2;
+                        uint32_t ax = dx < 0 ? (uint32_t)-dx : (uint32_t)dx, ay = dy < 0 ? (uint32_t)-dy : (uint32_t)dy;
+                        if (ax >= ay)
+                            l->orb = dx >= 0 ? (dy >= 0 ? 32 : 224) : (dy >= 0 ? 96 : 160);
+                        else
+                            l->orb = dy >= 0 ? (dx >= 0 ? 48 : 80) : (dx >= 0 ? 208 : 176);
+                        l->orb_ok = 1;
+                    }
+                    {
+                        /* nearest free slot, so a shape glides to the gap
+                         * beside it instead of crossing the whole ring
+                         * (crossing neighbours was the collision chatter) */
+                        uint32_t target = orb_base, bs, best_bs = 0;
+                        int32_t diff, bd = 999;
+                        for (bs = 0; bs < orb_n; bs++) {
+                            uint32_t tg;
+                            int32_t d;
+                            if (orb_used & (1u << bs))
+                                continue;
+                            tg = (orb_base + bs * 256u / orb_n) & 255u;
+                            d = (int32_t)((tg - (uint32_t)l->orb) & 255u);
+                            if (d > 127)
+                                d -= 256;
+                            if (d < 0)
+                                d = -d;
+                            if (d < bd) {
+                                bd = d;
+                                best_bs = bs;
+                                target = tg;
+                            }
+                        }
+                        orb_used |= 1u << best_bs;
+                        diff = (int32_t)((target - (uint32_t)l->orb) & 255u);
+                        int32_t R = (GMX < GMY ? GMX : GMY) * 3 / 8;
+                        if (diff > 127)
+                            diff -= 256;
+                        l->orb = (l->orb + diff / 6) & 255;
+                        l->x = GMX / 2 + (gm_sin_h((l->orb >> 1) + 32) * R) / 64;
+                        l->y = GMY / 2 + (gm_sin_h(l->orb >> 1) * R) / 64;
+                        l->vx = 0;
+                        l->vy = 0;
+                    }
+                } else {
+                    l->orb_ok = 0;
+                    if (gm_ctl.mood == 2u) {             /* none: still, at the centre */
+                        l->vx = 0;
+                        l->vy = 0;
+                    }
+                }
+                l->x += l->vx * (int32_t)mdt / 16;
+                l->y += l->vy * (int32_t)mdt / 16;
+                {
+                    int32_t er = l->rad * (256 + (l->sc - 256) / 2) >> 8;   /* halfway to the bloated size */
+                    int32_t lo = er + 4, hi = GMX - er - 4, hit = 0;
+                    if (l->x < lo) { l->x = lo; l->vx = -l->vx; hit = 1; }
+                    else if (l->x > hi) { l->x = hi; l->vx = -l->vx; hit = 1; }
+                    lo = er + 4; hi = GMY - er - 4;
+                    if (l->y < lo) { l->y = lo; l->vy = -l->vy; hit = 1; }
+                    else if (l->y > hi) { l->y = hi; l->vy = -l->vy; hit = 1; }
+                    if (hit && !l->quiet)
+                        gm_hit(l, now, &budget);
+                    else if (hit)
+                        l->scv += 30;
+                }
+                if (gm_ctl.mood != 2u)
+                    l->ang = (uint8_t)(l->ang + l->spin * (int32_t)mdt / 16);
+            }
+            gm_corners(i);                               /* nv and tint were set at spawn (form fixed for life) */
+        }
+    }
+    if (!gm_ctl.freeze && gm_ctl.mood != 2u)
+        gm_collide(now);                                 /* meetings happen after everybody has moved (none: shapes never meet) */
+    /* gentle auto rain: the toy plays by itself until a hand takes over */
+    if (gm_ctl.auto_on && !gm_ctl.freeze && now >= gm_ctl.next_auto &&
+        (!gm_ctl.last_hand || now - gm_ctl.last_hand > 8000u)) {
+        uint32_t real = 0;
+        for (i = 0; i < NS; i++)
+            if (gm[i].live && !gm[i].quiet)
+                real++;
+        if (real < 6u) {
+            gm_trigger(gm_rnd() % 27u, 0, 1);
+            gm_ctl.next_auto = now + 800u + gm_rnd() % 900u;
+        } else {
+            gm_ctl.next_auto = now + 500u;
+        }
+    }
+    if (now - last < 16u)
+        return 1;
+    last = now;
+    gm_scope_draw();                                     /* only on a paint frame: frames that skip the paint threw this away */
+    gm_paint();
+    gm_leds();
+    return 1;
+}

@@ -1,0 +1,428 @@
+# Felucca, built by GitHub and published to this fork's GitHub Pages site.
+#   firmware:  the FM-1 package (JieLi toolchain + three files of the AC79 SDK, cached after the first run)
+#   browser:   the same firmware compiled to WebAssembly (Felucca in the browser)
+#   publish:   the site: /webapp/installer/ flashes the FM-1, /webapp/try/ runs it in the browser
+# Other languages (LANGS, each a tools/lang/LL.py): each its own firmware package and browser build, published under
+# /LL/ with its own page (landing/LL/ where there is one, else web/make_lang_page.py makes it).
+# Two firmware packages: the public one (a plain "HI!" at power-up) goes on the site's installer; with the secrets
+# KID_NAME (a child's name) and PRIVATE_PATH (a long random word) set, a second one that greets them by name goes to a
+# private address on the same site: https://USER.github.io/REPO/PRIVATE_PATH/ (not listed anywhere, not indexed;
+# anyone who learns the address can open it, so it is not for posting).
+# The browser version needs nothing from JieLi, so it is published even if the firmware job fails. It is tested
+# first (web/emu/emu_test.mjs, and web/emu/kid_test.mjs for Rainbow mode): a red test publishes nothing.
+# installer-pin.txt: the number of an earlier run whose firmware the public installer serves instead of the newest build
+# (a rollback that discards nothing: every build stays, only the installer's package is the older one). Empty: the newest.
+# Setup: Actions enabled on the fork, and Settings > Pages > Source set to "GitHub Actions".
+name: rainbow
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: read                            # (installer-pin.txt: the firmware of an earlier run)
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13   # the SDK version build.py was tested with
+  EMSDK_VERSION: 3.1.74
+  BUILD_TAG: rb                           # added to the version with Rainbow mode's release (RELEASES.md), so ABOUT
+                                          # shows this is our build and which one (v1.1.5-rb4)
+  LANGS: pt de fr es it nl sv no da ja    # Rainbow mode's other languages (tools/lang/LL.py)
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.ver.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        run: pip install Pillow fonttools
+
+      - name: Version
+        id: ver
+        run: |
+          v=$(sed -n 's/^#define FELUCCA_VERSION "v\([^"]*\)".*/\1/p' firmware/src/felucca.c)
+          r=$(python3 tools/releases.py current number)          # (RELEASES.md: the newest release, 4 or 4.1)
+          echo "release=$v-$BUILD_TAG$r" >> "$GITHUB_OUTPUT"
+          echo "Building Felucca $v-$BUILD_TAG$r, $(python3 tools/releases.py current title)"
+
+      - name: Restore the JieLi toolchain and SDK
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/ac79-sdk
+          key: jieli-${{ env.SDK_TAG }}-v1
+
+      - name: Download the JieLi toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh tools/get_toolchain.sh
+
+      - name: Download the JieLi AC79 SDK (only cpu/wl82/tools is used)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3; do
+            git clone --depth 1 --branch "$SDK_TAG" https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/sdk" && break
+            echo "clone failed (try $i), retrying"; rm -rf "$RUNNER_TEMP/sdk"; sleep 30
+          done
+          mkdir -p ~/ac79-sdk/cpu/wl82
+          cp -r "$RUNNER_TEMP/sdk/cpu/wl82/tools" ~/ac79-sdk/cpu/wl82/
+          rm -rf "$RUNNER_TEMP/sdk"
+          ls -la ~/ac79-sdk/cpu/wl82/tools/uboot.boot ~/ac79-sdk/cpu/wl82/tools/cfg_tool.bin ~/ac79-sdk/cpu/wl82/tools/cfg/eq_cfg_hw.bin
+
+      - name: Save the JieLi toolchain and SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/ac79-sdk
+          key: jieli-${{ env.SDK_TAG }}-v1
+
+      - name: Check the toolchain runs here (otherwise use Docker, as on macOS)
+        run: |
+          clang="$HOME/.jieli/toolchain/pi32v2/bin/clang"
+          if "$clang" --version; then
+            echo "toolchain runs natively"
+          else
+            ldd "$clang" || true
+            echo "toolchain does not run natively; building in a debian:bookworm-slim container"
+            echo "JIELI_DOCKER=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the public firmware (no name in it)
+        run: |
+          export AC79_SDK="$HOME/ac79-sdk"
+          rel="${{ steps.ver.outputs.release }}"
+          ./build.sh --release "$rel"
+          mkdir -p out/public
+          cp "build/felucca-$rel.fwsc" out/public/
+
+      - name: Build the other languages' firmware (a package each, tools/lang/LL.py)
+        run: |
+          export AC79_SDK="$HOME/ac79-sdk"
+          rel="${{ steps.ver.outputs.release }}"
+          for l in $LANGS; do
+            ./build.sh --release "$rel" --lang "$l"
+            mkdir -p "out/public-$l"
+            cp "build/felucca-$l-$rel.fwsc" "out/public-$l/"
+          done
+
+      - name: Build the private firmware (only when KID_NAME and PRIVATE_PATH are both set)
+        env:
+          KID_NAME: ${{ secrets.KID_NAME }}
+          PRIVATE_PATH: ${{ secrets.PRIVATE_PATH }}
+        run: |
+          if [ -z "$KID_NAME" ] || [ -z "$PRIVATE_PATH" ]; then
+            echo "::notice::No private firmware: set the repository secrets KID_NAME and PRIVATE_PATH to get one"
+            exit 0
+          fi
+          if ! printf '%s' "$PRIVATE_PATH" | grep -Eq '^[A-Za-z0-9_-]{12,64}$'; then
+            echo "::error::PRIVATE_PATH must be 12 to 64 letters, digits, - or _"
+            exit 1
+          fi
+          export AC79_SDK="$HOME/ac79-sdk"
+          rel="${{ steps.ver.outputs.release }}"
+          ./build.sh --release "$rel"
+          mkdir -p out/private
+          cp "build/felucca-$rel.fwsc" out/private/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: out
+          if-no-files-found: error
+
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        run: pip install Pillow fonttools
+
+      - name: The releases (RELEASES.md in order, each named after one of the toy's own friends)
+        run: python3 tools/releases.py check
+
+      - name: The FM-1's flash chips (the 2026 units' UC25HQ80 too, or they cannot save or be updated)
+        run: |
+          mkdir -p build/host
+          cc -Ifirmware/hal -o build/host/flash_id_test tests/flash_id_test.c
+          build/host/flash_id_test
+
+      - name: Generated headers (fonts, icons, tables, samples), as build.py makes them
+        run: python3 -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()"
+
+      - name: Restore Emscripten
+        id: emcache
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-v1
+
+      - name: Install Emscripten
+        if: steps.emcache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+
+      - name: Build Felucca for the browser
+        run: |
+          ~/emsdk/emsdk activate "$EMSDK_VERSION" >/dev/null
+          . ~/emsdk/emsdk_env.sh >/dev/null
+          EMU_PREVIEW=0 sh web/emu/build.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test the browser build (Felucca's own checks, then Rainbow mode's)
+        run: |
+          node web/emu/emu_test.mjs build/emu/felucca.wasm
+          if [ -f web/emu/kid_test.mjs ]; then node web/emu/kid_test.mjs build/emu/felucca.wasm; fi
+          mv build/emu build/emu-en
+
+      - name: Build and test the other languages' browser versions
+        run: |
+          ~/emsdk/emsdk activate "$EMSDK_VERSION" >/dev/null
+          . ~/emsdk/emsdk_env.sh >/dev/null
+          for l in $LANGS; do
+            KID_LANG=$l python3 -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()"
+            python3 tools/gen_kid_lang.py "$l" build/gen/kid_lang.c
+            EMU_PREVIEW=0 EMU_CFLAGS=-DKID_LANG=1 sh web/emu/build.sh
+            node web/emu/kid_test.mjs build/emu/felucca.wasm
+            mkdir -p build/langs
+            mv build/emu "build/langs/$l"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser
+          path: build/emu-en
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-langs
+          path: build/langs
+          if-no-files-found: error
+
+  publish:
+    needs: [firmware, browser]
+    permissions:                               # (contents: write only to make the counter's release, once)
+      contents: write
+      pages: write
+      id-token: write
+      actions: read
+    if: always() && needs.browser.result == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages (the What's new page draws each release's friend)
+        run: pip install Pillow
+
+      - name: Get the browser build
+        uses: actions/download-artifact@v4
+        with:
+          name: browser
+          path: site/webapp/try
+
+      - name: Get the other languages' browser builds
+        uses: actions/download-artifact@v4
+        with:
+          name: browser-langs
+          path: langs
+
+      - name: Each language's browser version, under /LL/
+        run: |
+          for l in $LANGS; do
+            mkdir -p "site/$l/webapp/try"
+            cp -r "langs/$l/." "site/$l/webapp/try/"
+          done
+
+      - name: Get the firmware
+        if: needs.firmware.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: fw
+
+      - name: The installer's pin (installer-pin.txt)
+        id: pin
+        run: |
+          run=$(sed -e 's/#.*//' installer-pin.txt 2>/dev/null | tr -d '[:space:]')
+          case "$run" in
+            "") echo "The public installer follows the newest build" ;;
+            *[!0-9]*) echo "::error::installer-pin.txt: a run number or nothing, not '$run'"; exit 1 ;;
+            *) echo "The public installer is pinned to the firmware of run $run" ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - name: Get the pinned firmware
+        if: steps.pin.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          run-id: ${{ steps.pin.outputs.run }}
+          github-token: ${{ github.token }}
+          path: fw-pinned
+
+      - name: Make the site
+        env:
+          PRIVATE_PATH: ${{ secrets.PRIVATE_PATH }}
+          PIN: ${{ steps.pin.outputs.run }}
+        run: |
+          rel="${{ needs.firmware.outputs.release }}"
+          pub="fw/public/felucca-$rel.fwsc"
+          prel="$rel"
+          if [ -n "$PIN" ]; then                    # (the public installer: an earlier build; the private one stays the newest)
+            pub=$(ls fw-pinned/public/felucca-*.fwsc 2>/dev/null | head -n 1)
+            [ -n "$pub" ] || { echo "::error::installer-pin.txt names run $PIN, but its firmware artifact has no public package"; exit 1; }
+            prel=$(basename "$pub" .fwsc); prel=${prel#felucca-}
+            echo "::warning::The public installer is PINNED to the firmware of run $PIN ($prel), not the newest build (installer-pin.txt)"
+          fi
+          if [ -f "$pub" ]; then
+            python3 web/make_site.py "$pub" "$prel" site
+            for l in $LANGS; do                                                # (each language's installer: pinned
+              lpub=$(ls fw-pinned/public-$l/felucca-$l-*.fwsc 2>/dev/null | head -n 1)   #  too, when that run made one)
+              lrel="$prel"
+              if [ -z "$lpub" ]; then lpub=$(ls fw/public-$l/felucca-$l-*.fwsc 2>/dev/null | head -n 1); lrel="$rel"; fi
+              if [ -n "$lpub" ]; then
+                python3 web/make_site.py "$lpub" "$lrel" lang-site
+                rm -f lang-site/index.html                                     # (the language's own page is that)
+                cp -r lang-site/. "site/$l/"
+                rm -rf lang-site
+              fi
+            done
+            if [ -f "fw/private/felucca-$rel.fwsc" ] && [ -n "$PRIVATE_PATH" ]; then
+              python3 web/make_site.py "fw/private/felucca-$rel.fwsc" "$rel" private-site
+              find private-site -name '*.html' -exec sed -i 's|<meta charset="utf-8">|<meta charset="utf-8"><meta name="robots" content="noindex">|' {} +
+              mv private-site "site/$PRIVATE_PATH"
+              echo "::notice::The private installer is on the site (PRIVATE_PATH)"
+            fi
+          else
+            echo "::warning::No firmware this run; publishing the browser version only (no installer)"
+          fi
+          touch site/.nojekyll
+          find site -type f | sort
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: The landing page (the one link to share)
+        env:
+          PIN: ${{ steps.pin.outputs.run }}
+          DONATE: ${{ vars.DONATE_URL || secrets.DONATE_URL }}   # the tip link (a repository variable or secret: Ko-fi,
+                                                                 # Buy Me a Coffee ...); none, no tip card
+        run: |
+          cp -r landing/. site/
+          python3 tools/releases.py page site/whats-new                  # (What's new, from RELEASES.md)
+          python3 tools/releases.py fill site/index.html                 # (the footer: this release and its friend)
+          for l in $LANGS; do                         # (a language with no page of its own in landing/ gets one made)
+            [ -f "landing/$l/index.html" ] || python3 web/make_lang_page.py "$l" "site/$l/index.html"
+          done
+          repo="${{ github.repository }}"
+          sed -i -e "s|@SITE@|${{ steps.pages.outputs.base_url }}|g" -e "s|@REPO@|$repo|g" site/index.html
+          for l in $LANGS; do sed -i -e "s|@SITE@|${{ steps.pages.outputs.base_url }}|g" "site/$l/index.html"; done
+          find site -name '*.html' -exec sed -i "s|@REPO@|$repo|g" {} +   # (the installers' credits)
+          if [ -z "$PIN" ]; then                      # (the note about a pinned installer is only there while it is pinned)
+            perl -0pi -e 's/\s*<!--PIN-->.*?<!--\/PIN-->//s' site/index.html
+          fi
+          d=$(printf '%s' "$DONATE" | tr -d '[:space:]')   # (pasted on a phone: spaces, a line break, no https://)
+          case "$d" in
+            "") ;;
+            https://*) ;;
+            http://*) d="https://${d#http://}" ;;
+            *) d="https://$d" ;;
+          esac
+          if printf '%s' "$d" | grep -Eq '^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[A-Za-z0-9./?=_%:+~#@&-]*)?$'; then
+            esc=$(printf '%s' "$d" | sed -e 's/[&|\\]/\\&/g')
+            sed -i "s|@DONATE@|$esc|g" site/index.html
+            echo "tip card: on"
+          else
+            perl -0pi -e 's/\s*<!--DONATE-->.*?<!--\/DONATE-->//s' site/index.html
+            if [ -n "$d" ]; then echo "::warning::DONATE_URL is set but does not look like a web link (https://...): no tip card"
+            else echo "tip card: off (no DONATE_URL)"; fi
+          fi
+
+      - name: This release on GitHub (RELEASES.md's newest, once, with the FM-1 packages)
+        if: needs.firmware.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="${{ github.repository }}"
+          tag=$(python3 tools/releases.py current tag)
+          title=$(python3 tools/releases.py current title)
+          n=$(python3 tools/releases.py current number)
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo "$title: its release is there"
+            git fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag" || true
+            if ! git diff --quiet "$tag" HEAD -- firmware tools/gen_kid_art.py tools/lang 2>/dev/null; then
+              echo "::warning::The toy changed since $title. Add the next release to RELEASES.md: a fix is $n.1 (or the next after it), an update the next whole number."
+            fi
+          else
+            rel="${{ needs.firmware.outputs.release }}"
+            mkdir -p assets
+            cp "fw/public/felucca-$rel.fwsc" "assets/rainbow-mode-$n.fwsc"
+            for l in $LANGS; do
+              p=$(ls fw/public-$l/felucca-$l-*.fwsc 2>/dev/null | head -n 1)
+              if [ -n "$p" ]; then cp "$p" "assets/rainbow-mode-$n-$l.fwsc"; fi
+            done
+            site="${{ steps.pages.outputs.base_url }}"
+            { python3 tools/releases.py notes
+              printf '\nPut it on an FM-1 with the installer at %s/webapp/installer/ (the files here are the same packages, one for each language), or try it in a browser at %s/webapp/try/.\n' "$site" "$site"
+            } > notes.md
+            gh release create "$tag" assets/*.fwsc --repo "$repo" --target "${{ github.sha }}" --title "$title" \
+              --notes-file notes.md --latest \
+              || echo "::warning::could not make the release $tag (the workflow needs contents: write)"
+          fi
+
+      - name: The counter (a release with two little files; the installer and the browser version fetch one each install or play, and GitHub counts them)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="${{ github.repository }}"
+          if gh release view counter --repo "$repo" >/dev/null 2>&1; then
+            echo "counter: the release is there"
+          else
+            printf 'Rainbow mode: an install, counted\n' > install.txt
+            printf 'Rainbow mode: a play in the browser, counted\n' > play.txt
+            gh release create counter install.txt play.txt --repo "$repo" --prerelease --latest=false \
+              --title "Rainbow mode counter" \
+              --notes "Not a download: the site fetches install.txt once each time an FM-1 finishes installing and play.txt each time the browser version's sound is switched on, and these files' download counts are the counts the front page shows." \
+              || echo "::warning::could not make the counter release (the workflow needs contents: write); the front page shows no count"
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
