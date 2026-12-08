@@ -2575,16 +2575,17 @@ void geomode_keys(uint32_t cur, uint32_t ch)
  * stay separate parts only so notes can overlap without stealing each
  * other's voices. Families: ROUND (sine, opened up), PLUCK (triangle,
  * the boot sound), TINE (FM6 tine EP: the bell's softer cousin, kept
- * for its difference from the other three), DREAM (soft pad). */
-static const uint8_t GM_FAM_ENV[4][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
-    {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u},
+ * for its difference from the others), DREAM (soft pad), SINE (analog
+ * sine key: the gentle one, no bell anywhere near it). */
+static const uint8_t GM_FAM_ENV[5][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
+    {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u}, {0u, 45u, 85u, 45u},
 };
-static const uint8_t GM_ENV_SHORT[4][3] = {              /* SHORT's DEC SUS REL per family (ROUND, PLUCK, TINE, DREAM);
+static const uint8_t GM_ENV_SHORT[5][3] = {              /* SHORT's DEC SUS REL per family (ROUND, PLUCK, TINE, DREAM, SINE);
                                                         * DEC/REL are times (tools/gen_tables.py: index 0 = 1 ms, 127 = 10 s
                                                         * nominal): DEC settles to SUS, REL is the release tail. PLUCK and
                                                         * DREAM need a longer fall and more sustain to stay musical;
                                                         * ROUND and TINE keep the brief ping. Attack forced to 0 below */
-    {24u, 22u, 40u}, {55u, 30u, 55u}, {24u, 22u, 40u}, {70u, 35u, 60u},
+    {24u, 22u, 40u}, {55u, 30u, 55u}, {24u, 22u, 40u}, {70u, 35u, 60u}, {40u, 28u, 50u},
 };
 static const uint8_t GM_ENV_OVERRIDE[2][3] = {           /* MID, OPEN's DEC SUS REL */
     {60u, 55u, 88u},                                     /* MID: ~80 ms settle to 43%, ~0.6 s release */
@@ -2598,19 +2599,19 @@ static void gm_env_apply(void)                           /* write the ENV mode's
     uint32_t i;
     for (i = 0; i < 5u; i++) {
         if (gm_ctl.env_mode == 1u) {
-            trk[i].p[P_DEC] = GM_ENV_SHORT[gm_ctl.family % 4u][0];
-            trk[i].p[P_SUS] = GM_ENV_SHORT[gm_ctl.family % 4u][1];
-            trk[i].p[P_REL] = GM_ENV_SHORT[gm_ctl.family % 4u][2];
+            trk[i].p[P_DEC] = GM_ENV_SHORT[gm_ctl.family % 5u][0];
+            trk[i].p[P_SUS] = GM_ENV_SHORT[gm_ctl.family % 5u][1];
+            trk[i].p[P_REL] = GM_ENV_SHORT[gm_ctl.family % 5u][2];
         } else if (gm_ctl.env_mode >= 2u && gm_ctl.env_mode <= 3u) {
             trk[i].p[P_DEC] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][0];
             trk[i].p[P_SUS] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][1];
             trk[i].p[P_REL] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][2];
         } else {
-            trk[i].p[P_DEC] = GM_FAM_ENV[gm_ctl.family % 4u][1];
-            trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 4u][2];
-            trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 4u][3];
+            trk[i].p[P_DEC] = GM_FAM_ENV[gm_ctl.family % 5u][1];
+            trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 5u][2];
+            trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 5u][3];
         }
-        trk[i].p[P_ATK] = gm_ctl.env_mode == 1u ? 0 : GM_FAM_ENV[gm_ctl.family % 4u][0];
+        trk[i].p[P_ATK] = gm_ctl.env_mode == 1u ? 0 : GM_FAM_ENV[gm_ctl.family % 5u][0];
         /* SHORT's attack is forced to 0: DREAM's family attack (30, ~9 ms) would swallow the transient
          * before its fast decay even starts */
         if (gm_ctl.family == 2u)                         /* TINE (FM6): bend the patch envelopes instead (see GM_ENV_MEG) */
@@ -2619,15 +2620,15 @@ static void gm_env_apply(void)                           /* write the ENV mode's
 }
 static void gm_apply_family(uint32_t fam, uint32_t at_init)
 {
-    static const uint8_t ENG[4] = {0u, 0u, 12u, 0u};     /* ANALOG, ANALOG, FM6, ANALOG */
-    static const uint8_t PR[4] = {7u, 8u, 0u, 1u};       /* SUB BASS, PLUCK, TINE EP, SOFT PAD */
-    static const int8_t WAVE[4] = {3, 2, -1, -1};        /* sine, triangle, FM patch, pad's saw */
-    static const uint8_t CUT[4] = {92u, 80u, 0u, 0u};    /* ROUND's SUB BASS preset sits at 40: too dark */
-    static const uint8_t RES[4] = {14u, 0u, 0u, 0u};     /* a gentle presence peak for ROUND */
-    static const uint8_t OMIX[4] = {20u, 0u, 0u, 0u};    /* ROUND: a whisper of the detuned second osc */
-    static const uint8_t ODTN[4] = {5u, 0u, 0u, 0u};
+    static const uint8_t ENG[5] = {0u, 0u, 12u, 0u, 0u}; /* ANALOG, ANALOG, FM6, ANALOG, ANALOG */
+    static const uint8_t PR[5] = {7u, 8u, 0u, 1u, 5u};   /* SUB BASS, PLUCK, TINE EP, SOFT PAD, SINE KEY */
+    static const int8_t WAVE[5] = {3, 2, -1, -1, 3};     /* sine, triangle, FM patch, pad's saw, sine */
+    static const uint8_t CUT[5] = {92u, 80u, 0u, 0u, 0u};/* ROUND's SUB BASS preset sits at 40: too dark */
+    static const uint8_t RES[5] = {14u, 0u, 0u, 0u, 0u}; /* a gentle presence peak for ROUND */
+    static const uint8_t OMIX[5] = {20u, 0u, 0u, 0u, 0u};/* ROUND: a whisper of the detuned second osc */
+    static const uint8_t ODTN[5] = {5u, 0u, 0u, 0u, 0u};
     uint32_t i;
-    fam %= 4u;
+    fam %= 5u;
     gm_ctl.family = (uint8_t)fam;
     for (i = 0; i < 5u; i++) {
         track_t *t = &trk[i];
@@ -2724,12 +2725,12 @@ static void gm_knobs(void)
     d = panel_enc(EN_PRESET);                        /* PRESETS: the one sound for every key */
     if (d) {
         int32_t f = (int32_t)gm_ctl.family + (d > 0 ? 1 : -1);
-        gm_apply_family((uint32_t)((f % 4 + 4) % 4), 0u);
+        gm_apply_family((uint32_t)((f % 5 + 5) % 5), 0u);
         for (i = 0; i < (int32_t)NS; i++)
             if (gm[i].live)
                 gm[i].scv += 110;                       /* every blob pops when the sound changes */
         {
-            static const char *const FAM_WORD[4] = {"ROUND", "PLUCK", "TINE", "DREAM"};
+            static const char *const FAM_WORD[5] = {"ROUND", "PLUCK", "TINE", "DREAM", "SINE"};
             gm_say(FAM_WORD[gm_ctl.family]);
         }
     }

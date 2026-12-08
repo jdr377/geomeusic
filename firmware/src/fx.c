@@ -494,7 +494,8 @@ static __attribute__((noinline)) void dark_block(int32_t *bl, int32_t *br, uint3
  * 1: a resonant 4-pole low-pass (two cascaded SVFs), cutoff linear in
  * Hz under KNOB 1 from 66 Hz to 15 kHz, coefficients glided per block.
  * 2: a phaser
- * (four allpasses sweeping together at 0.46 Hz, dry and wet half and
+ * (four allpasses sweeping together at 0.57 Hz with 0.375 feedback
+ * around the chain for resonant peaks, dry and wet half and
  * half). 3: tape flutter (a 12 ms modulated delay, +-1.0 ms at 4.5 Hz:
  * a third less warble than the first form, +-1.5 ms, which was too much;
  * the pitch wobbles). 4: mild distortion (1.3x into the soft clip, 0.85
@@ -562,7 +563,8 @@ static int gmfx_busy(void)
 }
 static inline int32_t gmfx_ph_chan(int32_t in, int32_t a, uint32_t ch)
 {
-    int32_t x = clamp(in >> 2, -32767, 32767), y = x;
+    /* feedback around the chain (last stage's previous output, 0.375): resonant peaks at the notches, the beef a plain feedforward sweep lacks */
+    int32_t x = clamp(in >> 2, -32767, 32767), y = clamp(x + ((12288 * gmfx.yp[ch][3]) >> 15), -32767, 32767);
     uint32_t s;
     for (s = 0; s < 4u; s++) {                           /* one-pole allpasses (a + z^-1) / (1 + a z^-1) */
         int32_t ny = ((a * y) >> 15) + gmfx.xp[ch][s] - ((a * gmfx.yp[ch][s]) >> 15);
@@ -609,9 +611,11 @@ static void gm_fx_process(int32_t *l0, int32_t *r0, uint32_t frac)   /* frac: 0.
         r = pf_mix(r, fr, gmfx.lp_a);
     }
     if (gmfx.ph_a || mode == 2u) {
-        int32_t dep = gm_fx_int <= 96u ? 22938 * (int32_t)gm_fx_int / 96 : 22938 + (int32_t)(gm_fx_int - 96u) * 260;
-        int32_t a = (osc_sine(gmfx.ph_ph) * dep) >> 15;   /* depth: still at 0, wide at the top */
-        gmfx.ph_ph += 45000u + (gm_fx_int > 96u ? (uint32_t)(gm_fx_int - 96u) * 1800u : 0u);   /* 0.46 Hz, up to ~1 Hz at the top */
+        int32_t dep = gm_fx_int <= 96u ? 28672 * (int32_t)gm_fx_int / 96 : 28672 + (int32_t)(gm_fx_int - 96u) * 320;
+        int32_t a;
+        if (dep > 30000) dep = 30000;                    /* allpass coefficient stays inside the unit circle */
+        a = (osc_sine(gmfx.ph_ph) * dep) >> 15;          /* depth: still at 0, wide at the top */
+        gmfx.ph_ph += 56000u + (gm_fx_int > 96u ? (uint32_t)(gm_fx_int - 96u) * 2400u : 0u);   /* 0.57 Hz, up to ~1.3 Hz at the top */
         l = pf_mix(l, gmfx_ph_chan(l, a, 0u) << 2, gmfx.ph_a);
         r = pf_mix(r, gmfx_ph_chan(r, a, 1u) << 2, gmfx.ph_a);
     }
@@ -644,7 +648,7 @@ static void gm_fx_process(int32_t *l0, int32_t *r0, uint32_t frac)   /* frac: 0.
         int32_t b1l = pf_svf(pf_svf(xl, gmfx.vfz[0], GM_VF1, 2), &gmfx.vfz[0][2], GM_VF1, 2), b1r = pf_svf(pf_svf(xr, gmfx.vfz[1], GM_VF1, 2), &gmfx.vfz[1][2], GM_VF1, 2);   /* scaled by bg: three-quarter at 0, */
         int32_t b2l = pf_svf(pf_svf(xl, gmfx.vfz[2], GM_VF2, 2), &gmfx.vfz[2][2], GM_VF2, 2), b2r = pf_svf(pf_svf(xr, gmfx.vfz[3], GM_VF2, 2), &gmfx.vfz[3][2], GM_VF2, 2);   /* full at 96, hands off past it. */
         int32_t b3l = pf_svf(pf_svf(xl, gmfx.vfz[4], GM_VF3, 2), &gmfx.vfz[4][2], GM_VF3, 2), b3r = pf_svf(pf_svf(xr, gmfx.vfz[5], GM_VF3, 2), &gmfx.vfz[5][2], GM_VF3, 2);
-        int32_t bg = gm_fx_int > 96u ? 32768 - (int32_t)(gm_fx_int - 96u) * 512 : 24576 + (int32_t)gm_fx_int * 85;
+        int32_t bg = gm_fx_int > 96u ? 28672 - (int32_t)(gm_fx_int - 96u) * 448 : 21504 + (int32_t)gm_fx_int * 75;   /* cascaded stages peak harder: a little gain back off the old formula */
         l = pf_mix(l, clamp((int32_t)(((int64_t)(3 * b1l + 2 * b2l + b3l) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
         r = pf_mix(r, clamp((int32_t)(((int64_t)(3 * b1r + 2 * b2r + b3r) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
     }
@@ -748,7 +752,8 @@ static void gm_fx_coef(void)
         gmfx.lp_primed = 1;
         for (k2 = 0; k2 < 3; k2++) { GM_LP35P[k2] = GM_LP35[k2]; GM_LP35AP[k2] = GM_LP35A[k2]; }
     }
-    kk = 768 + (iv > 96 ? (iv - 96) * 24 : 0);           /* vowel damping: keen (k 0.047, Q about 10 — human formants are narrow), broadening past 96 */
+    kk = 2048 + (iv > 96 ? (iv - 96) * 40 : 0);          /* vowel damping for the cascaded stages: k 0.125 (Q ~4 a stage, ~5.7 cascaded);
+                                                           the old single-stage 768 (Q 10) squares its peak through two stages and shrieks */
     {   /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {
             {5696, 11238, 11878},   /* i: 270 / 2300 / 3000 Hz */

@@ -205,8 +205,8 @@ in-between word:
 No said word contains a W (the 4x5 W glyph reads as H): the words are TURTLE
 and TONE where an earlier build said SLOW and WHOLE.
 - PRESETS: the one sound for every key: ROUND (sine), PLUCK (triangle, the
-  boot sound), TINE (FM6 tine EP, replacing the harsher FM bell) or DREAM
-  (soft pad), applied identically to
+  boot sound), TINE (FM6 tine EP, replacing the harsher FM bell), DREAM
+  (soft pad) or SINE (analog sine key), applied identically to
   every track by `gm_apply_family()`. Every blob pops when it changes.
 
 Buttons: PLAY stops or starts the REC loop (paused in state 3, resumed

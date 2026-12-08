@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.29 · Elephant · December 8, 2026
+
+- The vowel fit stopped shrieking: with the cascaded stages its damping went from the old single-stage
+  setting (kk 768) to 2048, so the throat stays without the screech.
+- A fifth sound joins PRESETS: SINE, the analog sine key already in the firmware. No bell in it anywhere.
+- SPIN beefs up: deeper allpass sweep, feedback around the chain for resonant peaks, a touch faster.
+
 ## 5.28 · Elephant · December 8, 2026
 
 - Changing tempo no longer retriggers the kick: the upcoming beat is always skipped, and the kick resumes
