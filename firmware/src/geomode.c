@@ -1430,9 +1430,11 @@ static void gm_raster_row(uint32_t y)
         uint8_t phave[SXN] = {0u, 0u, 0u, 0u};
         if (!l->live)
             continue;
-        {   /* the whole cell row above or below the shape cannot cross it */
+        {   /* the whole cell row above or below the shape cannot cross it: test the row's LAST pixel
+               centre against the top (testing only the first chopped up to 3 pixel rows off shape tops
+               that entered a cell row below its first centre) */
             int32_t rowlo = (int32_t)(y * 16u) + (int32_t)(UPS / 2u);
-            if (rowlo + (int32_t)UPS < l->ymin || rowlo > l->ymax)
+            if (rowlo + (int32_t)(SXN - 1u) * (int32_t)UPS < l->ymin || rowlo > l->ymax)
                 continue;
         }
         for (sy = 0; sy < SXN; sy++) {

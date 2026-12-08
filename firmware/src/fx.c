@@ -534,7 +534,7 @@ static struct {
     int32_t lpz[12];                                     /* LOW 4-pole states: dry L/R and wet (mono), each two cascaded SVFs (damping, resonant) ic1 ic2 */
     int32_t lp_idx, lp_kk;                               /* LOW's glided cutoff index (Q8) and damping: coefficient moves ramp per block, never step */
     uint32_t lp_primed;                                  /* LOW's previous-block coefficients are valid (first block copies end to prev) */
-    int32_t vfz[6][2];                                   /* vowel band-passes: L/R x F1/F2/F3, ic1 ic2 each */
+    int32_t vfz[6][4];                                   /* vowel band-passes: L/R x F1/F2/F3, two cascaded stages each (ic1 ic2 x2) */
     int32_t xp[2][4], yp[2][4];                          /* the phaser's allpass states */
     uint32_t ph_ph, vb_ph, vb_w;                         /* .. phases; the flutter's write index */
     uint32_t cr_n;                                       /* the crush: samples in the current hold... */
@@ -640,9 +640,10 @@ static void gm_fx_process(int32_t *l0, int32_t *r0, uint32_t frac)   /* frac: 0.
     }
     if (gmfx.cb_a) {                                     /* VOWEL: F1/F2/F3 in parallel, no dry — a talking filter. */
         int32_t xl = clamp(l >> 2, -32767, 32767), xr = clamp(r >> 2, -32767, 32767);   /* Gains 0.75 : 0.5 : 0.25 (>>17 below), */
-        int32_t b1l = pf_svf(xl, gmfx.vfz[0], GM_VF1, 2), b1r = pf_svf(xr, gmfx.vfz[1], GM_VF1, 2);   /* scaled by bg: three-quarter at 0, */
-        int32_t b2l = pf_svf(xl, gmfx.vfz[2], GM_VF2, 2), b2r = pf_svf(xr, gmfx.vfz[3], GM_VF2, 2);   /* full at 96, hands off past it. */
-        int32_t b3l = pf_svf(xl, gmfx.vfz[4], GM_VF3, 2), b3r = pf_svf(xr, gmfx.vfz[5], GM_VF3, 2);
+        /* each formant cascades through a second identical band-pass stage: 4-pole skirts, keener throat */
+        int32_t b1l = pf_svf(pf_svf(xl, gmfx.vfz[0], GM_VF1, 2), &gmfx.vfz[0][2], GM_VF1, 2), b1r = pf_svf(pf_svf(xr, gmfx.vfz[1], GM_VF1, 2), &gmfx.vfz[1][2], GM_VF1, 2);   /* scaled by bg: three-quarter at 0, */
+        int32_t b2l = pf_svf(pf_svf(xl, gmfx.vfz[2], GM_VF2, 2), &gmfx.vfz[2][2], GM_VF2, 2), b2r = pf_svf(pf_svf(xr, gmfx.vfz[3], GM_VF2, 2), &gmfx.vfz[3][2], GM_VF2, 2);   /* full at 96, hands off past it. */
+        int32_t b3l = pf_svf(pf_svf(xl, gmfx.vfz[4], GM_VF3, 2), &gmfx.vfz[4][2], GM_VF3, 2), b3r = pf_svf(pf_svf(xr, gmfx.vfz[5], GM_VF3, 2), &gmfx.vfz[5][2], GM_VF3, 2);
         int32_t bg = gm_fx_int > 96u ? 32768 - (int32_t)(gm_fx_int - 96u) * 512 : 24576 + (int32_t)gm_fx_int * 85;
         l = pf_mix(l, clamp((int32_t)(((int64_t)(3 * b1l + 2 * b2l + b3l) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
         r = pf_mix(r, clamp((int32_t)(((int64_t)(3 * b1r + 2 * b2r + b3r) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
