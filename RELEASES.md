@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.34 · Elephant · December 9, 2026
+
+- The REC loop no longer cuts the SAVE-held chord. A loop note on a frozen pitch pops its blob and
+  makes no sound, as before, but its gate used to note-off track 4, where the frozen chord lives.
+  The chord died a gate-length later, note by note across a recorded chord. Silent blobs now
+  release nothing.
+
 ## 5.33 · Elephant · December 9, 2026
 
 - The cellular sheet scrolls half as fast again: six rows a beat (doubling to eight cost too much paint:

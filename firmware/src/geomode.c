@@ -259,7 +259,7 @@ typedef struct {
     int32_t orb;                                         /* carousel orbit angle, 1/256 turns */
     uint32_t born, hit, tap_off, touch, trail, life;    /* life: ms from full opacity to gone */
     uint16_t op;                                         /* opacity, Q8: 255 << 8 at birth */
-    uint8_t ang, paint, voice, pvoice, live, note, vel, vel0, tapped, quiet;   /* pvoice: track sounding the tap (4 after a wall hit); vel0: spawn velocity, vel decays per hit */
+    uint8_t ang, paint, voice, pvoice, live, note, vel, vel0, tapped, quiet, tsnd;   /* pvoice: track sounding the tap (4 after a wall hit); vel0: spawn velocity, vel decays per hit; tsnd: this tapped blob turned its note on (a silent loop/poke blob over a held pitch turned on nothing, so its gate releases nothing) */
     uint8_t pal;                                       /* this spawn's random palette entry (display colour; paint above is only the mixing game) */
     uint8_t nv, dform, orb_ok;                           /* display form drawn for this note's whole life; carousel state */
     int16_t v[GMV][2];
@@ -1022,8 +1022,8 @@ static void gm_blip_play(uint32_t track, uint32_t note, uint32_t vel, uint32_t m
     note = gm_harmonize(note);                           /* sparkles stay in harmony with the player too */
     if (gm_note_held(note))
         return;                                        /* already ringing from a hand or the frozen chord: a sparkle here would only cut/retrigger it */
-    if (gm_blip.on)
-        gm_q_off(&trk[gm_blip.track], gm_blip.note);
+    if (gm_blip.on && !(gm_blip.track == 4u && gm_frozen_pitch(gm_blip.note)))
+        gm_q_off(&trk[gm_blip.track], gm_blip.note);       /* (a frozen pitch's voice on track 4 is the layer's now) */
     gm_q_on(&trk[track], note, vel);
     gm_blip.track = (uint8_t)track;
     gm_blip.note = (uint8_t)note;
@@ -2021,10 +2021,19 @@ static void gm_paint(void)
 }
 
 /* ---------------------------------------------------------------- spawn --- */
+/* Release a tapped blob's gate note, unless the blob never sounded it (a silent loop/poke blob over a held pitch:
+ * its gate expiry used to note-off track 4 at the frozen pitch and kill the SAVE chord) or SAVE's frozen layer owns
+ * that pitch on track 4 now (a wall hit that turned on before the freeze). GO and HOME release frozen pitches. */
+static void gm_tap_release(uint32_t s)
+{
+    if (s < NS && gm[s].live && gm[s].tapped && gm[s].tsnd &&
+        !(gm[s].pvoice == 4u && gm_frozen_pitch(gm[s].note)))
+        gm_q_off(&trk[gm[s].pvoice], gm[s].note);
+}
+
 static void gm_release_shape(uint32_t s)
 {
-    if (s < NS && gm[s].live && gm[s].tapped)
-        gm_q_off(&trk[gm[s].pvoice], gm[s].note);
+    gm_tap_release(s);
     if (s < NS) {
         gm[s].live = 0;
         gm[s].tapped = 0;
@@ -2246,6 +2255,7 @@ static void gm_hit(gm_shape_t *l, uint32_t now, uint32_t *budget)
     l->pvoice = 4;                                       /* the background track: its own darker filter */
     /* (the CA sheet steps on the tempo grid now, not on notes) */
     l->tapped = 1;
+    l->tsnd = 1;                                                   /* this hit turned the note on above */
     l->tap_off = now + gm_ctl.tap / 2 + (l->paint >= 3u ? 130u : 0u);   /* short gate: no long ringing */
     l->hit = now;
     l->scv += 45;                                       /* boing */
@@ -2262,7 +2272,10 @@ static void gm_hit(gm_shape_t *l, uint32_t now, uint32_t *budget)
  * loop playback, the rain and EDIT all leave a held lead note alone.
  * A loop/edit note whose pitch is held still pops its blob, but makes
  * no sound at all: the hand owns that pitch outright, and a long held
- * note is never pulled out from under the player by its own loop. */
+ * note is never pulled out from under the player by its own loop. The
+ * blob is marked silent (tsnd 0), so its gate releases nothing either;
+ * a frozen pitch is in particular never noted-off on track 4 by a loop
+ * gate, a recycled slot or a sparkle blip. */
 static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
 {
     uint32_t deg, li, n, vel, s;
@@ -2309,6 +2322,7 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
         gm_protect_refresh();                            /* the voice budget must never steal this voice */
     } else {
         gm[s].tapped = 1;                                /* always tapped: the gate releases it, held pitch or not */
+        gm[s].tsnd = silent ? 0u : 1u;                   /* a silent blob turned on nothing: its gate must release nothing (track 4 at a frozen pitch is the SAVE chord's voice) */
         gm[s].tap_off = fm1_ms + (gate ? gate : gm_ctl.tap);   /* the loop's held length, or the usual tap */
     }
     gm_vis.note = (uint8_t)k;
@@ -2435,6 +2449,7 @@ static void gm_arp_step(void)
     }
     if (s != NS) {
         gm[s].tapped = 1;
+        gm[s].tsnd = 1;                                  /* the step turned its note on above */
         gm[s].tap_off = fm1_ms + gm_ctl.tap;
     }
     gm_vis.note = (uint8_t)kk;
@@ -2525,6 +2540,7 @@ static void gm_collide(uint32_t now)
                 }
                 if (s != NS) {
                     gm[s].tapped = 1;
+                    gm[s].tsnd = 1;                      /* the mixture turned its note on above */
                     gm[s].tap_off = now + 1000u;       /* the mixed chord rings, then lets itself go */
                     gm[s].touch = now;
                     gm[s].sc = 205;
@@ -2568,7 +2584,7 @@ void geomode_keys(uint32_t cur, uint32_t ch)
             gm_q_off(&trk[li], gm_key[k]);               /* the frozen copy lives on track 4 now, untouched by this */
             s = gm_slot_of[k];
             if (s < NS && gm[s].live && gm[s].note == gm_key[k] && gm[s].tapped) {
-                gm_q_off(&trk[gm[s].pvoice], gm[s].note);
+                gm_tap_release(s);                       /* (nothing if this blob never sounded the pitch, or the frozen layer owns it on track 4) */
                 gm[s].tapped = 0;
             }
             if (gm_loop_state == 1u) {                   /* the held length: close this note's event */
@@ -2870,7 +2886,8 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_say(ARP_WORD[gm_ctl.arp_mode]);
         if (!gm_ctl.arp_mode) {                           /* turning it off releases its lanes */
             uint32_t z;
-            if (gm_arp_prev) { gm_q_off(&trk[4], (uint8_t)gm_arp_prev); gm_arp_prev = 0; }
+            if (gm_arp_prev && !gm_frozen_pitch(gm_arp_prev)) gm_q_off(&trk[4], (uint8_t)gm_arp_prev);   /* a frozen pitch's voice is the layer's, not the arp lane's */
+            gm_arp_prev = 0;
             for (z = 0; z < 3u; z++)
                 if (gm_arp_prevz[z]) { gm_q_off(&trk[z], (uint8_t)gm_arp_prevz[z]); gm_arp_prevz[z] = 0; }
         }
@@ -2986,7 +3003,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         }
         for (i = 0; i < NS; i++) {
             if (gm[i].live && gm[i].tapped)
-                gm_q_off(&trk[gm[i].pvoice], gm[i].note);
+                gm_tap_release(i);                       /* (the frozen notes were stopped above, with HOME's other notes) */
             gm[i].live = 0;
             gm[i].tapped = 0;
             gm[i].op = 0;
@@ -3263,7 +3280,7 @@ int geomode_frame(void)
         gm_word_invalidate();
     }
     if (gm_blip.on && now >= gm_blip.off) {
-        if (!gm_frozen_pitch(gm_blip.note))              /* a frozen pitch's voice is the layer's now; let it ring */
+        if (!(gm_blip.track == 4u && gm_frozen_pitch(gm_blip.note)))   /* a frozen pitch's voice on track 4 is the layer's now; let it ring */
             gm_q_off(&trk[gm_blip.track], gm_blip.note);
         gm_blip.on = 0;
     }
@@ -3282,8 +3299,9 @@ int geomode_frame(void)
             if (!l->live)
                 continue;
             if (l->tapped && now >= l->tap_off) {
-                gm_q_off(&trk[l->pvoice], l->note);
+                gm_tap_release(i);                       /* a silent blob's gate releases nothing; a frozen pitch on track 4 is the layer's */
                 l->tapped = 0;
+                l->tsnd = 0;
             }
             {
                 drop = (255u << 8) * mdt / (l->life ? l->life : gm_decay_ms());
