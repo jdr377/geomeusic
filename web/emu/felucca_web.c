@@ -161,7 +161,18 @@ static void lcd_init(void) {}
 #else
 #include "../../firmware/src/kid.c"
 #endif
-#include "../../firmware/src/geomode.c"   /* GEOMEUSIC Paint Blobs (as felucca.c: after kid.c, before storage) */
+/* TEMP STUB for CI bisect: geomode.c replaced */
+volatile uint8_t geomode_on;
+volatile uint32_t gm_kick_due = 0xFFFFFFFFu;
+volatile uint8_t gm_protect_note[128];
+void gm_drain_events(void) {}
+void geomode_keys(uint32_t a, uint32_t b) { (void)a; (void)b; }
+uint16_t geomode_paper(void) { return 0; }
+void geomode_splash(void) {}
+void geomode_init(void) {}
+void geomode_master(void) {}
+int geomode_frame(void) { return 0; }
+volatile uint32_t gm_paint_due;
 
 /* ------------------------------------------------------------ the flash --- */
 static uint32_t web_flash_writes;
