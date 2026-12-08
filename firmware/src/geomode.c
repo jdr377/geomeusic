@@ -1157,6 +1157,8 @@ static const char *const GM_ROOT_WORD[24] = {
 static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 2's root word */
 static uint8_t gm_key[27];
 static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
+static uint8_t gm_arp_trans[27];                         /* one-shot notes (EDIT pokes) in the arpeggio set until their gate ends, pitch by key (0 = none) */
+static uint32_t gm_arp_trans_off[27];
 static uint32_t gm_slot_of[27];
 /* Pitches a hand is holding right now (by MIDI note). voice.c's shared
  * voice budget skips these when it needs a victim (gm_protect_note in
@@ -2037,7 +2039,11 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
     gm_gate_ms = 0;
     if (!hold && from_auto && gm_note_held(n))
         return;                                          /* the auto rain still skips a held pitch */
-    int silent = !hold && gm_note_held(n);               /* a loop/edit note on a held pitch: blob yes, sound no */
+    int silent = (!hold && gm_note_held(n)) || gm_ctl.arp_mode;   /* a loop/edit note on a held pitch: blob yes, sound no. While the arpeggio runs, ALL notes through here (hands included) join its set instead of sounding direct; wall bounces never come through gm_trigger, so they still sound on their own */
+    if (silent && gm_ctl.arp_mode && !hold) {           /* a one-shot poke (EDIT) waits in the arpeggio set until the next quaver step has had its chance at it */
+        gm_arp_trans[k] = (uint8_t)n;
+        gm_arp_trans_off[k] = fm1_ms + gm_ctl.tap + gm_loop_ms() / 8u;
+    }
     uint32_t tli = silent ? 4u : li;                     /* (its tapped gate releases the background track) */
     if (!from_auto)
         gm_key_hist_push(k);                             /* hands (and the loop replaying them) drive the scope scale */
@@ -2084,24 +2090,39 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
     }
 }
 
-/* The arpeggio (ARP button cycles off/up/down/up-down/random): one note per quaver on the tempo grid,
- * stepping through the ACTIVE notes only — keys a hand is holding, plus a SAVE-frozen chord (see
- * gm_hold_note) — in the mode's order. With nothing active it rests. Arp notes are background-quiet
- * like the rain (55) and ride track 4 as one voice at a time (each step releases the last), so a pitch
- * a hand owns keeps ringing untouched underneath; each note pops its blob like any other. */
+/* The arpeggio (ARP button cycles off/up/down/up-down/random): while it runs, EVERYTHING plays through
+ * it — held keys, a SAVE-frozen chord, the REC loop's own notes (gm_loop_poll rests its triggers and the
+ * loop's keys join the set), EDIT pokes (until their gate ends) — one note per quaver on the tempo grid
+ * in the mode's order. Wall bounces are exempt (they never come through gm_trigger; gm_hit sounds them
+ * direct). Arp notes are background-quiet like the rain (55) and ride track 4 as one voice at a time
+ * (each step releases the last), so a pitch a hand owns keeps ringing untouched underneath; each note
+ * pops its blob. With nothing active it rests. */
 static uint32_t gm_arp_idx, gm_arp_prev;
 static void gm_arp_step(void)
 {
     uint32_t akeys[27], pitches[27], nh = 0, k, idx, kk, n, li;
     int32_t x, y, vx, vy;
     uint32_t s;
-    for (k = 0; k < 27u; k++) {
-        uint32_t p = gm_key[k] ? gm_key[k] : gm_hold_note[k];
-        if (p) {
-            akeys[nh] = k;
-            pitches[nh] = p;
-            nh++;
-        }
+    for (k = 0; k < 27u; k++) {                        /* the active set, ascending by key: held, frozen, looped, poked */
+        uint32_t p;
+        if (gm_key[k])
+            p = gm_key[k];
+        else if (gm_hold_note[k])
+            p = gm_hold_note[k];
+        else if (gm_arp_trans[k] && fm1_ms < gm_arp_trans_off[k])
+            p = gm_arp_trans[k];
+        else if (gm_loop_state == 2u && gm_loop_n) {
+            uint32_t i;
+            p = 0;
+            for (i = 0; i < gm_loop_n; i++)
+                if (gm_loop[i].k == k) { p = gm_note_key(k); break; }
+        } else
+            continue;
+        if (!p)
+            continue;
+        akeys[nh] = k;
+        pitches[nh] = p;
+        nh++;
     }
     if (!nh)
         return;
@@ -2118,7 +2139,7 @@ static void gm_arp_step(void)
     kk = akeys[idx];
     n = pitches[idx];
     li = kk / 9u;
-    if (gm_arp_prev && gm_arp_prev != n)
+    if (gm_arp_prev && gm_arp_prev != n && !(gm_blip.on && gm_blip.note == gm_arp_prev))   /* (a sparkle blip sounding that pitch on track 4 releases it itself) */
         gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
     gm_q_on(&trk[4], n, 55u);
     gm_arp_prev = n;
@@ -2800,7 +2821,10 @@ static void gm_loop_poll(uint32_t now)
         uint32_t at = gm_loop_at(gm_loop_pos), len = gm_loop_len_at(gm_loop_pos);
         uint32_t room = loopms > at ? loopms - at : 0u;  /* never ring past the barline */
         gm_gate_ms = len < room ? len : room;
-        gm_trigger(gm_loop[gm_loop_pos].k, 0, 0);
+        if (gm_ctl.arp_mode)
+            gm_gate_ms = 0;                            /* the arpeggio has the loop: it works the loop's notes itself (gm_arp_step), playback rests */
+        else
+            gm_trigger(gm_loop[gm_loop_pos].k, 0, 0);
         gm_loop_pos++;
         gm_loop_next = gm_loop_pos < gm_loop_n ? gm_loop_start + gm_loop_at(gm_loop_pos)
                                                : gm_loop_start + loopms;
@@ -2975,7 +2999,7 @@ int geomode_frame(void)
         }
     }
     /* gentle auto rain: the toy plays by itself until a hand takes over */
-    if (gm_ctl.auto_on && !gm_ctl.freeze && now >= gm_ctl.next_auto &&
+    if (gm_ctl.auto_on && !gm_ctl.freeze && !gm_ctl.arp_mode && now >= gm_ctl.next_auto &&
         (!gm_ctl.last_hand || now - gm_ctl.last_hand > 8000u)) {
         uint32_t real = 0;
         for (i = 0; i < NS; i++)

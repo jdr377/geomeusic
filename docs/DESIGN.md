@@ -210,10 +210,15 @@ no loop recorded PLAY toggles the gentle rain instead (the toy playing
 by itself: it rests while a hand plays and returns after 8 seconds
 quiet) and never sounds a note itself,
 whatever SEQ is doing, ARP cycles the arpeggio mode (UP, DN, UPDN,
-RND, OFF) over the active notes — held keys plus any SAVE-frozen chord,
-one note per quaver on the ticker grid, the ARP light on while it runs
-(notes ride the background track at 55, one at a time, each with its
-blob), SEQ toggles a tempo-locked every-beat kick
+RND, OFF) and while it runs everything plays through it — held keys,
+a SAVE-frozen chord, the REC loop's own recorded keys (`gm_loop_poll`
+rests its triggers and the loop's keys join the set), EDIT pokes until
+their gate ends — one note per quaver on the ticker grid, the ARP light
+on while it runs (notes ride the background track at 55, one at a time,
+each with its blob; hand presses join the set instead of sounding
+straight away, and wall bounces never come through `gm_trigger`, so
+they still sound on their own),
+SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
 tempo change never fires it early, independent of the loop),
 FX cycles seven
