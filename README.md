@@ -33,7 +33,7 @@ Buttons are poking toys:
 | LFO | Pops every blob. |
 | EDIT | Drops one more blob, for a random key, any colour. |
 | GLO | Swaps the colour scheme: EARTH (the muted browns and greens the toy was born with), NEON (loud C64 brights) and DUST (pale dusty rose and sage). Tap to cycle; the sheet, paint and curve all recolour at once, and the pattern underneath does not change. |
-| SAVE | Holds the chord under your fingers (it says HOLD, and SAVE stays lit): let go and those notes keep ringing for the arpeggio while the picture plays on; press again to release them (GO). |
+| SAVE | Holds the chord under your fingers on its own layer at half volume (it says HOLD, and SAVE stays lit): let go and those notes keep ringing there, untouched by hands, loop or arpeggio steps, while the picture plays on; press again to release them (GO). |
 | HOME | Stops every sounding note, clears all blobs and clears the REC loop. Nothing else. |
 | OCT- | Whole tune down two semitones. |
 | OCT+ | Whole tune up two semitones. |

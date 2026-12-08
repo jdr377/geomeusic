@@ -1969,11 +1969,13 @@ static uint32_t gm_harmonize(uint32_t note)
     return (uint32_t)clamp(best, 1, 127);
 }
 
-static int gm_note_held(uint32_t note)
+static int gm_note_held(uint32_t note)                   /* a hand is sounding it, or the SAVE-frozen chord is */
 {
     uint32_t k;
+    if (!note)
+        return 0;
     for (k = 0; k < 27u; k++)
-        if (gm_key[k] == note)
+        if (gm_key[k] == note || gm_hold_note[k] == note)
             return 1;
     return 0;
 }
@@ -2168,19 +2170,12 @@ static void gm_arp_step(void)
     n = pitches[idx];
     gm_arp_last = n;
     li = kk / 9u;
-    {   /* already ringing from a hand or the frozen chord? the arp rests on it (the pattern still advances, and its own lane releases the last note) */
-        uint32_t bi;
-        int active = gm_note_held(n);
-        for (bi = 0; bi < 27u && !active; bi++)
-            if (gm_hold_note[bi] == n)
-                active = 1;
-        if (active) {
+    if (gm_note_held(n)) {                               /* already ringing from a hand or the frozen chord? the arp rests on it (the pattern still advances, and its own lane releases the last note) */
             if (gm_arp_prev && !(gm_blip.on && gm_blip.note == gm_arp_prev)) {
                 gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
                 gm_arp_prev = 0;
             }
             return;
-        }
     }
     if (kinds[idx]) {                                              /* a loop note: performed on its own track at loop velocity */
         vel = 100u;
@@ -2337,8 +2332,7 @@ void geomode_keys(uint32_t cur, uint32_t ch)
         } else if (gm_key[k]) {
             uint32_t deg, li, s;
             li = gm_group(k, &deg);
-            if (!(gm_ctl.freeze && gm_hold_note[k] == gm_key[k]))   /* a SAVE-frozen chord note keeps ringing after the hand lets go */
-                gm_q_off(&trk[li], gm_key[k]);
+            gm_q_off(&trk[li], gm_key[k]);               /* the frozen copy lives on track 4 now, untouched by this */
             s = gm_slot_of[k];
             if (s < NS && gm[s].live && gm[s].note == gm_key[k] && gm[s].tapped) {
                 gm_q_off(&trk[gm[s].pvoice], gm[s].note);
@@ -2648,13 +2642,17 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             for (i = 0; i < 27u; i++)                    /* freeze the chord: pitches held now keep ringing after hands leave (arp can work through them) */
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
+            for (i = 0; i < 27u; i++)                    /* onto its own layer at half volume (background track): hands, loop and arp lanes then never touch its voices */
+                if (gm_hold_note[i]) {
+                    gm_q_off(&trk[i / 9u], gm_hold_note[i]);
+                    gm_q_on(&trk[4], gm_hold_note[i], 50u);
+                }
             gm_protect_refresh();
         } else {
             gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u);
-            for (i = 0; i < 27u; i++)                    /* release the frozen chord (pitches a hand still holds just stop being frozen) */
+            for (i = 0; i < 27u; i++)                    /* release the frozen chord from its layer (a hand still holding the pitch keeps its own direct note) */
                 if (gm_hold_note[i]) {
-                    if (gm_key[i] != gm_hold_note[i])
-                        gm_q_off(&trk[i / 9u], gm_hold_note[i]);
+                    gm_q_off(&trk[4], gm_hold_note[i]);
                     gm_hold_note[i] = 0;
                 }
             gm_protect_refresh();
@@ -2683,8 +2681,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         }
         for (i = 0; i < 27u; i++)                        /* a frozen chord stops too (HOME stops every sounding note) */
             if (gm_hold_note[i]) {
-                if (!gm_key[i])
-                    gm_q_off(&trk[i / 9u], gm_hold_note[i]);
+                gm_q_off(&trk[4], gm_hold_note[i]);
                 gm_hold_note[i] = 0;
             }
         gm_protect_refresh();

@@ -248,11 +248,13 @@ scale like KNOB 1 (it used to flip the world; that trick is gone), ENV is three
 seconds of slow motion, LFO pops every blob, GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
 SAVE holds the chord and nothing else (pitches under your fingers are
-snapshotted into `gm_hold_note`, so they keep ringing after you let go
-— that held chord is what the arpeggio works through with your hands
-off, while polygons carry on moving and spawning as usual; its HOLD/GO
-words say which way it went; releasing SAVE stops the held notes, HOME
-stops them too), EDIT drops a random blob, HOME stops every
+snapshotted into `gm_hold_note` and moved to the background track at
+half volume, so they keep ringing on their own layer after you let go
+— hands, loop and arpeggio steps then never touch their voices
+(`gm_note_held` reads hand-held and frozen pitches alike, so loop and
+wall retriggers rest on them too) — while polygons carry on moving and
+spawning as usual; its HOLD/GO words say which way it went; releasing
+SAVE stops the held notes, HOME stops them too), EDIT drops a random blob, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and
