@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.15 · Elephant · December 8, 2026
+
+- The knobs swapped jobs: KNOB 1 is the effect's dry/wet, KNOB 2 echo, KNOB 3 the cellular rule and KNOB 4 the key.
+- With the effects off, twisting KNOB 3 wakes the cellular sheet on its own, so the dial never does nothing.
+  Cycling FX back to NONE turns the sheet off again.
+- ENV's values were backwards: SHORT is 0/0/0 now, fast as the table goes, and OPEN's release is 127, a long tail.
+
 ## 5.14 · Elephant · December 8, 2026
 
 - ENV cycles the note envelope now: SHORT (staccato), MID, OPEN (long notes), then OFF for the sound's own

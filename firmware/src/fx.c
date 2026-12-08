@@ -487,7 +487,7 @@ static __attribute__((noinline)) void dark_block(int32_t *bl, int32_t *br, uint3
 /* GEOMEUSIC's FX-button modes (geomode.c cycles gm_fx_mode 1..7 with its
  * cellular sheet): one fixed master
  * effect per mode, shares gliding over ~55 ms so switching modes never
- * clicks. KNOB 3 (gm_fx_int, designed at 96) drives the parameters
+ * clicks. KNOB 1 (gm_fx_int, designed at 96) drives the parameters
  * themselves: the filters always ride at full share across their whole
  * cutoff range with resonance linked inversely below 70%; the rest fade
  * to still at 0 and push past their designed points at 127.
@@ -498,13 +498,13 @@ static __attribute__((noinline)) void dark_block(int32_t *bl, int32_t *br, uint3
  * a third less warble than the first form, +-1.5 ms, which was too much;
  * the pitch wobbles). 4: mild distortion (1.3x into the soft clip, 0.85
  * make-up). 5: a formant (vowel) filter: three keen resonant
- * band-passes in parallel at F1/F2/F3, no dry, swept by KNOB 3
+ * band-passes in parallel at F1/F2/F3, no dry, swept by KNOB 1
  * through the vowels i-e-a-o-u so a synth note talks.
  * 6: a gentle crush (the sound held every 2 samples and quantized to
  * 8 bits, half dry: grit, not a blender; an earlier form,
  * every 5 samples at 6 bits full wet, was far too hectic). 7: a
  * stutter (a descending sawtooth velocity each tempo step — full at
- * the head, silent at the tail, reset smoothed; KNOB 3 picks the step:
+ * the head, silent at the tail, reset smoothed; KNOB 1 picks the step:
  * quarter, eighth, semiquaver, 32nd — a slice-repeat form, a square
  * gate and the compressor before it are all gone).
  * Runs in the
@@ -513,7 +513,7 @@ static __attribute__((noinline)) void dark_block(int32_t *bl, int32_t *br, uint3
 volatile uint8_t gm_fx_mode;
 volatile uint8_t gm_lfo_on;                              /* LFO button: tempo-locked dry/wet sweep over the active FX share */
 volatile uint32_t gm_bpm_pub = 120u;                     /* geomode.c publishes SELECT's bpm here each frame */
-volatile uint8_t gm_fx_int = 96;                         /* KNOB 3: intensity (96 = as designed, 127 = extreme, 0 = off) */
+volatile uint8_t gm_fx_int = 96;                         /* KNOB 1: intensity (96 = as designed, 127 = extreme, 0 = off) */
 volatile uint8_t gm_kick_trig;                           /* SEQ's downbeat kick (geomode.c sets it) */
 int32_t gm_kick_liss[CTL];                               /* the SEQ kick's emerged size this block, per sample: */
 /* audio.c subtracts it from the Lissajous tap, so the kick stays out of */
@@ -574,8 +574,8 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
     int32_t l = *l0, r = *r0;
     if (mode > 7u)
         mode = 0;
-    {   /* share targets: filters (LOW, vowel) ride at full share (KNOB 3 moves their cutoff/resonance
-         * instead), the rest fade in with KNOB 3 from off at 0 to designed at 96 — unless the LFO is on,
+    {   /* share targets: filters (LOW, vowel) ride at full share (KNOB 1 moves their cutoff/resonance
+         * instead), the rest fade in with KNOB 1 from off at 0 to designed at 96 — unless the LFO is on,
          * when the active mode's share sweeps between its elected ends (GM_LFO_LO/HI) on the tempo grid */
         int32_t lt = 0, kt = clamp((int32_t)gm_fx_int * 341, 0, 32768);
         if (gm_lfo_on && mode >= 1u && mode <= 7u)
@@ -686,7 +686,7 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
     *r0 = r;
 }
 
-/* KNOB 3 drives LOW across its whole range (PF_SVF rows are
+/* KNOB 1 drives LOW across its whole range (PF_SVF rows are
  * 30 Hz * 2^(i/7)): from 66 Hz (buried underground) through the designed
  * point at 96 (400 Hz, resonant) to 15 kHz at 127 — exponential in
  * frequency, so the low hundreds of Hz get most of the knob's travel
@@ -696,7 +696,7 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
  * rings at every position. The coefficients are
  * recomputed here from the table's g so resonance can move:
  * a1 = 1/(1+g(g+k)), a2 = g*a1, a3 = g*a2 (all Q14).
- * VOWEL (mode 5) gets its formants here too: KNOB 3 walks (F1,F2,F3)
+ * VOWEL (mode 5) gets its formants here too: KNOB 1 walks (F1,F2,F3)
  * through the vowels i-e-a-o-u (waypoints below, PF_SVF row indices
  * Q8; row = 7*log2(f/30)) — "ee" at 0 (270/2300/3000 Hz), the
  * designed point at 96 is "oh" (570/840/2410), "oo" at 127
@@ -764,7 +764,7 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n, int 
     if (dark_on())
         dark_block(mix_l, mix_r, n);
     if (GEO_ON() && (gm_fx_mode == 1u || gm_fx_mode == 5u))
-        gm_fx_coef();                                    /* KNOB 3's filter/vowel positions for this block */
+        gm_fx_coef();                                    /* KNOB 1's filter/vowel positions for this block */
     if (GEO_ON() && gm_lfo_on)
         gm_lfo_update();                                 /* the dry/wet sweep position for this block */
     for (i = 0; i < n && i < CTL; i++)

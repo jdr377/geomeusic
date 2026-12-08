@@ -11,8 +11,8 @@ pixel ones below.
 ## Three pots, and the mixtures you make
 
 All 27 keys are unique notes, low to high: `gm_note_key(k)` walks the scale
-KNOB 1 has scrolled to from key 0 (pentatonic at power-on), repeating the
-pattern at the octave, plus KNOB 2's root offset and the OCT transpose. No
+SCL has scrolled to from key 0 (pentatonic at power-on), repeating the
+pattern at the octave, plus KNOB 4's root offset and the OCT transpose. No
 pitch repeats on the keyboard (checked for all seventeen scales: pentatonic
 spans MIDI 36 to 98, major and dorian 36 to 81, chromatic 36 to 62). The colour and sound
 still change at keys 9 and 18; only the pitch restart is gone. `gm_trigger()`
@@ -27,15 +27,15 @@ SCL scrolls seventeen scales: PENTA (major pentatonic), JAPAN (Hirajoshi, 0 2 3 
 MIXO (mixolydian), PHRYG (phrygian), MELODIC (melodic minor), MINPENT (minor
 pentatonic), HUNGAR (Hungarian minor), PERSIA, INSEN, AUG (augmented) and
 CHROME (chromatic; the scale tables are twelve slots wide for it). Right
-next to it, KNOB 2 sets the key: the root (a centred offset of −5..+6 semitones from C), so any scale
+KNOB 4 sets the key: the root (a centred offset of −5..+6 semitones from C), so any scale
 can be in any key; its word adds MAJ or MIN from the scale's own flavour
 flag, giving C MAJ, A MIN and so
 on. There is one sound on the whole keyboard at a time (`gm_apply_family()`:
 PRESETS picks ROUND, PLUCK, TINE or DREAM and applies that one engine,
 preset, wave, envelope and sends to every track; the tracks stay separate
 parts only so notes can overlap). The colours and shapes still change
-along the keys, the sound does not. Scale and key took KNOB 1 and 2, pushing
-size to KNOB 3 and echo to KNOB 4; blob lifetime is fixed at its old default
+along the keys, the sound does not. KNOB 1 is the FX dry/wet, KNOB 2 echo,
+KNOB 3 the CA rule and KNOB 4 the key; blob lifetime is fixed at its old default
 (about 18 seconds divided by the SELECT speed). ARP runs the arpeggio (below).
 
 | Keys | Paint | Shape |
@@ -80,7 +80,7 @@ keeps bouncing visually. The audio delay got the same treatment: its wet mix is 
 38 to 24) and its feedback is down (G_DFDBK 42 to 30), so each repeat is about
 a fifth of the one before and gone in a few repeats. The reverb is a hall now:
 G_RSIZE 40 to 115 (comb feedback about 0.94) and G_RDAMP 55 to 30, with the
-REV send base raised 28 to 34; KNOB 4 (echo) scales the delay and reverb wet
+REV send base raised 28 to 34; KNOB 2 (echo) scales the delay and reverb wet
 sends together. In a bench recording the auto rain alone measured about a
 third of the RMS of a hand playing every 400 ms.
 
@@ -139,7 +139,7 @@ point-out — and do not spin, so they read as their shapes at the half
 resolution (a slowly rotating triangle just looks like a wobbly blob).
 The jelly amount is fixed (there is no knob for it any
 more: users could not perceive what it changed, and the LFO button's boost is
-gone too). KNOB 4 is echo instead: it raises the delay and reverb wet sends
+gone too). KNOB 2 is echo instead: it raises the delay and reverb wet sends
 together (the reverb is the hall above). All blobs spawn at one fixed
 size; there is no size knob any more.
 There are no ghost trails behind moving blobs any more either.
@@ -179,13 +179,7 @@ in-between word:
   or NONE (no interactions
   and no wall notes: one large still shape at
   the centre, replaced by the next key). A discrete choice, fixed size.
-- KNOB 1 and KNOB 2, next to each other: KNOB 1 dials the cellular rule
-  (0..255, starting at the FX mode's preset; the word shows the number,
-  and new rows compute onwards from the last known row), and KNOB 2 sets
-  the key, centred on C: its offset runs -5..+6 semitones (0 at boot,
-  wrapping through G), so it transposes down as readily as up; words say
-  C MAJ, B MAJ, A MIN and so on at the fixed size. SCL steps the scale.
-- KNOB 3: the active FX effect's intensity (`gm_fx_int`; no word, just a
+- KNOB 1: the active FX effect's dry/wet intensity (`gm_fx_int`; no word, just a
   1-pixel white bar near the bottom with both end pixels always lit and
   the fill between them proportional to the intensity;
   96 = as designed; the filters ride at full share across their whole
@@ -193,7 +187,16 @@ in-between word:
   to still at 0 and push past designed at 127). Shapes are
   locked at the smallest size (40% of the base radii; the size knob is
   retired at the player's request).
-- KNOB 4: echo (wet delay + reverb level): QUIET, ECHO, ECHO!.
+- KNOB 2: echo (wet delay + reverb level): QUIET, ECHO, ECHO!.
+- KNOB 3: the cellular rule dial
+  (0..255, starting at the FX mode's preset; the word shows the number,
+  and new rows compute onwards from the last known row). Twisting it
+  while the FX mode is off wakes the sheet on its own (`gm_ca_on`: the
+  sheet shows and scrolls, no effect sounds); cycling FX back to NONE
+  clears the wake along with the sheet. SCL steps the scale.
+- KNOB 4: the key, centred on C: its offset runs -5..+6 semitones (0 at boot,
+  wrapping through G), so it transposes down as readily as up; words say
+  C MAJ, B MAJ, A MIN and so on at the fixed size.
 
 No said word contains a W (the 4x5 W glyph reads as H): the words are TURTLE
 and TONE where an earlier build said SLOW and WHOLE.
@@ -226,27 +229,28 @@ SEQ toggles a tempo-locked every-beat kick
 tempo change never fires it early, independent of the loop),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
-with a resonant low-pass (KNOB 3 sweeps it 66 Hz to 15 kHz, designed
+with a resonant low-pass (KNOB 1 sweeps it 66 Hz to 15 kHz, designed
 point 400 Hz at 96, resonance easing up as it darkens), rule 30 with a phaser,
 rule 101 with tape flutter, rule 126 with mild distortion, rule 90 with a
 vowel (formant) filter, rule 45 (fresh random seed each tap) with a
 sample-hold crush, rule 150 with a tempo-locked stutter (a descending
 sawtooth velocity each step — full at the head, silent at the tail,
-reset smoothed over ~1.5 ms; KNOB 3 picks the step — quarter, eighth,
+reset smoothed over ~1.5 ms; KNOB 1 picks the step — quarter, eighth,
 semiquaver, 32nd of SELECT, synced to the fm1_ms grid; square-gate and
 slice-repeat forms before it were replaced on request. In GEOMEUSIC
 the echo sends sum after the FX layer in `perf_master`, so repeats
 ring out past the stutter chops; in LOW mode the wet signal takes the
 same low-pass first, or full-band echoes leak straight past a buried
 dry signal); `gm_fx_mode`
-in fx.c, its share gliding so a switch does not click; KNOB 3 drives the
+in fx.c, its share gliding so a switch does not click; KNOB 1 drives the
 low-pass cutoff and the vowel's three formants across their whole ranges
 and pushes depths past their designed points, so the low-pass
 can pass or swallow everything and the formants walk i-e-a-o-u as
 they sharpen), SCL steps to the next
-scale like KNOB 1 (it used to flip the world; that trick is gone), ENV cycles
-the note envelope's DEC/SUS/REL (the attack stays the family's): SHORT
-staccato {105, 0, 105}, MID {75, 50, 70}, OPEN {20, 115, 12}, then OFF
+scale (it used to flip the world; that trick is gone), ENV cycles
+the note envelope's DEC/SUS/REL (the attack stays the family's; DEC and
+REL are times, index 0 = 1 ms to 127 = 10 s): SHORT
+staccato {0, 0, 0}, MID {60, 55, 88}, OPEN {105, 115, 127}, then OFF
 restores the family's own (`GM_ENV_OVERRIDE` beside `GM_FAM_ENV` in
 geomode.c; `gm_env_apply()` writes it to every track at once, so notes
 already ringing bend with the switch), LFO toggles a tempo-locked (two
@@ -343,7 +347,7 @@ whole sheet and forced a full repaint on every note and wall hit.
 Rows live in a ring (`gm_ca_head`), so a step writes one row instead
 of shifting 120, and the paint signatures carry each cell's CA bit
 and row colour, so only cells the pattern actually changed repaint.
-KNOB 1 dials the rule 0..255 and reseeds the last row at random on
+KNOB 3 dials the rule 0..255 and reseeds the last row at random on
 each turn (absorbing rules like 0 and 255 would otherwise brick the
 sheet at all 0s or all 1s), onwards from there; each row keeps the
 palette index of the colour register that bore it (register mod 21
@@ -353,7 +357,7 @@ row. The first FX tap pre-rolls 110 steps so the sheet starts
 patterned; later FX taps keep every row and colour and change only
 the effect (and the ink of rows yet unborn); the eighth tap is NONE —
 plain black sheet, no effect, the CA stops ticking — and the tap after
-that brings the kept sheet back whole; KNOB 3 at zero also turns any
+that brings the kept sheet back whole; KNOB 1 at zero also turns any
 effect effectively off),
 and fading paint blends
 against the pattern just as it blended against the black. Along the very

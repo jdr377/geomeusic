@@ -307,7 +307,7 @@ static void gm_mark_range(uint8_t *dirty, int32_t q4lo, int32_t q4hi, int32_t q4
  * instead of shifting every row.
  * Colour is one 8-bit register, not one ink per mode, and it does not
  * rotate row by row. Setting a new pattern steps it (an FX tap, or a
- * turn of the KNOB 1 rule dial): every row born after that takes the
+ * turn of the KNOB 3 rule dial): every row born after that takes the
  * new colour, and rows keep the colour they were born with as they
  * scroll up, so a change grows the sheet over from the bottom. Each
  * row stores its palette index (register % gm_pal_use, worked out
@@ -316,7 +316,7 @@ static void gm_mark_range(uint8_t *dirty, int32_t q4lo, int32_t q4hi, int32_t q4
  * scope and paints alike); live cells are the palette colour itself,
  * dead cells the same colour at a fifth, both precomputed in
  * gm_pal_rgb so the paint loop never divides.
- * KNOB 1 dials the rule itself (0..255, starting at the mode's preset):
+ * KNOB 3 dials the rule itself (0..255, starting at the mode's preset):
  * turning it keeps the last row and computes onwards with the new rule.
  * The same press sets gm_fx_mode (fx.c),
  * and each mode carries one fixed master effect: 1 resonant low-pass,
@@ -325,7 +325,12 @@ static void gm_mark_range(uint8_t *dirty, int32_t q4lo, int32_t q4hi, int32_t q4
  * gm_bg8 and no effect rides the master. */
 #define GM_CA_WORDS 4u                                   /* 4 x 32 bits >= the cells of a row (120 at SXN=2, 60 at SXN=4) */
 static uint32_t gm_ca[GH][GM_CA_WORDS];
-static uint32_t gm_ca_rule;                              /* the rule in force now (KNOB 1 dials it) */
+static uint32_t gm_ca_rule;                              /* the rule in force now (KNOB 3 dials it) */
+static uint8_t gm_ca_on;                                 /* sheet woken by a KNOB 3 twist while the FX mode is off (no effect sounds); cycling FX back to off clears it */
+static int gm_ca_active(void)                            /* the sheet shows and scrolls: an FX mode selected, or woken by the rule dial */
+{
+    return (gm_fx_mode >= 1u && gm_fx_mode <= 7u) || gm_ca_on;
+}
 static uint32_t gm_ca_head;                              /* storage slot of screen row 0 (the sheet is a ring) */
 static uint8_t gm_ca_col[GH];                            /* palette index (0..gm_pal_use-1) per row, born with its row */
 static uint8_t gm_ca_reg, gm_ca_init;                    /* colour register for rows born now; steps only when a new pattern/rule is set */
@@ -447,8 +452,8 @@ static void gm_ca_fill(uint32_t mode)                    /* a fresh sheet: one s
 }
 static void gm_ca_advance(void)                          /* one grid step: the bottom row births a new one */
 {
-    uint32_t mode = gm_fx_mode, nxt[GM_CA_WORDS], i;
-    if (mode < 1u || mode > 7u)
+    uint32_t nxt[GM_CA_WORDS], i;
+    if (!gm_ca_active())
         return;
     gm_ca_step(gm_ca[gm_ca_srow(GH - 1u)], nxt, gm_ca_rule);
     /* the ring turns: the slot the old top row occupied becomes the
@@ -492,7 +497,7 @@ static const char *gm_word_text;
 static uint32_t gm_word_len, gm_word_until;
 static uint32_t gm_word_scale = 4;
 static uint32_t gm_word_echo, gm_echo_copies;            /* the ECHO word carries a fading trail of copies behind it */
-static uint32_t gm_bar_until, gm_bar_val;                /* KNOB 3's wordless intensity bar (0..127) */
+static uint32_t gm_bar_until, gm_bar_val;                /* KNOB 1's wordless intensity bar (0..127) */
 static int32_t gm_word_x0, gm_word_y0 = 200;
 
 static void gm_word_invalidate(void)
@@ -744,7 +749,7 @@ static void gm_key_hist_push(uint32_t k)
 /* Rolling window of the last 5 pitches a hand played (MIDI notes): BOUNCE
  * retriggers anchor their I/V to the lowest note the hand is holding, or
  * failing that to the most recent note here, so wall echoes harmonize
- * with what the player is playing instead of only KNOB 2's root. */
+ * with what the player is playing instead of only KNOB 4's root. */
 static uint8_t gm_anchor_hist[5];
 static uint32_t gm_anchor_n;
 static void gm_anchor_push(uint32_t note)
@@ -921,12 +926,12 @@ static struct {
     uint16_t tempo;                                      /* Q8 speed scale, derived from bpm (120 = 256) */
     uint16_t bpm;                                        /* 40..240 (SELECT); REC loop is one bar of it */
     uint16_t tap;                                        /* gate length of a wall-hit note, ms */
-    uint8_t decay;                                       /* fixed lifetime setting (the old KNOB 4 job) */
-    uint8_t scale;                                       /* 0..6 scales (KNOB 1) */
-    int8_t root;                                         /* -5..+6 root offset (KNOB 2; 0 = C at boot) */
-    uint8_t wob;                                         /* 0..127 (KNOB 4): jelly wobble + chorus */
-    uint8_t echo;                                        /* fixed: echo ghosts + delay amount */
-    int16_t size;                                        /* percent (KNOB 3): blob size, 40..136, boots at 40 */
+    uint8_t decay;                                       /* fixed lifetime setting */
+    uint8_t scale;                                       /* SCL button's scale index */
+    int8_t root;                                         /* -5..+6 root offset (KNOB 4; 0 = C at boot) */
+    uint8_t wob;                                         /* fixed jelly wobble + chorus */
+    uint8_t echo;                                        /* KNOB 2: echo ghosts + delay amount */
+    int16_t size;                                        /* percent: blob size, locked at 40 */
     uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
     uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
     uint8_t freeze, flip, auto_on, seq_on, arp_mode;     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles) */
@@ -1054,7 +1059,7 @@ static uint32_t gm_ca_k_after(uint32_t now, uint32_t rate)   /* first boundary i
 static void gm_ca_tick(uint32_t now)
 {
     uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u, rate = bpm * 4u, guard = 0;
-    if (gm_fx_mode < 1u || gm_fx_mode > 7u || bpm != gm_ca_bpm_seen) {
+    if (!gm_ca_active() || bpm != gm_ca_bpm_seen) {
         gm_ca_bpm_seen = bpm;                            /* (re)grid: the next row falls on the next quaver */
         gm_ca_k = gm_ca_k_after(now, rate);
         return;
@@ -1193,8 +1198,8 @@ static uint8_t gm_fxbase[5][4];                           /* per-track DIST/CHOR
  * of the scale and every key to the right is the next scale step up,
  * repeating the pattern at the octave. No pitch repeats anywhere on
  * the keyboard. The paint pots still change colour and shape at keys
- * 9 and 18, they just no longer restart the pitch or the sound. KNOB 1 scrolls the
- * scale (pentatonic at power-on), KNOB 2 sets its root. JAPAN is
+ * 9 and 18, they just no longer restart the pitch or the sound. SCL scrolls the
+ * scale (pentatonic at power-on), KNOB 4 sets its root. JAPAN is
  * Hirajoshi: 0 2 3 7 8. */
 static const uint8_t GM_PENT[9] = {0u, 2u, 4u, 7u, 9u, 12u, 14u, 16u, 19u};   /* sparkle blips only */
 #define GM_NSCALE 17u
@@ -1221,13 +1226,13 @@ static const uint8_t GM_SCALE_LEN[GM_NSCALE] = {5u, 5u, 7u, 7u, 6u, 6u, 7u, 7u, 
 static const char *const GM_SCALE_WORD[GM_NSCALE] = {"PENTA", "JAPAN", "MINOR", "MAJOR", "BLUES", "TONE", "DORIAN",
     "LYDIAN", "MIXO", "PHRYG", "MELODIC", "MINPENT", "HUNGAR", "PERSIA", "INSEN", "AUG", "CHROME"};   /* no W in any said word: the W glyph reads as H */
 #define GM_PBASE 36u                                     /* MIDI note of key 0 in C (before the root offset) */
-/* root words for KNOB 2: pairs of MAJ/MIN per chromatic root from C */
+/* root words for KNOB 4: pairs of MAJ/MIN per chromatic root from C */
 static const char *const GM_ROOT_WORD[24] = {
     "C MAJ", "C MIN", "C# MAJ", "C# MIN", "D MAJ", "D MIN", "D# MAJ", "D# MIN",
     "E MAJ", "E MIN", "F MAJ", "F MIN", "F# MAJ", "F# MIN", "G MAJ", "G MIN",
     "G# MAJ", "G# MIN", "A MAJ", "A MIN", "A# MAJ", "A# MIN", "B MAJ", "B MIN",
 };
-static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 2's root word */
+static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 4's root word */
 static uint8_t gm_key[27];
 static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
 static uint32_t gm_arp_prev, gm_arp_prevz[3];            /* the arpeggio lanes' currently sounding pitches (0 = none): voice-protected below */
@@ -1529,7 +1534,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
             nshape++;
         }
     }
-    int ca_mode = gm_fx_mode >= 1u && gm_fx_mode <= 7u;
+    int ca_mode = gm_ca_active();
     uint16_t bg565 = swap16(gm_bg_paper);               /* (gm_pal565s are stored swapped already) */
     if (ca_mode) {
         uint32_t srow = gm_ca_srow(y);
@@ -1665,7 +1670,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
             gm_cellpx[cx][b] = swap16(GM_RGB(r8, g8, b8));
         }
     }
-    if (word_col || bar_active) {                    /* the word, then the KNOB 3 bar (py 233), over everything */
+    if (word_col || bar_active) {                    /* the word, then the KNOB 1 bar (py 233), over everything */
         int bar_row = bar_active && y == 233u / SXN;
         if (word_col || bar_row) {
             for (k = 0; k < SPN; k++) {
@@ -1699,7 +1704,7 @@ static void gm_paint(void)
     uint32_t t0 = fm1_ticks();
     GM_PERF_ADD(0, 1);
 #endif
-    uint32_t ca_mode = gm_fx_mode >= 1u && gm_fx_mode <= 7u;
+    uint32_t ca_mode = gm_ca_active();
     uint8_t row_dirty[GH];
     memset(row_dirty, 0, sizeof row_dirty);
     for (i = 0; i < GH; i++) {                             /* dirty columns start empty; each source below widens its rows */
@@ -1780,7 +1785,7 @@ static void gm_paint(void)
             if (cx1 > gm_chi[y]) gm_chi[y] = (int16_t)cx1;
         }
     }
-    if (gm_now < gm_bar_until) {                         /* the KNOB 3 bar's row and columns (px 90..149) */
+    if (gm_now < gm_bar_until) {                         /* the KNOB 1 bar's row and columns (px 90..149) */
         row_dirty[233u / SXN] = 1;
         if ((int32_t)(90u / SXN) < gm_clo[233u / SXN]) gm_clo[233u / SXN] = (int16_t)(90u / SXN);
         if ((int32_t)(149u / SXN) > gm_chi[233u / SXN]) gm_chi[233u / SXN] = (int16_t)(149u / SXN);
@@ -2007,7 +2012,7 @@ static uint32_t gm_note_key(uint32_t k)                  /* key 0..26, low to hi
 /* Every note the toy makes by itself (wall retriggers, merged chords,
  * sparkle blips) is retuned to the nearest I or V of the anchor: the
  * lowest note the hand is holding, or the most recent hand note in the
- * rolling 5-note window, or KNOB 2's root. Hand notes themselves and
+ * rolling 5-note window, or KNOB 4's root. Hand notes themselves and
  * loop playback keep their exact pitches. */
 static uint32_t gm_harmonize(uint32_t note)
 {
@@ -2462,10 +2467,12 @@ void geomode_keys(uint32_t cur, uint32_t ch)
 static const uint8_t GM_FAM_ENV[4][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
     {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u},
 };
-static const uint8_t GM_ENV_OVERRIDE[3][3] = {           /* ENV button's DEC SUS REL; the attack stays the family's */
-    {105u, 0u, 105u},                                    /* staccato: fast fall to silence, fast release */
-    {75u, 50u, 70u},                                     /* mid length */
-    {20u, 115u, 12u},                                    /* open: slow fall, high sustain, slow release */
+static const uint8_t GM_ENV_OVERRIDE[3][3] = {           /* ENV button's DEC SUS REL; the attack stays the family's.
+                                                        * DEC/REL are times (tools/gen_tables.py: index 0 = 1 ms, 127 = 10 s
+                                                        * nominal): DEC is the ms to settle to SUS, REL the ms release tail */
+    {0u, 0u, 0u},                                        /* SHORT: absolutely staccato (1 ms fall to silence, 1 ms release) */
+    {60u, 55u, 88u},                                     /* MID: ~80 ms settle to 43%, ~0.6 s release */
+    {105u, 115u, 127u},                                  /* OPEN: slow settle to 90%, 10 s release */
 };
 static void gm_env_apply(void)                           /* write the ENV mode's DEC/SUS/REL (or the family's, when off) on every track */
 {
@@ -2519,8 +2526,8 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
         t->p[P_LEVEL] = 100;
         gm_fxbase[i][0] = 6u;                            /* DIST */
         gm_fxbase[i][1] = 12u;                           /* CHOR (the fixed jelly amount adds to this) */
-        gm_fxbase[i][2] = 18u;                           /* DLY base (KNOB 4 echo adds to this) */
-        gm_fxbase[i][3] = 34u;                           /* REV base (KNOB 4 echo adds to this) */
+        gm_fxbase[i][2] = 18u;                           /* DLY base (KNOB 2 echo adds to this) */
+        gm_fxbase[i][3] = 34u;                           /* REV base (KNOB 2 echo adds to this) */
         t->p[P_DIST] = 6;
         t->p[P_CHOR] = 12;
         t->p[P_DLY] = 18;
@@ -2599,12 +2606,32 @@ static void gm_knobs(void)
             gm_say(FAM_WORD[gm_ctl.family]);
         }
     }
-    d = panel_enc(EN_K1);                            /* KNOB 1: the CA rule dial (SCL steps the scale) */
+    d = panel_enc(EN_K1);                            /* KNOB 1: the active effect's dry/wet intensity (fx.c) */
+    if (d) {
+        gm_fx_int = (uint8_t)clamp((int32_t)gm_fx_int + d * 4, 0, 127);
+        gm_bar_val = gm_fx_int;                          /* no word for intensity: the little bar shows it */
+        gm_bar_until = gm_now + 1500u;
+        gm_word_invalidate();
+    }
+    d = panel_enc(EN_K2);                            /* KNOB 2: echo = how much delay + reverb wet signal */
+    if (d) {
+        gm_ctl.echo = (uint8_t)clamp((int32_t)gm_ctl.echo + d * 4, 0, 127);
+        gm_say_echo("ECHO", gm_ctl.echo / 26u);
+    }
+    d = panel_enc(EN_K3);                            /* KNOB 3: the CA rule dial (SCL steps the scale) */
     if (d) {
         static char rule_buf[6];
         uint32_t r = (gm_ca_rule + (uint32_t)d) & 255u;   /* drift rule by rule, wrapping 0..255 */
         gm_ca_rule = r;                                   /* new rows onwards from the last known row */
-        if (gm_fx_mode >= 1u && gm_fx_mode <= 7u) {       /* a new rule is set: future rows take the next colour */
+        if (!gm_ca_active()) {                            /* effects off: twisting the rule wakes the sheet (no effect sounds) */
+            gm_ca_on = 1u;
+            if (!gm_ca_init) {
+                gm_ca_fill(1u);                           /* seed a patterned sheet (preset rule 110, pre-rolled) */
+                gm_ca_rule = r;                           /* then the dial's rule owns the rows born from here */
+            } else
+                gm_dirty_all = 1;                         /* the kept sheet comes back whole */
+        }
+        if (gm_ca_active()) {                             /* a new rule is set: future rows take the next colour */
             uint32_t wi;                                  /* (and reseed it: rules like 0 and 255 collapse any row */
             gm_ca_reg = (uint8_t)(gm_ca_reg + 1u);        /* to all 0s or all 1s, absorbing states no rule) */
             for (wi = 0; wi < GM_CA_WORDS; wi++)          /* change can escape; a random last row cannot brick */
@@ -2621,24 +2648,12 @@ static void gm_knobs(void)
         rule_buf[3] = 0;
         gm_say(rule_buf);
     }
-    d = panel_enc(EN_K2);                            /* KNOB 2: the key (root note), centred on C */
+    d = panel_enc(EN_K4);                            /* KNOB 4: the key (root note), centred on C */
     if (d) {
         int32_t r = (int32_t)gm_ctl.root + d;
         r = ((r + 5) % 12 + 12) % 12 - 5;                /* wrap into -5..+6: down from C goes to B, A, .. */
         gm_ctl.root = (int8_t)r;
         gm_say(GM_ROOT_WORD[(uint32_t)((r + 12) % 12) * 2u + GM_SCALE_MINOR[gm_ctl.scale % GM_NSCALE]]);
-    }
-    d = panel_enc(EN_K3);                            /* KNOB 3: the active effect's intensity (fx.c) */
-    if (d) {                                           /* shapes stay at the smallest size: 40% */
-        gm_fx_int = (uint8_t)clamp((int32_t)gm_fx_int + d * 4, 0, 127);
-        gm_bar_val = gm_fx_int;                          /* no word for intensity: the little bar shows it */
-        gm_bar_until = gm_now + 1500u;
-        gm_word_invalidate();
-    }
-    d = panel_enc(EN_K4);                            /* KNOB 4: echo = how much delay + reverb wet signal */
-    if (d) {
-        gm_ctl.echo = (uint8_t)clamp((int32_t)gm_ctl.echo + d * 4, 0, 127);
-        gm_say_echo("ECHO", gm_ctl.echo / 26u);
     }
     for (i = 0; i < 5u; i++) {                          /* fixed jelly amount on chorus; echo knob rides the wet sends */
         trk[i].p[P_CHOR] = (int16_t)clamp(gm_fxbase[i][1] + (int32_t)gm_ctl.wob / 2, 0, 127);
@@ -2712,14 +2727,15 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             else if (!prev_mode)
                 gm_dirty_all = 1;                        /* sheet back from none: repaint it whole */
             gm_blip_play(4u, NOTE[gm_fx_mode - 1u], 70u, 180u);
-        } else {                                         /* none: plain black sheet, no effect, CA stops */
+        } else {                                         /* none: plain black sheet, no effect, CA stops (a rule-dial wake ends here too) */
+            gm_ca_on = 0;
             memset(gm_sig, 0, sizeof gm_sig);
             gm_dirty_all = 1;
             gm_blip_play(4u, 48u, 50u, 120u);
         }
         gm_say(FX_WORD[gm_fx_mode]);                     /* name the effect you just got */
     }
-    if ((p >> panel.btn[B_SCL]) & 1u) {                 /* SCALE button: next scale (same scroll as KNOB 1) */
+    if ((p >> panel.btn[B_SCL]) & 1u) {                 /* SCALE button: next scale */
         gm_ctl.scale = (uint8_t)(((uint32_t)gm_ctl.scale + 1u) % GM_NSCALE);
         gm_say(GM_SCALE_WORD[gm_ctl.scale]);
         for (i = 0; i < NS; i++)
@@ -2936,7 +2952,7 @@ void geomode_init(void)
     gm_ctl.tap = 150;
     gm_ctl.decay = 48;
     gm_ctl.wob = 55;
-    gm_ctl.echo = 36;                                    /* KNOB 4 echo default */
+    gm_ctl.echo = 36;                                    /* KNOB 2 echo default */
     gm_ctl.size = 54;                                    /* was 40 at the old resolution; at SXN=4 the shapes
                                                            * need the extra size to read as their polygons */
     gm_ctl.mood = 1;
