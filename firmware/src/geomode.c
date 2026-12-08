@@ -930,7 +930,8 @@ static struct {
     uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
     uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
     uint8_t freeze, flip, auto_on, seq_on, arp_mode;     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles) */
-    uint32_t slow_until, wiggle_until, last_hand, next_auto;
+    uint8_t env_mode;                                    /* ENV button: 0 off (family envelope), 1 staccato, 2 mid, 3 open */
+    uint32_t wiggle_until, last_hand, next_auto;
 } gm_ctl;
 static uint32_t gm_wob_amp(void)
 {
@@ -1110,6 +1111,74 @@ static void gm_loop_finish(void)                         /* barline cutoff: note
             uint32_t room = bar > gm_loop[i].t ? bar - gm_loop[i].t : 0u;
             gm_loop[i].len = (uint16_t)(room ? room : 1u);
         }
+}
+
+/* EDIT's stored sequence: a random walk on the quaver grid, written in
+ * the REC loop's own event shape (t/len in ms at the tempo now), so
+ * playback, SELECT scaling and the arpeggio all treat it like a hand's
+ * recording. Five to eight notes a bar, the first always on the
+ * downbeat, lengths of one to three quavers, an occasional harmony
+ * note a fifth (in keys) either way at the same instant. */
+static void gm_loop_randomize(void)
+{
+    static const int8_t GM_WALK[9] = {-4, -2, -1, -1, 0, 1, 1, 2, 4};
+    uint32_t bar = gm_loop_ms(), step = bar / 8u, slots[8], count, i, key, n = 0;
+    if (!step)
+        step = 1;
+    gm_rnd_s ^= fm1_ms ^ (fm1_ms << 13) ^ 0x9E3779B9u;   /* seed with the clock, so every press differs */
+    count = 5u + gm_rnd() % 4u;                          /* 5..8 notes */
+    slots[0] = 0;                                        /* the downbeat always sounds */
+    for (i = 0; i < 7u; i++)
+        slots[1u + i] = i + 1u;
+    for (i = 1u; i < count; i++) {                       /* shuffle slots 1..7, take the rest */
+        uint32_t j = i + gm_rnd() % (8u - i), tmp = slots[i];
+        slots[i] = slots[j];
+        slots[j] = tmp;
+    }
+    for (i = 1u; i < count; i++)                         /* ascending, like a recording */
+        while (i > 1u && slots[i] < slots[i - 1u]) {
+            uint32_t tmp = slots[i];
+            slots[i] = slots[i - 1u];
+            slots[i - 1u] = tmp;
+            i--;
+        }
+    key = 8u + gm_rnd() % 12u;                           /* start near the middle keys */
+    for (i = 0; i < count; i++) {
+        uint32_t slot = slots[i], len_slots = 1u, r = gm_rnd() % 10u, t = slot * step, len;
+        int32_t hk;
+        if (n)
+            key = (uint32_t)clamp((int32_t)key + GM_WALK[gm_rnd() % 9u], 0, 26);
+        if (key < 3u)                                    /* stay off the very bottom keys */
+            key += 2u;
+        if (key > 23u)
+            key -= 2u;
+        if (r >= 9u)
+            len_slots = 3u;
+        else if (r >= 6u)
+            len_slots = 2u;
+        if (len_slots > 8u - slot)
+            len_slots = 8u - slot;
+        len = len_slots * step;
+        if (len > 65535u)
+            len = 65535u;
+        gm_loop[n].t = (uint16_t)t;
+        gm_loop[n].len = (uint16_t)(len ? len : 1u);
+        gm_loop[n].k = (uint8_t)key;
+        n++;
+        if (gm_rnd() % 5u == 0u && n < GM_LOOP_MAX) {    /* now and then, a harmony note with it */
+            hk = (int32_t)key + ((gm_rnd() & 1u) ? 7 : -7);
+            hk = clamp(hk, 0, 26);
+            if (hk != (int32_t)key) {
+                gm_loop[n].t = (uint16_t)t;
+                gm_loop[n].len = (uint16_t)(len ? len : 1u);
+                gm_loop[n].k = (uint8_t)hk;
+                n++;
+            }
+        }
+    }
+    gm_loop_n = (uint8_t)n;
+    gm_loop_bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;        /* event times are ms at this tempo */
+    gm_loop_pos = 0;
 }
 
 static uint32_t gm_decay_ms(void)
@@ -2390,6 +2459,29 @@ void geomode_keys(uint32_t cur, uint32_t ch)
  * other's voices. Families: ROUND (sine, opened up), PLUCK (triangle,
  * the boot sound), TINE (FM6 tine EP: the bell's softer cousin, kept
  * for its difference from the other three), DREAM (soft pad). */
+static const uint8_t GM_FAM_ENV[4][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
+    {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u},
+};
+static const uint8_t GM_ENV_OVERRIDE[3][3] = {           /* ENV button's DEC SUS REL; the attack stays the family's */
+    {105u, 0u, 105u},                                    /* staccato: fast fall to silence, fast release */
+    {75u, 50u, 70u},                                     /* mid length */
+    {20u, 115u, 12u},                                    /* open: slow fall, high sustain, slow release */
+};
+static void gm_env_apply(void)                           /* write the ENV mode's DEC/SUS/REL (or the family's, when off) on every track */
+{
+    uint32_t i;
+    for (i = 0; i < 5u; i++) {
+        if (gm_ctl.env_mode >= 1u && gm_ctl.env_mode <= 3u) {
+            trk[i].p[P_DEC] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 1u][0];
+            trk[i].p[P_SUS] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 1u][1];
+            trk[i].p[P_REL] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 1u][2];
+        } else {
+            trk[i].p[P_DEC] = GM_FAM_ENV[gm_ctl.family % 4u][1];
+            trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 4u][2];
+            trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 4u][3];
+        }
+    }
+}
 static void gm_apply_family(uint32_t fam, uint32_t at_init)
 {
     static const uint8_t ENG[4] = {0u, 0u, 12u, 0u};     /* ANALOG, ANALOG, FM6, ANALOG */
@@ -2399,9 +2491,6 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
     static const uint8_t RES[4] = {14u, 0u, 0u, 0u};     /* a gentle presence peak for ROUND */
     static const uint8_t OMIX[4] = {20u, 0u, 0u, 0u};    /* ROUND: a whisper of the detuned second osc */
     static const uint8_t ODTN[4] = {5u, 0u, 0u, 0u};
-    static const uint8_t ENV[4][4] = {                   /* ATK DEC SUS REL */
-        {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u},
-    };
     uint32_t i;
     fam %= 4u;
     gm_ctl.family = (uint8_t)fam;
@@ -2423,10 +2512,10 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
             if (ODTN[fam])
                 t->p[P_E1] = ODTN[fam];
         }
-        t->p[P_ATK] = ENV[fam][0];
-        t->p[P_DEC] = ENV[fam][1];
-        t->p[P_SUS] = ENV[fam][2];
-        t->p[P_REL] = ENV[fam][3];
+        t->p[P_ATK] = GM_FAM_ENV[fam][0];
+        t->p[P_DEC] = GM_FAM_ENV[fam][1];
+        t->p[P_SUS] = GM_FAM_ENV[fam][2];
+        t->p[P_REL] = GM_FAM_ENV[fam][3];
         t->p[P_LEVEL] = 100;
         gm_fxbase[i][0] = 6u;                            /* DIST */
         gm_fxbase[i][1] = 12u;                           /* CHOR (the fixed jelly amount adds to this) */
@@ -2444,6 +2533,7 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
         trk[4].p[P_E4] = (int16_t)(trk[4].p[P_E4] * 55 / 100);
     else
         trk[4].p[P_E2] = (int16_t)clamp(trk[4].p[P_E2] - 24, -64, 63);
+    gm_env_apply();                                      /* an ENV override rides on the new family too */
 }
 
 static void gm_knobs(void)
@@ -2637,11 +2727,14 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 gm[i].scv += 60;
         /* silent: SCL only changes what the keys will play, it plays nothing itself */
     }
-    if ((p >> panel.btn[B_ENV]) & 1u) {                 /* slow motion for a few seconds */
-        gm_ctl.slow_until = now + 3000u;
-        gm_blip_play(4u, 60u, 66u, 200u);
+    if ((p >> panel.btn[B_ENV]) & 1u) {                 /* ENV: cycle the note envelope — staccato, mid, open, then the family's own again */
+        static const char *const ENV_WORD[4] = {"OFF", "SHORT", "MID", "OPEN"};
+        gm_ctl.env_mode = (uint8_t)((gm_ctl.env_mode + 1u) % 4u);
+        gm_env_apply();
+        gm_say(ENV_WORD[gm_ctl.env_mode]);
+        gm_blip_play(4u, 56u + gm_ctl.env_mode * 8u, 62u, 180u);
     }
-    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked dry/wet sweep over the active FX effect (one bar per sweep) */
+    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked dry/wet sweep over the active FX effect (two sweeps a bar) */
         gm_lfo_on = gm_lfo_on ? 0u : 1u;
         gm_say(gm_lfo_on ? "LFO" : "OFF");
         gm_blip_play(4u, gm_lfo_on ? 84u : 64u, 60u, 140u);
@@ -2683,8 +2776,20 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 }
             }
     }
-    if ((p >> panel.btn[B_EDIT]) & 1u) {                /* one more blob, any colour */
-        gm_trigger((uint32_t)(gm_rnd() % 27u), 0, 0);
+    if ((p >> panel.btn[B_EDIT]) & 1u) {                /* EDIT: throw a fresh random sequence into the REC loop and play it from the top */
+        uint32_t z;
+        gm_loop_randomize();
+        if (gm_arp_prev && !gm_frozen_pitch(gm_arp_prev))   /* the arpeggio was working the old sequence: release its lanes */
+            gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
+        gm_arp_prev = 0;
+        for (z = 0; z < 3u; z++)
+            if (gm_arp_prevz[z]) { gm_q_off(&trk[z], (uint8_t)gm_arp_prevz[z]); gm_arp_prevz[z] = 0; }
+        gm_loop_state = 2u;
+        gm_loop_start = now;
+        gm_loop_pos = 0;
+        gm_loop_next = gm_loop_start + gm_loop_at(0u);
+        gm_say("EDIT");
+        gm_blip_play(4u, 76u, 60u, 140u);
     }
     if ((p >> panel.btn[B_HOME]) & 1u) {                /* HOME: stop every active note, clear the loop. Nothing else. */
         for (i = 0; i < 27u; i++) {
@@ -2771,6 +2876,8 @@ static void gm_leds(void)
         led_put(nl, panel.btn[B_ARP], 1);
     if (gm_lfo_on)
         led_put(nl, panel.btn[B_LFO], 1);
+    if (gm_ctl.env_mode)
+        led_put(nl, panel.btn[B_ENV], 1);
     if (gm_ctl.freeze)
         led_put(nl, panel.btn[B_SAVE], 1);
     for (i = 0; i < NS; i++) {
@@ -2958,7 +3065,7 @@ int geomode_frame(void)
         gm_blip.on = 0;
     }
     if (dt) {                                            /* no millisecond passed: nothing time-based can move, spring or spin — skip the physics pass (corners included) instead of recomputing it every main-loop spin */
-        uint32_t mdt = (now < gm_ctl.slow_until) ? dt / 3u + 1u : dt;
+        uint32_t mdt = dt;
         uint32_t orb_base = (now >> 6) & 255u, orb_n = 0, orb_used = 0;   /* carousel ring phase, ~16 s a turn */
         if (gm_ctl.mood == 0u) {
             uint32_t j;

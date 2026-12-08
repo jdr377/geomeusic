@@ -244,8 +244,13 @@ low-pass cutoff and the vowel's three formants across their whole ranges
 and pushes depths past their designed points, so the low-pass
 can pass or swallow everything and the formants walk i-e-a-o-u as
 they sharpen), SCL steps to the next
-scale like KNOB 1 (it used to flip the world; that trick is gone), ENV is three
-seconds of slow motion, LFO toggles a tempo-locked (one bar, triangle)
+scale like KNOB 1 (it used to flip the world; that trick is gone), ENV cycles
+the note envelope's DEC/SUS/REL (the attack stays the family's): SHORT
+staccato {105, 0, 105}, MID {75, 50, 70}, OPEN {20, 115, 12}, then OFF
+restores the family's own (`GM_ENV_OVERRIDE` beside `GM_FAM_ENV` in
+geomode.c; `gm_env_apply()` writes it to every track at once, so notes
+already ringing bend with the switch), LFO toggles a tempo-locked (two
+sweeps a bar, triangle)
 dry/wet LFO over the active FX effect between per-effect low/high
 shares (LOW 25-100%, vowel 30-100%, distortion 25-100%, stutter
 20-100%, phaser/flutter/crush 0-100%; `GM_LFO_LO/HI` in fx.c),
@@ -259,7 +264,12 @@ half volume, so they keep ringing on their own layer after you let go
 wall retriggers rest on them too, and sparkle blips never start — or
 release — on a frozen pitch) — while polygons carry on moving and
 spawning as usual; its HOLD/GO words say which way it went; releasing
-SAVE stops the held notes, HOME stops them too), EDIT drops a random blob, HOME stops every
+SAVE stops the held notes, HOME stops them too), EDIT writes a fresh
+random sequence into the REC loop (`gm_loop_randomize()`: 5 to 8 notes
+on the quaver grid, a random walk near the middle keys, lengths of one
+to three quavers, now and then a harmony note) and restarts the loop
+from the top, so pressing it while the loop plays replaces the sequence
+outright, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and
@@ -269,7 +279,8 @@ held at the barline is cut there by `gm_loop_finish()`, and playback
 gates are clamped to the bar's remainder; auto blobs are
 never recorded into it),
 and OCT-/OCT+ transpose by two semitones with a squash so the change is visible.
-Buttons say no word, except SCL, which says the scale name like KNOB 1 does.
+Buttons that pick a mode say its word (FX, SCL, ARP, ENV, LFO, GLO, SAVE
+and EDIT do); PLAY, REC, SEQ, HOME and the OCT buttons stay silent.
 Saying a word clears the bottom cells' signatures so they repaint at once, and
 so does the word expiring, which leaves no ghost.
 

@@ -16,6 +16,14 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.14 · Elephant · December 8, 2026
+
+- ENV cycles the note envelope now: SHORT (staccato), MID, OPEN (long notes), then OFF for the sound's own
+  envelope. The three sets of values live in `GM_ENV_OVERRIDE` in geomode.c.
+- EDIT throws a fresh random sequence into the REC loop and plays it from the top. Press it again while the
+  loop plays and you get a new one.
+- The LFO sweep runs twice as fast: two sweeps a bar instead of one.
+
 ## 5.13 · Elephant · December 8, 2026
 
 - The LFO button now sweeps the active effect's dry/wet mix on the tempo grid (one bar per sweep, triangle),

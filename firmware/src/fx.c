@@ -526,7 +526,7 @@ static int16_t GM_VF1[3], GM_VF2[3], GM_VF3[3];          /* the vowel filter's F
 static int16_t gm_vb_buf[2][1024] __attribute__((section(".pool")));
 static struct {
     int32_t lp_a, ph_a, vb_a, di_a, cb_a, cr_a, st_a;  /* shares, Q15 */
-    int32_t lfo_t;                                       /* LFO triangle position, Q15 0..32767, one bar per sweep (gm_lfo_update) */
+    int32_t lfo_t;                                       /* LFO triangle position, Q15 0..32767, half a bar per sweep (gm_lfo_update) */
     uint32_t st_cnt, st_step;                          /* stutter saw: samples into the step, its length */
     uint32_t st_g16, st_dec;                           /* .. the saw gain (Q16 of Q15) and its per-sample fall */
     int32_t lpz[6];                                      /* the low-pass filter states: dry L ic1 ic2, R ic1 ic2, wet (mono) ic1 ic2 */
@@ -544,9 +544,9 @@ static void gmfx_glide_to(int32_t *a, int32_t t)
  * trough still colours, the rest sweep full. */
 static const int16_t GM_LFO_LO[8] = {0, 8192, 0, 0, 8192, 9830, 0, 6554};
 static const int16_t GM_LFO_HI[8] = {0, 32767, 32767, 32767, 32767, 32767, 32767, 32767};
-static void gm_lfo_update(void)                        /* once per block: triangle on the tempo grid, one bar per sweep */
+static void gm_lfo_update(void)                        /* once per block: triangle on the tempo grid, two sweeps a bar */
 {
-    uint32_t bpm = gm_bpm_pub ? gm_bpm_pub : 120u, bar = 240000u / bpm, ph;
+    uint32_t bpm = gm_bpm_pub ? gm_bpm_pub : 120u, bar = 120000u / bpm, ph;
     if (!bar) { gmfx.lfo_t = 32767; return; }
     ph = fm1_ms % bar;
     gmfx.lfo_t = (int32_t)(ph * 2u < bar ? (ph * 65534u / bar) : ((bar - ph) * 65534u / bar));
