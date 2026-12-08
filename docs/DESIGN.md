@@ -363,7 +363,8 @@ palette index of the colour register that bore it (register mod 21
 into `GM_PAL`, the one table for sheet, scope and paints alike), so a
 new colour settles in from the bottom and takes over the sheet row by
 row. The first FX tap pre-rolls 110 steps so the sheet starts
-patterned; later FX taps keep every row and colour and change only
+patterned, in the current palette's red (the register parks on the red
+paint's entry); later FX taps keep every row and colour and change only
 the effect (and the ink of rows yet unborn); the eighth tap is NONE —
 plain black sheet, no effect, the CA stops ticking — and the tap after
 that brings the kept sheet back whole; KNOB 1 at zero also turns any

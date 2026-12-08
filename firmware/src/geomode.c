@@ -424,6 +424,8 @@ static void gm_ca_fill(uint32_t mode)                    /* a fresh sheet: one s
     if (mode < 1u || mode > 7u)
         return;
     gm_ca_rule = GM_CA_RULE[mode - 1u];                  /* the dial starts at this mode's preset rule */
+    if (!gm_ca_init)
+        gm_ca_reg = gm_paint_pal[0];                     /* the first sheet opens in this palette's red, and new rows keep it until the next FX tap steps the register */
     gm_ca_init = 1;
     if (mode == 6u) {                                    /* rule 45: a fresh random seed every tap */
         for (i = 0; i < GM_CA_WORDS; i++)

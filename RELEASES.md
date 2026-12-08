@@ -16,6 +16,10 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.20 · Elephant · December 8, 2026
+
+- The first cellular sheet opens in the palette's red now (rule 110), whichever way CA is woken.
+
 ## 5.19 · Elephant · December 8, 2026
 
 - SHORT on PLUCK and DREAM gets a longer fall and more sustain (55/30/55 and 70/35/60). ROUND and TINE keep theirs.
