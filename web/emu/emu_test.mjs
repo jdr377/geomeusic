@@ -26,9 +26,9 @@ async function device(saved) {
   ex._initialize();
   ex.web_nor_erase();
   if (saved) restoreSectors(new Uint8Array(mem.buffer, ex.web_nor(), ex.web_nor_size()), saved);
+  if (ex.web_geomode) ex.web_geomode(0);         // Paint Blobs off before boot: these checks are not the toy's
   ex.web_boot();
   if (ex.web_kid) ex.web_kid(0);                 // these checks are the full Felucca's: Rainbow mode off
-  if (ex.web_geomode) ex.web_geomode(0);         // and Paint Blobs off: these checks are not the toy's
   const d = { ex, mem, peak: 0, sig: 0, rec: false, frames: 0, kept: [] };
   d.render = (ms) => {
     const n = Math.round(ms * 44.1);

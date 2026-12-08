@@ -264,7 +264,8 @@ static void web_power_on(void)
     fm1_adc_init();
     panel_init();
     felucca_init();
-    geomode_init();                       /* main.c: the five layers and their sounds */
+    if (geomode_on)
+        geomode_init();                   /* main.c: the five layers and their sounds (main.c runs it flat out: on the unit geomode_on is 1) */
     master_boot();                        /* main.c (#137): the pot's level from the first block */
     kb_boot_hold = 1;                     /* main.c (#137): the keys silent under the splash */
     audio_init();
@@ -284,7 +285,8 @@ static void web_frame(void)
         song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
     master_poll();
     kid_master();
-    geomode_master();                     /* main.c: hardware-default master/limiter (no cap) */
+    if (geomode_on)
+        geomode_master();                 /* main.c: hardware-default master/limiter (no cap) */
     if (web_boost != 4096u)                    /* (a test: the level raised after the cap, as an effect might) */
         song.master_q12 = (uint32_t)(((uint64_t)song.master_q12 * web_boost) >> 12);
     felucca_dbg.ui_frames++;
@@ -572,7 +574,7 @@ EXPORT void web_kid(uint32_t on)               /* Rainbow mode off (the tests: t
             kid.on = 0;
     }
 }
-EXPORT void web_geomode(uint32_t on)           /* Paint Blobs off, as web_kid (the tests above are not the toy's) */
+EXPORT void web_geomode(uint32_t on)           /* Paint Blobs off, as web_kid: call it before web_boot and geomode_init never re-voices the tracks (the tests above are not the toy's) */
 {
     geomode_on = on ? 1u : 0u;
 }
