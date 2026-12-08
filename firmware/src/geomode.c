@@ -2470,10 +2470,13 @@ static const uint8_t GM_FAM_ENV[4][4] = {                /* ATK DEC SUS REL, per
 static const uint8_t GM_ENV_OVERRIDE[3][3] = {           /* ENV button's DEC SUS REL; the attack stays the family's.
                                                         * DEC/REL are times (tools/gen_tables.py: index 0 = 1 ms, 127 = 10 s
                                                         * nominal): DEC is the ms to settle to SUS, REL the ms release tail */
-    {0u, 0u, 0u},                                        /* SHORT: absolutely staccato (1 ms fall to silence, 1 ms release) */
+    {24u, 18u, 40u},                                     /* SHORT: ~7 ms settle to 14%, ~19 ms release (a brief ping, not a click) */
     {60u, 55u, 88u},                                     /* MID: ~80 ms settle to 43%, ~0.6 s release */
     {105u, 115u, 127u},                                  /* OPEN: slow settle to 90%, 10 s release */
 };
+/* TINE is FM6 (ownenv): the track ADSR does nothing there, the patch's operator envelopes rule.
+ * P_E4 is FM6's MEG macro; in geomode fm6_sync shifts every operator's rates by it (eng_fm6.c). */
+static const int8_t GM_ENV_MEG[4] = {0, -64, -24, 63};   /* off, SHORT (rates +40), MID (+15), OPEN (-39) */
 static void gm_env_apply(void)                           /* write the ENV mode's DEC/SUS/REL (or the family's, when off) on every track */
 {
     uint32_t i;
@@ -2487,6 +2490,8 @@ static void gm_env_apply(void)                           /* write the ENV mode's
             trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 4u][2];
             trk[i].p[P_REL] = GM_FAM_ENV[gm_ctl.family % 4u][3];
         }
+        if (gm_ctl.family == 2u)                         /* TINE (FM6): bend the patch envelopes instead (see GM_ENV_MEG) */
+            trk[i].p[P_E4] = GM_ENV_MEG[gm_ctl.env_mode & 3u];
     }
 }
 static void gm_apply_family(uint32_t fam, uint32_t at_init)
@@ -2600,7 +2605,6 @@ static void gm_knobs(void)
         for (i = 0; i < (int32_t)NS; i++)
             if (gm[i].live)
                 gm[i].scv += 110;                       /* every blob pops when the sound changes */
-        gm_blip_play(4u, 84u, 60u, 180u);
         {
             static const char *const FAM_WORD[4] = {"ROUND", "PLUCK", "TINE", "DREAM"};
             gm_say(FAM_WORD[gm_ctl.family]);
@@ -2612,6 +2616,13 @@ static void gm_knobs(void)
         gm_bar_val = gm_fx_int;                          /* no word for intensity: the little bar shows it */
         gm_bar_until = gm_now + 1500u;
         gm_word_invalidate();
+        if (!gm_fx_mode) {                             /* effects off: twisting the dry/wet switches the first effect on */
+            gm_fx_mode = 1u;                           /* (LOW, with its sheet; cycling FX back to NONE turns it off) */
+            if (!gm_ca_init)
+                gm_ca_fill(1u);
+            else
+                gm_dirty_all = 1;
+        }
     }
     d = panel_enc(EN_K2);                            /* KNOB 2: echo = how much delay + reverb wet signal */
     if (d) {
@@ -2663,7 +2674,9 @@ static void gm_knobs(void)
 }
 
 /* every button does one obvious trick: poke a button, watch the blobs
- * answer. Buttons say no word; only knob turns do. */
+ * answer. Buttons say a word where a mode needs naming, and none of them
+ * sounds a note of its own (the SEQ kick is the music; SAVE's chord is the
+ * player's own notes held). */
 static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
 {
     uint32_t i;
@@ -2702,21 +2715,17 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         static const char *const ARP_WORD[5] = {"OFF", "UP", "DN", "UPDN", "RND"};
         gm_ctl.arp_mode = (uint8_t)((gm_ctl.arp_mode + 1u) % 5u);
         gm_say(ARP_WORD[gm_ctl.arp_mode]);
-        if (gm_ctl.arp_mode)
-            gm_blip_play(4u, 68u + gm_ctl.arp_mode * 4u, 60u, 140u);
-        else {
+        if (!gm_ctl.arp_mode) {                           /* turning it off releases its lanes */
             uint32_t z;
             if (gm_arp_prev) { gm_q_off(&trk[4], (uint8_t)gm_arp_prev); gm_arp_prev = 0; }
             for (z = 0; z < 3u; z++)
                 if (gm_arp_prevz[z]) { gm_q_off(&trk[z], (uint8_t)gm_arp_prevz[z]); gm_arp_prevz[z] = 0; }
-            gm_blip_play(4u, 64u, 60u, 140u);
         }
     }
     if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: a 707-style kick on every beat, tempo-locked */
         gm_ctl.seq_on = gm_ctl.seq_on ? 0u : 1u;         /* (the due time is published every frame, below) */
     }
     if ((p >> panel.btn[B_FX]) & 1u) {                  /* next cellular sheet, with its fixed effect (fx.c); the eighth tap is none */
-        static const uint8_t NOTE[7] = {60u, 62u, 64u, 67u, 69u, 72u, 74u};
         static const char *const FX_WORD[8] = {"NONE", "LOW", "SPIN", "SLOP", "DIRT", "VOWEL", "CRUNCH", "STUTTER"};
         uint32_t prev_mode = gm_fx_mode;
         gm_fx_mode = (uint8_t)((gm_fx_mode + 1u) % 8u); /* cycles 1..7, then none (0), then round again */
@@ -2726,12 +2735,10 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 gm_ca_fill(gm_fx_mode);                  /* later taps keep every row on screen */
             else if (!prev_mode)
                 gm_dirty_all = 1;                        /* sheet back from none: repaint it whole */
-            gm_blip_play(4u, NOTE[gm_fx_mode - 1u], 70u, 180u);
         } else {                                         /* none: plain black sheet, no effect, CA stops (a rule-dial wake ends here too) */
             gm_ca_on = 0;
             memset(gm_sig, 0, sizeof gm_sig);
             gm_dirty_all = 1;
-            gm_blip_play(4u, 48u, 50u, 120u);
         }
         gm_say(FX_WORD[gm_fx_mode]);                     /* name the effect you just got */
     }
@@ -2748,22 +2755,19 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_ctl.env_mode = (uint8_t)((gm_ctl.env_mode + 1u) % 4u);
         gm_env_apply();
         gm_say(ENV_WORD[gm_ctl.env_mode]);
-        gm_blip_play(4u, 56u + gm_ctl.env_mode * 8u, 62u, 180u);
     }
     if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked dry/wet sweep over the active FX effect (two sweeps a bar) */
         gm_lfo_on = gm_lfo_on ? 0u : 1u;
         gm_say(gm_lfo_on ? "LFO" : "OFF");
-        gm_blip_play(4u, gm_lfo_on ? 84u : 64u, 60u, 140u);
     }
     if ((p >> panel.btn[B_GLO]) & 1u) {                 /* GLO: hot-swap the colour scheme */
         gm_scheme_apply(gm_scheme_idx + 1u);
         gm_say(GM_SCHEMES[gm_scheme_idx].word);
-        gm_blip_play(4u, 69u, 60u, 140u);
     }
     if ((p >> panel.btn[B_SAVE]) & 1u) {                /* freeze / go: snap to full size first, so nothing shrinks */
         gm_ctl.freeze = gm_ctl.freeze ? 0u : 1u;
         if (gm_ctl.freeze) {
-            gm_say("HOLD"); gm_blip_play(4u, 72u, 60u, 160u);
+            gm_say("HOLD");
             for (i = 0; i < 27u; i++)                    /* freeze the chord: pitches held now keep ringing after hands leave (arp can work through them) */
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
@@ -2774,7 +2778,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 }
             gm_protect_refresh();
         } else {
-            gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u);
+            gm_say("GO");
             for (i = 0; i < 27u; i++)                    /* release the frozen chord from its layer (a hand still holding the pitch keeps its own direct note) */
                 if (gm_hold_note[i]) {
                     gm_q_off(&trk[4], gm_hold_note[i]);
@@ -2805,7 +2809,6 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_loop_pos = 0;
         gm_loop_next = gm_loop_start + gm_loop_at(0u);
         gm_say("EDIT");
-        gm_blip_play(4u, 76u, 60u, 140u);
     }
     if ((p >> panel.btn[B_HOME]) & 1u) {                /* HOME: stop every active note, clear the loop. Nothing else. */
         for (i = 0; i < 27u; i++) {

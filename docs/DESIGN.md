@@ -184,9 +184,10 @@ in-between word:
   the fill between them proportional to the intensity;
   96 = as designed; the filters ride at full share across their whole
   cutoff range with resonance linked inversely below 70%, the rest fade
-  to still at 0 and push past designed at 127). Shapes are
-  locked at the smallest size (40% of the base radii; the size knob is
-  retired at the player's request).
+  to still at 0 and push past designed at 127). Twisting it while the FX
+  mode is off switches the first effect (LOW) on, so the dial never does
+  nothing. Shapes are locked at the smallest size (40% of the base radii;
+  the size knob is retired at the player's request).
 - KNOB 2: echo (wet delay + reverb level): QUIET, ECHO, ECHO!.
 - KNOB 3: the cellular rule dial
   (0..255, starting at the FX mode's preset; the word shows the number,
@@ -250,10 +251,12 @@ they sharpen), SCL steps to the next
 scale (it used to flip the world; that trick is gone), ENV cycles
 the note envelope's DEC/SUS/REL (the attack stays the family's; DEC and
 REL are times, index 0 = 1 ms to 127 = 10 s): SHORT
-staccato {0, 0, 0}, MID {60, 55, 88}, OPEN {105, 115, 127}, then OFF
+staccato {24, 18, 40}, MID {60, 55, 88}, OPEN {105, 115, 127}, then OFF
 restores the family's own (`GM_ENV_OVERRIDE` beside `GM_FAM_ENV` in
 geomode.c; `gm_env_apply()` writes it to every track at once, so notes
-already ringing bend with the switch), LFO toggles a tempo-locked (two
+already ringing bend with the switch; TINE is FM6, whose patch envelopes
+ignore the track ADSR, so there the mode rides the MEG macro instead —
+`GM_ENV_MEG` shifts every operator's rates in `fm6_sync`), LFO toggles a tempo-locked (two
 sweeps a bar, triangle)
 dry/wet LFO over the active FX effect between per-effect low/high
 shares (LOW 25-100%, vowel 30-100%, distortion 25-100%, stutter

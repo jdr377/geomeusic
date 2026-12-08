@@ -276,6 +276,11 @@ static void fm6_sync(const track_t *t)
             if ((car >> ki) & 1u) {                          /* carriers 0, +1, -1, +2, -2, +3 steps apart */
                 static const int8_t SPREAD[6] = {0, 1, -1, 2, -2, 3};
                 fm6_eff[tr].dt[ki] = SPREAD[n++] * step;
+                if (GEO_ON()) {                              /* Paint Blobs' ENV rides MEG on the carriers too: their
+                                                              * envelopes are the audible decay/release (gm_env_apply) */
+                    for (j = 0; j < 4u; j++)
+                        op[FP_R1 + j] = (uint8_t)clamp(op[FP_R1 + j] - meg, 0, 99);
+                }
                 continue;
             }
             if (!op[FP_MODE])

@@ -16,6 +16,14 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.16 · Elephant · December 8, 2026
+
+- SHORT was too short at 0/0/0. It is 24/18/40 now: a brief ping with a little body left.
+- TINE heard none of ENV before, because FM6's patch envelopes ignore the track ADSR. The mode rides the
+  MEG macro there now, shifting every operator's rates.
+- With the effects off, twisting KNOB 1 switches LOW on, so the dry/wet dial never does nothing either.
+- Buttons make no sound of their own any more. The little feedback blips are gone; blobs still sparkle when they meet.
+
 ## 5.15 · Elephant · December 8, 2026
 
 - The knobs swapped jobs: KNOB 1 is the effect's dry/wet, KNOB 2 echo, KNOB 3 the cellular rule and KNOB 4 the key.
