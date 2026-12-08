@@ -218,7 +218,8 @@ at full velocity, one note per quaver on the ticker grid, the ARP light
 on while it runs (held/frozen/poke steps ride the background track at
 55 as a quiet layer, one at a time, each with its blob, stepping pitch
 by pitch from the last note played so hands joining or leaving the set
-never restart the pattern; wall bounces
+never restart the pattern, and resting on any pitch already ringing
+from a hand or the frozen chord instead of doubling it; wall bounces
 never come through `gm_trigger`, so they still sound on their own),
 SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a

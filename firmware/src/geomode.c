@@ -2168,6 +2168,20 @@ static void gm_arp_step(void)
     n = pitches[idx];
     gm_arp_last = n;
     li = kk / 9u;
+    {   /* already ringing from a hand or the frozen chord? the arp rests on it (the pattern still advances, and its own lane releases the last note) */
+        uint32_t bi;
+        int active = gm_note_held(n);
+        for (bi = 0; bi < 27u && !active; bi++)
+            if (gm_hold_note[bi] == n)
+                active = 1;
+        if (active) {
+            if (gm_arp_prev && !(gm_blip.on && gm_blip.note == gm_arp_prev)) {
+                gm_q_off(&trk[4], (uint8_t)gm_arp_prev);
+                gm_arp_prev = 0;
+            }
+            return;
+        }
+    }
     if (kinds[idx]) {                                              /* a loop note: performed on its own track at loop velocity */
         vel = 100u;
         if (gm_arp_prevz[li] && gm_arp_prevz[li] != n)
