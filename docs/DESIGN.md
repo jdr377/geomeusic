@@ -412,6 +412,14 @@ emulator's fast JIT mode is not evidence either way: its loop skipper
 jumps idle polls in large steps and its bench instruction total counts
 requested chunks, not executed work.
 
+Two transition bugs came out of the hardware test of that round: leaving
+NONE now shrinks its oversize centre blob back to normal size (and gives
+it a bounce velocity), and entering BOUNCE from CAROUSEL gives
+carried-over blobs a velocity (carousel zeroes vx and vy every frame, so
+they sat still forever). Movement also accumulates its sub-step
+remainders now (`fx`/`fy` in `gm_shape_t`), so slow blobs drift at any
+turn cadence instead of truncating to a standstill on 1 ms turns.
+
 ## Trying it
 
 Build as in the README, then:

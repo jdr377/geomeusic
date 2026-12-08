@@ -236,6 +236,7 @@ typedef struct {
     int32_t ymin, ymax;                                    /* vertex Y range (Q4), refreshed by gm_corners: the rasteriser skips whole rows outside it */
     int32_t xmin, xmax;                                    /* vertex X range (Q4), for the paint's dirty columns */
     int32_t sc, scv;                                     /* jelly spring scale, Q8 (256 = true size) */
+    int16_t fx, fy;                                      /* movement fractions: the sub-step remainders of vx/vy * mdt / 16, kept so slow blobs move at any turn cadence */
     int32_t orb;                                         /* carousel orbit angle, 1/256 turns */
     uint32_t born, hit, tap_off, touch, trail, life;    /* life: ms from full opacity to gone */
     uint16_t op;                                         /* opacity, Q8: 255 << 8 at birth */
@@ -2296,6 +2297,7 @@ static void gm_knobs(void)
     d = panel_enc(EN_ALGO);                          /* world: float / bounce / none */
     if (d) {
         int32_t m = (int32_t)gm_ctl.mood + d;
+        uint8_t was_none = gm_ctl.mood == 2u;
         gm_ctl.mood = (uint8_t)((m % 3 + 3) % 3);
         gm_set_bg(GM_MOOD_BG[gm_ctl.mood]);
         for (i = 0; i < (int32_t)NS; i++)
@@ -2306,6 +2308,18 @@ static void gm_knobs(void)
         if (gm_ctl.mood == 2u)                         /* none starts empty: one centre shape at a time */
             for (i = 0; i < (int32_t)NS; i++)
                 gm_release_shape((uint32_t)i);
+        if (was_none && gm_ctl.mood != 2u)             /* leaving none: its centre blob was spawned oversize and still — shrink it to a normal blob */
+            for (i = 0; i < (int32_t)NS; i++)
+                if (gm[i].live)
+                    gm[i].rad = (int32_t)((uint32_t)GM_RADU(gm[i].paint) * (uint32_t)gm_ctl.size / 100u);
+        if (gm_ctl.mood == 1u)                         /* entering bounce: carousel zeroes velocities every frame, so blobs carried over would sit still forever — give the still ones a spawn velocity */
+            for (i = 0; i < (int32_t)NS; i++)
+                if (gm[i].live && !gm[i].vx && !gm[i].vy) {
+                    int32_t tx, ty, tvx, tvy;
+                    gm_key_pos(0, &tx, &ty, &tvx, &tvy);
+                    gm[i].vx = tvx;
+                    gm[i].vy = tvy;
+                }
         memset(gm_sig, 0, sizeof gm_sig);               /* the sheet changed: repaint every cell */
         gm_dirty_all = 1;
         {
@@ -2808,8 +2822,9 @@ int geomode_frame(void)
                         l->vy = 0;
                     }
                 }
-                l->x += l->vx * (int32_t)mdt / 16;
-                l->y += l->vy * (int32_t)mdt / 16;
+                { int32_t ax = l->fx + l->vx * (int32_t)mdt, ay = l->fy + l->vy * (int32_t)mdt;
+                  l->x += ax / 16; l->fx = (int16_t)(ax % 16);
+                  l->y += ay / 16; l->fy = (int16_t)(ay % 16); }
                 {
                     int32_t er = l->rad * (256 + (l->sc - 256) / 2) >> 8;   /* halfway to the bloated size */
                     int32_t lo = er + 4, hi = GMX - er - 4, hit = 0;

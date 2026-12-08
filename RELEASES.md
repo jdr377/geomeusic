@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.3 · Elephant · December 8, 2026
+
+- Two stuck-polygon bugs fixed: leaving NONE shrinks its big centre shape back to normal size, and switching
+  from CAROUSEL to BOUNCE gives the shapes still on the ring a velocity again (carousel zeroes theirs every
+  frame, so they sat still forever). Slow shapes keep their movement fractions now, so they drift properly
+  at any frame pacing.
+
 ## 5.2 · Elephant · December 8, 2026
 
 - Paint Blobs runs faster in a full field: the screen wire runs at 30 MHz instead of 12, painted cells survive
