@@ -133,6 +133,12 @@ static const uint8_t GM_PAL_DUST[GM_PAL_N][3] = {
     {42u, 27u, 38u},      /* 22 #2a1b26 */
     {0u, 0u, 0u},         /* 23 #000000 */
 };
+static const uint8_t GM_PAL_BW[GM_PAL_N][3] = {          /* pure black and white, nothing else (cycle length 2) */
+    {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u},
+    {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u},
+    {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u},
+    {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u}, {0u, 0u, 0u}, {255u, 255u, 255u},
+};
 /* a scheme: its table, cycle length, paint entries (red, yellow, blue,
  * orange, green, purple, mud), the cross's entry, and its said word */
 typedef struct {
@@ -141,10 +147,11 @@ typedef struct {
     uint8_t paints[GM_NPAINT];
     const char *word;
 } gm_scheme_t;
-static const gm_scheme_t GM_SCHEMES[3] = {
+static const gm_scheme_t GM_SCHEMES[4] = {
     {GM_PAL_EARTH, 21u, 0u, {5u, 1u, 17u, 2u, 20u, 13u, 3u}, "EARTH"},
     {GM_PAL_NEON, 20u, 2u, {17u, 11u, 13u, 6u, 10u, 19u, 16u}, "NEON"},
     {GM_PAL_DUST, 20u, 0u, {8u, 6u, 12u, 7u, 15u, 13u, 19u}, "DUST"},
+    {GM_PAL_BW, 2u, 1u, {1u, 0u, 1u, 0u, 1u, 0u, 1u}, "BW"},
 };
 static const uint8_t (*gm_pal_base)[3] = GM_PAL_EARTH;   /* the current scheme's table */
 static uint32_t gm_pal_use = 21u, gm_scheme_idx, gm_cross_idx;
@@ -355,7 +362,7 @@ static void gm_pal_cache_init(void)
     for (idx = 0; idx < gm_pal_use; idx++) {
         for (k = 0; k < 3u; k++) {
             gm_pal_rgb[idx][1][k] = gm_pal_base[idx][k];
-            gm_pal_rgb[idx][0][k] = (uint8_t)(((uint32_t)gm_pal_base[idx][k] * 51u) >> 8);   /* dead: a fifth of live */
+            gm_pal_rgb[idx][0][k] = gm_pal_use == 2u ? 0u : (uint8_t)(((uint32_t)gm_pal_base[idx][k] * 51u) >> 8);   /* dead: a fifth of live (BW: pure black, no greys) */
         }
         gm_pal565s[idx][1] = swap16(GM_RGB(gm_pal_rgb[idx][1][0], gm_pal_rgb[idx][1][1], gm_pal_rgb[idx][1][2]));
         gm_pal565s[idx][0] = swap16(GM_RGB(gm_pal_rgb[idx][0][0], gm_pal_rgb[idx][0][1], gm_pal_rgb[idx][0][2]));
@@ -372,10 +379,10 @@ static void gm_pal_cache_init(void)
     gm_paint565s[7] = swap16(GM_RGB(gm_pal_base[gm_cross_idx][0], gm_pal_base[gm_cross_idx][1], gm_pal_base[gm_cross_idx][2]));   /* the cross */
     for (cls = 0; cls < 3u; cls++)
         for (p = 0; p < 6u; p++) {
-            uint32_t e = gm_paint_pal[p];
-            gm_ticker565s[cls][p] = swap16(GM_RGB((uint32_t)gm_pal_base[e][0] * TICK_PCT[cls] / 100u,
-                                                  (uint32_t)gm_pal_base[e][1] * TICK_PCT[cls] / 100u,
-                                                  (uint32_t)gm_pal_base[e][2] * TICK_PCT[cls] / 100u));
+            uint32_t e = gm_paint_pal[p], tp = gm_pal_use == 2u ? 100u : TICK_PCT[cls];   /* BW ticket squares: full black/white, no dim greys */
+            gm_ticker565s[cls][p] = swap16(GM_RGB((uint32_t)gm_pal_base[e][0] * tp / 100u,
+                                                  (uint32_t)gm_pal_base[e][1] * tp / 100u,
+                                                  (uint32_t)gm_pal_base[e][2] * tp / 100u));
         }
 }
 /* hot-swap the colour scheme (GLO button): rebuild every packed cache
@@ -384,7 +391,7 @@ static void gm_pal_cache_init(void)
 static void gm_scheme_apply(uint32_t idx)
 {
     uint32_t y, p;
-    gm_scheme_idx = idx % 3u;
+    gm_scheme_idx = idx % 4u;
     gm_pal_base = GM_SCHEMES[gm_scheme_idx].pal;
     gm_pal_use = GM_SCHEMES[gm_scheme_idx].use;
     gm_cross_idx = GM_SCHEMES[gm_scheme_idx].cross;
@@ -444,7 +451,7 @@ static void gm_ca_fill(uint32_t mode)                    /* a fresh sheet: one s
     }
     gm_ca_head = 0;                                      /* the fill writes storage in screen order */
     for (y = 0; y < GH; y++) {
-        gm_ca_col[y] = (uint8_t)(gm_ca_reg % gm_pal_use);   /* the whole fresh sheet takes the pattern's colour */
+        gm_ca_col[y] = (uint8_t)(gm_pal_use == 2u ? 1u : gm_ca_reg % gm_pal_use);   /* the whole fresh sheet takes the pattern's colour (BW cycle: always white, entry 0 is black) */
         for (i = 0; i < GM_CA_WORDS; i++)
             gm_ca[y][i] = cur[i];
         gm_ca_step(cur, nxt, gm_ca_rule);
@@ -467,7 +474,7 @@ static void gm_ca_advance(void)                          /* one grid step: the b
        only where the pattern under it actually changed. */
     for (i = 0; i < GM_CA_WORDS; i++)
         gm_ca[gm_ca_head][i] = nxt[i];
-    gm_ca_col[gm_ca_head] = (uint8_t)(gm_ca_reg % gm_pal_use);   /* the new row takes the pattern's colour (no step here) */
+    gm_ca_col[gm_ca_head] = (uint8_t)(gm_pal_use == 2u ? 1u : gm_ca_reg % gm_pal_use);   /* the new row takes the pattern's colour (no step here; BW: always white) */
     if (++gm_ca_head >= GH)
         gm_ca_head = 0;
     gm_dirty_all = 1;                                    /* every row's sheet bits just changed slot */
@@ -595,6 +602,8 @@ static uint32_t gm_word_val(int32_t px, int32_t py)
 {
     static const uint8_t ECHO_BRIGHT[4] = {170u, 120u, 75u, 40u};
     uint32_t v = gm_word_px(px, py) ? 255u : 0u, i;
+    if (gm_pal_use == 2u)
+        return v;   /* BW: no grey echo trails, just black and white */
     if (gm_word_echo) {
         for (i = 1; i <= gm_echo_copies; i++) {
             if (gm_word_px_at(px + 6 * (int32_t)i, py - 3 * (int32_t)i, gm_word_x0, gm_word_y0) && ECHO_BRIGHT[i - 1] > v)
@@ -1730,7 +1739,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
             gm_cellpx[cx][k] = ticker565;
     } else if (scope_m) {                            /* the Lissajous, SET to its stepping tone (pure waste under the ticker) */
         static const uint8_t SCOPE_PCT[4] = {0u, 35u, 65u, 100u};
-        uint32_t pct0 = SCOPE_PCT[gm_scope_lum];
+        uint32_t pct0 = gm_pal_use == 2u ? 100u : SCOPE_PCT[gm_scope_lum];   /* BW: pure tone, no grey blends */
         uint16_t sm2 = scope_m;
         while (sm2) {
             uint32_t b = (uint32_t)__builtin_ctz(sm2);
@@ -2766,8 +2775,7 @@ static void gm_knobs(void)
     }
     d = panel_enc(EN_K3);                            /* KNOB 3: the CA rule dial (SCL steps the scale) */
     if (d) {
-        static char rule_buf[6];
-        uint32_t r = (gm_ca_rule + (uint32_t)d) & 255u;   /* drift rule by rule, wrapping 0..255 */
+        uint32_t r = (gm_ca_rule + (uint32_t)d) & 255u;   /* drift rule by rule, wrapping 0..255 (no word: the number meant nothing to anyone) */
         gm_ca_rule = r;                                   /* new rows onwards from the last known row */
         if (!gm_ca_active()) {                            /* effects off: twisting the rule wakes the sheet (no effect sounds) */
             gm_ca_on = 1u;
@@ -2788,11 +2796,6 @@ static void gm_knobs(void)
                cells repaint (no full-sheet clear needed) */
             gm_row_force[GH - 1u] = 1;
         }
-        rule_buf[0] = (char)('0' + r / 100u);
-        rule_buf[1] = (char)('0' + (r / 10u) % 10u);
-        rule_buf[2] = (char)('0' + r % 10u);
-        rule_buf[3] = 0;
-        gm_say(rule_buf);
     }
     d = panel_enc(EN_K4);                            /* KNOB 4: the key (root note), centred on C */
     if (d) {

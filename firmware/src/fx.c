@@ -648,7 +648,7 @@ static void gm_fx_process(int32_t *l0, int32_t *r0, uint32_t frac)   /* frac: 0.
         int32_t b1l = pf_svf(pf_svf(xl, gmfx.vfz[0], GM_VF1, 2), &gmfx.vfz[0][2], GM_VF1, 2), b1r = pf_svf(pf_svf(xr, gmfx.vfz[1], GM_VF1, 2), &gmfx.vfz[1][2], GM_VF1, 2);   /* scaled by bg: three-quarter at 0, */
         int32_t b2l = pf_svf(pf_svf(xl, gmfx.vfz[2], GM_VF2, 2), &gmfx.vfz[2][2], GM_VF2, 2), b2r = pf_svf(pf_svf(xr, gmfx.vfz[3], GM_VF2, 2), &gmfx.vfz[3][2], GM_VF2, 2);   /* full at 96, hands off past it. */
         int32_t b3l = pf_svf(pf_svf(xl, gmfx.vfz[4], GM_VF3, 2), &gmfx.vfz[4][2], GM_VF3, 2), b3r = pf_svf(pf_svf(xr, gmfx.vfz[5], GM_VF3, 2), &gmfx.vfz[5][2], GM_VF3, 2);
-        int32_t bg = gm_fx_int > 96u ? 28672 - (int32_t)(gm_fx_int - 96u) * 448 : 21504 + (int32_t)gm_fx_int * 75;   /* cascaded stages peak harder: a little gain back off the old formula */
+        int32_t bg = gm_fx_int > 96u ? 24576 - (int32_t)(gm_fx_int - 96u) * 384 : 18432 + (int32_t)gm_fx_int * 64;   /* cascaded stages peak harder: gain eased with the damping */
         l = pf_mix(l, clamp((int32_t)(((int64_t)(3 * b1l + 2 * b2l + b3l) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
         r = pf_mix(r, clamp((int32_t)(((int64_t)(3 * b1r + 2 * b2r + b3r) * bg) >> 17), -32767, 32767) << 2, gmfx.cb_a);
     }
@@ -758,8 +758,8 @@ static void gm_fx_coef(void)
     int32_t bpm_v = gm_bpm_pub ? (int32_t)gm_bpm_pub : 120, period = 480000 / bpm_v, half = period / 2, ph = (int32_t)(fm1_ms % (uint32_t)period);
     int32_t tri = ph < half ? ph * 255 / half : 255 - ((ph - half) * 255) / half;
     int32_t ivv = clamp(iv + (tri - 127) * 32 / 127, 0, 127);
-    kk = 2560 + (ivv > 96 ? (ivv - 96) * 48 : 0);        /* vowel damping for the cascaded stages: k 0.156 (Q ~3.2 a stage, ~4.5 cascaded);
-                                                           the old single-stage 768 (Q 10) squares its peak through two stages and shrieks */
+    kk = 3584 + (ivv > 96 ? (ivv - 96) * 64 : 0);        /* vowel damping for the cascaded stages: k 0.219 (Q ~2.3 a stage, ~3.2 cascaded,
+                                                           cascade peak ~21x at resonance against 41x at 2560 and 455x at the old single-stage 768) */
     /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {
             {5696, 11238, 11878},   /* i: 270 / 2300 / 3000 Hz */

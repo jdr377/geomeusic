@@ -32,7 +32,7 @@ Buttons are poking toys:
 | ENV | Cycles the note envelope: SHORT (staccato), MID, OPEN (long notes), then OFF for the sound's own envelope. The attack stays the family's. |
 | LFO | Tempo-locked LFO on/off: sweeps the active effect's dry/wet mix up and down twice a bar (each effect has its own low/high ends). |
 | EDIT | Throws a fresh random sequence into the REC loop (9 to 13 notes over the two bars, on the quaver grid) and plays it from the top; press again while it plays for a new one. |
-| GLO | Swaps the colour scheme: EARTH (the muted browns and greens the toy was born with), NEON (loud C64 brights) and DUST (pale dusty rose and sage). Tap to cycle; the sheet, paint and curve all recolour at once, and the pattern underneath does not change. |
+| GLO | Swaps the colour scheme: EARTH (the muted browns and greens the toy was born with), NEON (loud C64 brights), DUST (pale dusty rose and sage) and BW (nothing but black and white). Tap to cycle; the sheet, paint and curve all recolour at once, and the pattern underneath does not change. |
 | SAVE | Holds the chord under your fingers on its own layer (it says HOLD, and SAVE stays lit): let go and those notes keep ringing there, untouched by hands, loop or arpeggio steps, while the picture plays on; press again to release them (GO). |
 | HOME | Stops every sounding note, clears all blobs and clears the REC loop. Nothing else. |
 | OCT- | Whole tune down two semitones. |

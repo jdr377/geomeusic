@@ -16,6 +16,14 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.32 · Elephant · December 9, 2026
+
+- The vowel's resonance eases down once more (damping 3584; the cascaded peak at a formant is about 21x
+  now, against 41x at 2560 and 455x at the old single-stage setting it was clinging to).
+- GLO gains a fourth scheme, BW: strictly black and white, no greys anywhere (dead CA cells are black,
+  the Lissajous flips pure black/white to contrast, echo-word trails turn off).
+- Turning the CA rule dial no longer flashes its number on screen. It meant nothing to anyone.
+
 ## 5.31 · Elephant · December 9, 2026
 
 - The vowel's resonance eases down a touch more (damping 2560), and the vowel now drifts by itself:

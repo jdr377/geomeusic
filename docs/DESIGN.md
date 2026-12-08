@@ -193,7 +193,7 @@ in-between word:
   the size knob is retired at the player's request).
 - KNOB 2: echo (wet delay + reverb level): QUIET, ECHO, ECHO!.
 - KNOB 3: the cellular rule dial
-  (0..255, starting at the FX mode's preset; the word shows the number,
+  (0..255, starting at the FX mode's preset; no word names it,
   and new rows compute onwards from the last known row). Twisting it
   while the FX mode is off wakes the sheet on its own (`gm_ca_on`: the
   sheet shows and scrolls, no effect sounds); cycling FX back to NONE
