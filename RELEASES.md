@@ -18,9 +18,10 @@ website, the installer and the browser version, and makes a GitHub release with 
 
 ## 5.7 · Elephant · December 8, 2026
 
-- While the arpeggio runs, everything plays through it: held keys, a SAVE-frozen chord, the REC loop's own
-  notes and EDIT pokes all feed its pattern instead of sounding straight away (wall bounces still sound on
-  their own), and it no longer cuts off a sparkle blip sharing its track.
+- The arpeggio layers over your playing instead of replacing it: held keys and a SAVE-frozen chord sound
+  direct as always and join its pattern, EDIT pokes feed it too, and the REC loop bends to it — its own
+  notes are worked through the pattern on their own tracks at full velocity while its playback rests.
+  Wall bounces still sound on their own, and it no longer cuts off a sparkle blip sharing its track.
 
 ## 5.6 · Elephant · December 8, 2026
 
