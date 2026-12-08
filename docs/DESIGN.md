@@ -236,8 +236,9 @@ tempo change never fires it early, independent of the loop; its light
 flashes for 120 ms on each beat while it runs),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
-with a resonant low-pass (KNOB 1 sweeps it 66 Hz to 15 kHz, designed
-point 400 Hz at 96, resonance easing up as it darkens), rule 30 with a phaser,
+with a resonant 4-pole low-pass (KNOB 1 sweeps it linearly from 66 Hz to
+15 kHz, coefficients glided per block so turns sweep instead of stepping;
+resonance easing up as it darkens), rule 30 with a phaser,
 rule 101 with tape flutter, rule 126 with mild distortion, rule 90 with a
 vowel (formant) filter, rule 45 (fresh random seed each tap) with a
 sample-hold crush, rule 150 with a tempo-locked stutter (a descending

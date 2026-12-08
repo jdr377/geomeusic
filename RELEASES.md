@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.25 · Elephant · December 8, 2026
+
+- LOW is a 4-pole filter now (two cascaded SVFs), its cutoff linear in Hz from 66 Hz to 15 kHz under KNOB 1,
+  and the coefficients glide per block. The old exponential map stepped audibly, worst past its old designed
+  point. Resonance keeps its old linked curve.
+
 ## 5.24 · Elephant · December 8, 2026
 
 - The SAVE-held chord plays at velocity 80 now instead of 50. It carries better over the picture.
