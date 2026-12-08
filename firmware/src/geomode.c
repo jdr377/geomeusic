@@ -190,6 +190,7 @@ static const uint8_t GM_BG8[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
 static uint8_t gm_bg8[3] = {0, 0, 0};
 static uint16_t gm_bg_paper = GM_RGB(0, 0, 0);
 static uint32_t gm_now;                                  /* this frame's fm1_ms, for paint + flash */
+volatile uint32_t gm_paint_due;                          /* next paint's gate time (core.h) */
 
 static uint16_t geomode_paper(void) { return gm_bg_paper; }
 
@@ -822,8 +823,8 @@ static void gm_scope_draw(void)
             int32_t c = gm_sin_h((int32_t)ai + 32), sn = gm_sin_h((int32_t)ai);
             int32_t rr = (tr * c + ti * sn) / 64;
             int32_t ri = (ti * c - tr * sn) / 64;
-            gm_re[k] += (rr - gm_re[k]) >> 5;          /* one-pole 1/32: steadier lines, slower morph */
-            gm_im[k] += (ri - gm_im[k]) >> 5;
+            gm_re[k] += (rr - gm_re[k]) >> 4;          /* one-pole 1/16, twice a frame count: the scope redraws every other paint (below), so the time constant stays */
+            gm_im[k] += (ri - gm_im[k]) >> 4;
         }
     }
     {   /* gain follows the rolling 3-key average (0.35x..10.0x), easing a
@@ -1235,6 +1236,7 @@ static void gm_shape_set(uint32_t s)
 /* ------------------------------------------------------ span rasterising --- */
 /* one row's shape presence: only cells with a bit are hashed or composited */
 static uint32_t gm_present[GW], gm_was[GW];
+static uint16_t gm_sc_m[GW];                             /* scope mask per cell, filled by the signature scan for the composite to read */
 
 /* set the bits whose pixel centres lie in [xa, xb], in Q4 screen units */
 static inline void gm_span(uint16_t *row, int32_t xa, int32_t xb, uint32_t row_base,
@@ -1383,6 +1385,8 @@ static uint32_t gm_scope_hue(void)
     return gm_hue_val;
 }
 
+static inline uint8_t gm_amt8(uint8_t v, uint32_t amt) { uint32_t s = (uint32_t)v + amt; return (uint8_t)(s > 8u ? 8u : s); }
+
 static void gm_composite(uint32_t y, uint32_t cx)
 {
     /* Two fast paths carry most cells: an empty cell is one packed
@@ -1391,7 +1395,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
      * cover, overlaps, the scope line, word, ticker, bar) takes the
      * slow path below. The gates are all decided once per cell here,
      * so the common paths never touch a per-pixel test. */
-    uint16_t scope_m = gm_scope_lum ? gm_scope_cell(cx, y) : 0;
+    uint16_t scope_m = gm_scope_lum ? gm_sc_m[cx] : 0;   /* (gm_paint's signature scan already read this cell's mask) */
     /* the cell's pixel range must intersect the word's box (the +1
      * fudge here used to clip glyph edges at SXN=4), widened by the
      * echo word's trail when one is up */
@@ -1452,10 +1456,29 @@ static void gm_composite(uint32_t y, uint32_t cx)
                 gm_cellpx[cx][fk] = ((m >> fk) & 1u) ? s : bg565;
             return;
         }
+        {   /* several blobs, each covering the whole cell: the mix is one colour */
+            uint32_t si, prim = 0, xonly = 1, all = 1;
+            for (si = 0; si < nshape; si++) {
+                if (shapem[si] != (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u))) { all = 0; break; }
+                prim |= GM_MASK[(shapet[si] >> 12) & 7u];
+                if (((shapet[si] >> 8) & 15u) != 7u)
+                    xonly = 0;
+            }
+            if (all) {
+                uint16_t s = xonly ? gm_paint565s[7] : gm_paint565s[GM_PAINT_OF_MASK[prim]];
+                for (fk = 0; fk < SPN; fk++)
+                    gm_cellpx[cx][fk] = s;
+                return;
+            }
+        }
     }
     /* slow path: mix the pots per sub-pixel, then the top layers.
      * xon_[k] stays 1 while every shape covering sub-pixel k is a cross
-     * (crosses paint pale stone whatever their true paint mixes as). */
+     * (crosses paint pale stone whatever their true paint mixes as).
+     * Shape masks walk by set bits (edge cells are sparse), the amount
+     * adds switch on the paint once per shape, and the scope, ticker,
+     * word and bar layers run below as passes over the sub-pixels they
+     * touch instead of tests inside the paint loop. */
     uint8_t pr_[SPN], py_[SPN], pb_[SPN], xon_[SPN];
     uint32_t k, si;
     for (k = 0; k < SPN; k++) { pr_[k] = 0; py_[k] = 0; pb_[k] = 0; xon_[k] = 1; }
@@ -1465,14 +1488,20 @@ static void gm_composite(uint32_t y, uint32_t cx)
         uint8_t mask = GM_MASK[(t >> 12) & 7u];
         uint32_t amt = t & 15u;
         uint32_t is_cross = ((t >> 8) & 15u) == 7u;
-        for (k = 0; k < SPN; k++) {
-            if (!((m >> k) & 1u))
-                continue;
+        while (m) {
+            uint32_t b = (uint32_t)__builtin_ctz(m);
+            m = (uint16_t)(m & (uint16_t)(m - 1u));
             if (!is_cross)
-                xon_[k] = 0;
-            if (mask & 1u) pr_[k] = (uint8_t)(pr_[k] + amt > 8u ? 8u : pr_[k] + amt);
-            if (mask & 2u) py_[k] = (uint8_t)(py_[k] + amt > 8u ? 8u : py_[k] + amt);
-            if (mask & 4u) pb_[k] = (uint8_t)(pb_[k] + amt > 8u ? 8u : pb_[k] + amt);
+                xon_[b] = 0;
+            switch (mask) {
+            case 1u: pr_[b] = gm_amt8(pr_[b], amt); break;
+            case 2u: py_[b] = gm_amt8(py_[b], amt); break;
+            case 4u: pb_[b] = gm_amt8(pb_[b], amt); break;
+            case 3u: pr_[b] = gm_amt8(pr_[b], amt); py_[b] = gm_amt8(py_[b], amt); break;
+            case 5u: pr_[b] = gm_amt8(pr_[b], amt); pb_[b] = gm_amt8(pb_[b], amt); break;
+            case 6u: py_[b] = gm_amt8(py_[b], amt); pb_[b] = gm_amt8(pb_[b], amt); break;
+            default: pr_[b] = gm_amt8(pr_[b], amt); py_[b] = gm_amt8(py_[b], amt); pb_[b] = gm_amt8(pb_[b], amt); break;
+            }
         }
     }
     /* the sheet under this cell in 8-bit channels (for scope blends;
@@ -1491,15 +1520,24 @@ static void gm_composite(uint32_t y, uint32_t cx)
     for (k = 0; k < SPN; k++) {
         uint32_t mask = (pr_[k] ? 1u : 0u) | (py_[k] ? 2u : 0u) | (pb_[k] ? 4u : 0u);
         uint32_t xonly = xon_[k] && mask;
-        uint16_t out565 = xonly ? gm_paint565s[7] : mask ? gm_paint565s[GM_PAINT_OF_MASK[mask]] : bg565;
-        if ((scope_m >> k) & 1u) {                     /* the Lissajous, SET to its stepping tone */
-            static const uint8_t SCOPE_PCT[4] = {0u, 35u, 65u, 100u};
-            uint32_t r8, g8, b8;
-            uint32_t pct = SCOPE_PCT[gm_scope_lum];
+        gm_cellpx[cx][k] = xonly ? gm_paint565s[7] : mask ? gm_paint565s[GM_PAINT_OF_MASK[mask]] : bg565;
+    }
+    if (ticker_cell) {                               /* the ticker paints over everything but the word */
+        for (k = 0; k < SPN; k++)
+            gm_cellpx[cx][k] = ticker565;
+    } else if (scope_m) {                            /* the Lissajous, SET to its stepping tone (pure waste under the ticker) */
+        static const uint8_t SCOPE_PCT[4] = {0u, 35u, 65u, 100u};
+        uint32_t pct0 = SCOPE_PCT[gm_scope_lum];
+        uint16_t sm2 = scope_m;
+        while (sm2) {
+            uint32_t b = (uint32_t)__builtin_ctz(sm2);
+            uint32_t mask, r8, g8, b8, pct = pct0;
             int32_t tr, tg, tb;
+            sm2 = (uint16_t)(sm2 & (uint16_t)(sm2 - 1u));
+            mask = (pr_[b] ? 1u : 0u) | (py_[b] ? 2u : 0u) | (pb_[b] ? 4u : 0u);
             if (!mask && ca_mode)
                 pct = 100u;                            /* bare cellular pixels take the full effect */
-            if (xonly) {                                 /* a cross alone here: pale stone ground */
+            if (xon_[b] && mask) {                     /* a cross alone here: pale stone ground */
                 r8 = g8 = b8 = 255u;
             } else if (!mask) {                        /* poster paint is opaque: full colour */
                 r8 = bg_r; g8 = bg_g; b8 = bg_b;       /* however faint the blob is getting */
@@ -1523,27 +1561,33 @@ static void gm_composite(uint32_t y, uint32_t cx)
             r8 = (uint32_t)((int32_t)r8 + ((tr - (int32_t)r8) * (int32_t)pct) / 100);
             g8 = (uint32_t)((int32_t)g8 + ((tg - (int32_t)g8) * (int32_t)pct) / 100);
             b8 = (uint32_t)((int32_t)b8 + ((tb - (int32_t)b8) * (int32_t)pct) / 100);
-            out565 = swap16(GM_RGB(r8, g8, b8));
+            gm_cellpx[cx][b] = swap16(GM_RGB(r8, g8, b8));
         }
-        if (ticker_cell)                               /* the ticker paints over everything but the word */
-            out565 = ticker565;
-        if (word_col) {
-            int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
-            int32_t py = (int32_t)(y * SXN + (k / SXN));
-            uint32_t wv = gm_word_val(px, py);
-            if (wv)
-                out565 = swap16(GM_RGB(wv, wv, wv));
-        }
-        if (bar_active) {                              /* KNOB 3: a 1 px bar on py 233, ends always lit */
-            int32_t py = (int32_t)(y * SXN + (k / SXN));
-            if (py == 233) {
-                int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
-                int32_t bx = px - 90;
-                if (bx >= 0 && bx <= 59 && (bx == 0 || bx == 59 || (uint32_t)bx * 127u <= gm_bar_val * 59u))
-                    out565 = 0xFFFFu;
+    }
+    if (word_col || bar_active) {                    /* the word, then the KNOB 3 bar (py 233), over everything */
+        int bar_row = bar_active && y == 233u / SXN;
+        if (word_col || bar_row) {
+            for (k = 0; k < SPN; k++) {
+                uint16_t out565 = gm_cellpx[cx][k];
+                if (word_col) {
+                    int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
+                    int32_t py = (int32_t)(y * SXN + (k / SXN));
+                    uint32_t wv = gm_word_val(px, py);
+                    if (wv)
+                        out565 = swap16(GM_RGB(wv, wv, wv));
+                }
+                if (bar_row) {
+                    int32_t py = (int32_t)(y * SXN + (k / SXN));
+                    if (py == 233) {
+                        int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
+                        int32_t bx = px - 90;
+                        if (bx >= 0 && bx <= 59 && (bx == 0 || bx == 59 || (uint32_t)bx * 127u <= gm_bar_val * 59u))
+                            out565 = 0xFFFFu;
+                    }
+                }
+                gm_cellpx[cx][k] = out565;
             }
         }
-        gm_cellpx[cx][k] = out565;
     }
 }
 
@@ -1653,22 +1697,36 @@ static void gm_paint(void)
                actually drawn (lum > 0, as in the composite); a quiet
                tail then leaves the cells alone instead of repainting
                them for a line nobody can see */
-            uint16_t sm = gm_scope_lum ? gm_scope_cell(cx, y) : 0;
+            uint16_t sm = 0;
+            if (gm_scope_lum) {                          /* only cells inside this row's piece of line can have mask bits */
+                int32_t rx0 = gm_sc_rowx0[y], rx1 = gm_sc_rowx1[y];
+                if ((int32_t)cx >= rx0 - 1 && (int32_t)cx <= rx1 + 1)
+                    sm = gm_scope_cell(cx, y);
+            }
+            gm_sc_m[cx] = sm;
             if (!pr && !sm) {
                 /* empty cell: its signature is a table entry, no hashing */
                 sig = ca_mode ? gm_sig_ca[gm_ca_col[ca_srow]][(gm_ca[ca_srow][cx >> 5] >> (cx & 31u)) & 1u]
                               : 2166136261u;
             } else {
+                uint32_t um = 0;                       /* every sub-pixel covered by some shape? */
                 sig = 2166136261u;
                 while (pr) {
                     uint32_t i = (uint32_t)__builtin_ctz(pr);
                     pr &= pr - 1u;
+                    um |= gm_rowmask[i][cx];
                     sig = gm_hash(sig, i + 1u, gm_rowmask[i][cx], gm_tint[i]);
                 }
                 if (sm)
                     sig = gm_hash(sig, 0xFFFFu, sm, gm_scope_lum | (gm_scope_hue() << 3));
-                if (ca_mode) {                           /* the sheet under this cell: its row's colour and this cell's bit, */
-                    uint32_t on = (gm_ca[ca_srow][cx >> 5] >> (cx & 31u)) & 1u;   /* so a grid step repaints only the cells it changes */
+                /* the sheet under this cell: its row's colour and this cell's bit, so a grid step
+                 * repaints only the cells it changes — except a cell some shape covers completely:
+                 * opaque paint hides the sheet (scope ground included: it takes the paint colour
+                 * wherever a pot covers the pixel), so the sheet term would only force repaints
+                 * whose pixels come out identical. Word, ticker and bar changes zero these
+                 * signatures outright, so their overlays still repaint on cue. */
+                if (ca_mode && um != (uint32_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u))) {
+                    uint32_t on = (gm_ca[ca_srow][cx >> 5] >> (cx & 31u)) & 1u;
                     sig ^= (((uint32_t)gm_ca_col[ca_srow] << 1) | on) * 0x9E3779B9u;
                     sig *= 16777619u;
                 }
@@ -2608,7 +2666,8 @@ static void gm_loop_poll(uint32_t now)
 
 int geomode_frame(void)
 {
-    static uint32_t last = 0, phys = 0;
+    static uint32_t last = 0, phys = 0, pend;
+    static uint8_t sc_skip;
     static uint8_t started;
     uint32_t rel, p = fm1_input_edges(&rel), now = fm1_ms;
     uint32_t i, budget = 2;
@@ -2623,13 +2682,17 @@ int geomode_frame(void)
         gm_scheme_apply(0);                              /* sheet/scope colours, precomputed once */
         gm_ctl.next_auto = now + 450u;                   /* the paper shows first, then blobs rain in */
     }
-    gm_knobs();
-    gm_buttons(p, fm1_in.buttons, now);
-    gm_loop_poll(now);
-    settings_poll();
-    gm_tempo_poll();
+    pend |= p;                                           /* button edges accumulate until the 1 kHz pass below consumes them */
+    if (dt) {                                            /* once per millisecond is plenty for hands: knobs, buttons, loop, CA grid (notes ride the audio block) */
+        gm_knobs();
+        gm_buttons(pend, fm1_in.buttons, now);
+        pend = 0;
+        gm_loop_poll(now);
+        settings_poll();
+        gm_tempo_poll();
+        gm_ca_tick(now);                                 /* CA rows are born on the quaver grid (4 per beat) */
+    }
     gm_bpm_pub = gm_ctl.bpm ? gm_ctl.bpm : 120u;         /* fx.c's stutter steps follow SELECT */
-    gm_ca_tick(now);                                     /* CA rows are born on the quaver grid (4 per beat) */
     /* publish the next grid beat for fx.c to fire on time in the audio
        block (recomputed every frame, so a SELECT turn re-grids at
        once) — but never overwrite a due time that has fallen due and
@@ -2655,7 +2718,7 @@ int geomode_frame(void)
         gm_q_off(&trk[gm_blip.track], gm_blip.note);
         gm_blip.on = 0;
     }
-    {
+    if (dt) {                                            /* no millisecond passed: nothing time-based can move, spring or spin — skip the physics pass (corners included) instead of recomputing it every main-loop spin */
         uint32_t mdt = (now < gm_ctl.slow_until) ? dt / 3u + 1u : dt;
         uint32_t orb_base = (now >> 6) & 255u, orb_n = 0, orb_used = 0;   /* carousel ring phase, ~16 s a turn */
         if (gm_ctl.mood == 0u) {
@@ -2766,8 +2829,6 @@ int geomode_frame(void)
             gm_corners(i);                               /* nv and tint were set at spawn (form fixed for life) */
         }
     }
-    if (!gm_ctl.freeze && gm_ctl.mood != 2u)
-        gm_collide(now);                                 /* meetings happen after everybody has moved (none: shapes never meet) */
     /* gentle auto rain: the toy plays by itself until a hand takes over */
     if (gm_ctl.auto_on && !gm_ctl.freeze && now >= gm_ctl.next_auto &&
         (!gm_ctl.last_hand || now - gm_ctl.last_hand > 8000u)) {
@@ -2785,7 +2846,11 @@ int geomode_frame(void)
     if (now - last < 16u)
         return 1;
     last = now;
-    gm_scope_draw();                                     /* only on a paint frame: frames that skip the paint threw this away */
+    gm_paint_due = now + 16u;
+    if (!gm_ctl.freeze && gm_ctl.mood != 2u)
+        gm_collide(now);                                 /* meetings at paint cadence, after everybody has moved (none: shapes never meet); at the main loop's spin rate the O(NS^2) scan was pure waste between paints */
+    if (!(sc_skip ^= 1u))                              /* every other paint frame: the orbit phase steps every 32 ms anyway, and the line's cells repaint at half the wire cost */
+        gm_scope_draw();
     gm_paint();
     gm_leds();
     return 1;

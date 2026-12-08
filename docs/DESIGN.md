@@ -384,6 +384,34 @@ voice state under the audio ISR's render, which came out as loud
 clicks on the hardware when several notes landed together, something
 the emulator's scheduling and bench levels never reproduced.
 
+The December 8 round attacked the sluggish corner (CA sheet, bounce
+world, full field) under the emulator's STRICT timing (interpreter,
+measured cycle weights, timed LCD, loop skipper off), the closest
+numbers we have to the unit. The same scripted scene (FX on, all 27 keys
+staggered in and released to bounce) went from 36 to 46 paints a second,
+the paint itself from 20.9 ms to 13.6 ms of weighted cycles, and the
+wire load from 26.2 KB to 18.8 KB per paint (56% of the run on the wire
+at the old clock, 23-27% at the new one). In the order they paid: the
+LCD wire runs at 30 MHz instead of 12 (`LCD_BAUD` 1 in `lcd.c`; the
+panel still wants its hardware check at the faster clock); the main
+loop's 15 ms frame spin now also ends when the next paint comes due
+(`gm_paint_due`), where before the 16 ms paint gate against the 15 ms
+floor quantized paints to every second turn, 30 ms apart, whatever the
+paint cost; cells a shape covers completely no longer repaint when a CA
+step scrolls the sheet under them (their signature skips the sheet term;
+opaque paint hides the sheet, scope ground included); the composite
+gained a multi-blob full-cover fast path and its slow path walks shape
+masks by set bits, with scope, ticker, word and bar as separate passes
+over the pixels they touch; the scope redraws every other paint frame
+(smoothing 1/16 to keep the time constant) and its cell masks are read
+once in the signature scan, inside the line's per-row ranges, instead of
+twice; collisions run at paint cadence; the physics pass is skipped on
+iterations where no millisecond has passed; and the editor, OTA,
+master-pot and battery polls run at 1 kHz instead of every spin. The
+emulator's fast JIT mode is not evidence either way: its loop skipper
+jumps idle polls in large steps and its bench instruction total counts
+requested chunks, not executed work.
+
 ## Trying it
 
 Build as in the README, then:

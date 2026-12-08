@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.2 · Elephant · December 8, 2026
+
+- Paint Blobs runs faster in a full field: the screen wire runs at 30 MHz instead of 12, painted cells survive
+  the cellular sheet scrolling under them, and paints no longer wait for every second frame turn. In strict
+  emulator timing the cellular scene with every key bouncing paints at 46 frames a second, up from 36, and
+  each paint takes a third less time.
+
 ## 5.1 · Elephant · December 8, 2026
 
 - The key lights now follow the notes: a held key and a REC loop note light full, and the rain, wall bounces and

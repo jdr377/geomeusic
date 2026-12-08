@@ -367,6 +367,7 @@ void geomode_master(void);
 int geomode_frame(void);
 extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..7 cellular sheet + its fixed effect (fx.c) */
 extern volatile uint32_t gm_bpm_pub;                     /* GEOMEUSIC SELECT bpm, published per frame for fx.c (stutter steps) */
+extern volatile uint32_t gm_paint_due;                   /* GEOMEUSIC: fm1_ms when the next paint frame is due; main.c's frame spin ends then (was: paints quantized to every second 15 ms turn, 30 ms apart) */
 void gm_drain_events(void);                              /* GEOMEUSIC: apply queued frame-thread notes (audio thread, fx.c) */
 extern volatile uint8_t gm_fx_int;                       /* GEOMEUSIC KNOB 3: the active effect's intensity, 0..127 */
 extern volatile uint8_t gm_kick_trig;                    /* GEOMEUSIC SEQ: set at a downbeat, the kick synth in fx.c fires */

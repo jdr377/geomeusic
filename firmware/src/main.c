@@ -288,20 +288,25 @@ static void fm1_main(void)
     lcd_fill(0, 0, 240, 240, geomode_on ? geomode_paper() : T_BG);
     scrn.idle = fm1_ms;                        /* (MENU > SCREEN OFF: from here) */
 
+    static uint32_t poll_ms;                            /* the 1 kHz polls below: at the main loop's spin rate they were pure waste between frames */
     for (;;) {
         uint32_t m = fm1_ms;
+        int poll_due = m != poll_ms;
+        if (poll_due)
+            poll_ms = m;
         fm1_wdt_feed();
         usb_retry(fm1_ms);
         if (fm1_ms > 30000u && bootguard.pending) {     /* a crash or hang in the first 30 s counts */
             bootguard.pending = 0;
             bootguard.failed = 0;
         }
-        {
+        if (poll_due) {
             int32_t b = fm1_adc_read(FM1_ADC_BATT);     /* battery: slow IIR */
             if (b > 0)
                 song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
         }
-        master_poll();
+        if (poll_due)
+            master_poll();
 #if FELUCCA_KID
         kid_master();                                   /* Rainbow mode: MASTER at most the grown-ups' VOLUME, the limiter with it */
         geomode_master();                               /* GEOMEUSIC: hardware-default master/limiter (no cap) */
@@ -336,8 +341,10 @@ static void fm1_main(void)
             }
         }
 #if FELUCCA_OTA
-        ed_service();                                   /* web editor SysEx */
-        ota_service();                                  /* M-UPGRADE handshake */
+        if (poll_due) {
+            ed_service();                               /* web editor SysEx */
+            ota_service();                              /* M-UPGRADE handshake */
+        }
         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
             usb.ota_req = 0;
             panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */
@@ -385,16 +392,13 @@ static void fm1_main(void)
         padled_flush();                                 /* the pads' colours, between LCD transfers */
 #endif
         felucca_dbg.stage = 9;
-        while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
+        while (fm1_ms - m < 15u && (!GEO_ON() || (int32_t)(gm_paint_due - fm1_ms) > 0)) {   /* ~60 frames/s at most; GEOMEUSIC turns also end the moment its next paint is due (the 16 ms paint gate against this 15 ms floor otherwise quantizes paints to every second turn) */
             if (!GEO_ON() && !KID_ON())
                 ui_input();
 #if BOARD_SMK37
             smk_wheels();                       /* (bends follow the wheel, not the screen) */
             if (!KID_ON())
                 smk_grid();
-#endif
-#if FELUCCA_OTA
-            ed_service();                       /* editor replies without waiting for the next frame */
 #endif
         }
     }
