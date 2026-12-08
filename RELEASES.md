@@ -16,6 +16,11 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.19 · Elephant · December 8, 2026
+
+- SHORT on PLUCK and DREAM gets a longer fall and more sustain (55/30/55 and 70/35/60). ROUND and TINE keep theirs.
+- OPEN pulls back from a 10-second release to 102 (about 1.6 seconds nominal), and TINE's rates slow less.
+
 ## 5.18 · Elephant · December 8, 2026
 
 - Keys played while the arpeggio runs no longer enter its pattern. The arp works the SAVE-frozen chord and

@@ -2472,24 +2472,32 @@ void geomode_keys(uint32_t cur, uint32_t ch)
 static const uint8_t GM_FAM_ENV[4][4] = {                /* ATK DEC SUS REL, per family (the default envelope) */
     {0u, 35u, 72u, 18u}, {0u, 35u, 72u, 18u}, {0u, 60u, 100u, 40u}, {30u, 60u, 90u, 60u},
 };
-static const uint8_t GM_ENV_OVERRIDE[3][3] = {           /* ENV button's DEC SUS REL; the attack stays the family's.
+static const uint8_t GM_ENV_SHORT[4][3] = {              /* SHORT's DEC SUS REL per family (ROUND, PLUCK, TINE, DREAM);
                                                         * DEC/REL are times (tools/gen_tables.py: index 0 = 1 ms, 127 = 10 s
-                                                        * nominal): DEC is the ms to settle to SUS, REL the ms release tail */
-    {24u, 22u, 40u},                                     /* SHORT: ~7 ms settle to 17%, ~19 ms release (a brief ping, not a click); attack forced to 0 below */
+                                                        * nominal): DEC settles to SUS, REL is the release tail. PLUCK and
+                                                        * DREAM need a longer fall and more sustain to stay musical;
+                                                        * ROUND and TINE keep the brief ping. Attack forced to 0 below */
+    {24u, 22u, 40u}, {55u, 30u, 55u}, {24u, 22u, 40u}, {70u, 35u, 60u},
+};
+static const uint8_t GM_ENV_OVERRIDE[2][3] = {           /* MID, OPEN's DEC SUS REL */
     {60u, 55u, 88u},                                     /* MID: ~80 ms settle to 43%, ~0.6 s release */
-    {105u, 115u, 127u},                                  /* OPEN: slow settle to 90%, 10 s release */
+    {85u, 110u, 102u},                                   /* OPEN: ~0.5 s settle to 86%, ~1.6 s release (long, not extreme) */
 };
 /* TINE is FM6 (ownenv): the track ADSR does nothing there, the patch's operator envelopes rule.
  * P_E4 is FM6's MEG macro; in geomode fm6_sync shifts every operator's rates by it (eng_fm6.c). */
-static const int8_t GM_ENV_MEG[4] = {0, -64, -24, 63};   /* off, SHORT (rates +40), MID (+15), OPEN (-39) */
+static const int8_t GM_ENV_MEG[4] = {0, -64, -24, 40};   /* off, SHORT (rates +40), MID (+15), OPEN (-25) */
 static void gm_env_apply(void)                           /* write the ENV mode's DEC/SUS/REL (or the family's, when off) on every track */
 {
     uint32_t i;
     for (i = 0; i < 5u; i++) {
-        if (gm_ctl.env_mode >= 1u && gm_ctl.env_mode <= 3u) {
-            trk[i].p[P_DEC] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 1u][0];
-            trk[i].p[P_SUS] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 1u][1];
-            trk[i].p[P_REL] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 1u][2];
+        if (gm_ctl.env_mode == 1u) {
+            trk[i].p[P_DEC] = GM_ENV_SHORT[gm_ctl.family % 4u][0];
+            trk[i].p[P_SUS] = GM_ENV_SHORT[gm_ctl.family % 4u][1];
+            trk[i].p[P_REL] = GM_ENV_SHORT[gm_ctl.family % 4u][2];
+        } else if (gm_ctl.env_mode >= 2u && gm_ctl.env_mode <= 3u) {
+            trk[i].p[P_DEC] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][0];
+            trk[i].p[P_SUS] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][1];
+            trk[i].p[P_REL] = GM_ENV_OVERRIDE[gm_ctl.env_mode - 2u][2];
         } else {
             trk[i].p[P_DEC] = GM_FAM_ENV[gm_ctl.family % 4u][1];
             trk[i].p[P_SUS] = GM_FAM_ENV[gm_ctl.family % 4u][2];

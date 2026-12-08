@@ -255,8 +255,9 @@ they sharpen), SCL steps to the next
 scale (it used to flip the world; that trick is gone), ENV cycles
 the note envelope's DEC/SUS/REL (the attack stays the family's; DEC and
 REL are times, index 0 = 1 ms to 127 = 10 s): SHORT
-staccato {24, 22, 40} with the attack forced to 0 (DREAM's family attack
-would swallow the transient), MID {60, 55, 88}, OPEN {105, 115, 127}, then OFF
+staccato per family (ROUND/TINE {24, 22, 40}, PLUCK {55, 30, 55}, DREAM
+{70, 35, 60}) with the attack forced to 0, MID {60, 55, 88}, OPEN
+{85, 110, 102}, then OFF
 restores the family's own (`GM_ENV_OVERRIDE` beside `GM_FAM_ENV` in
 geomode.c; `gm_env_apply()` writes it to every track at once, so notes
 already ringing bend with the switch; TINE is FM6, whose patch envelopes
