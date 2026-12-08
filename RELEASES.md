@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.4 · Elephant · December 8, 2026
+
+- LOW mode filters the echoes too now: they summed after the effect, so full-band delay and reverb leaked
+  past a buried dry signal. PLAY's green light works (green while the loop or the rain plays, red while the
+  loop is held stopped), and with no loop recorded PLAY starts and stops the gentle rain instead of doing
+  nothing.
+
 ## 5.3 · Elephant · December 8, 2026
 
 - Two stuck-polygon bugs fixed: leaving NONE shrinks its big centre shape back to normal size, and switching

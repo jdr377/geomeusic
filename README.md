@@ -23,7 +23,7 @@ Buttons are poking toys:
 
 | Button | What happens |
 | --- | --- |
-| PLAY | Stop or start the loop (from the top of the bar; the recording is kept, and the REC light blinks slowly while it is held stopped). It never sounds a note itself, and with no loop recorded it does nothing. |
+| PLAY | Stop or start the loop (from the top of the bar; the recording is kept, and the REC light blinks slowly while it is held stopped, PLAY's green light on while it plays and its red while held). With no loop recorded it starts or stops the gentle rain instead: the toy plays by itself, rests while you play, and comes back after 8 seconds quiet. It never sounds a note itself. |
 | REC | Record one bar of keys at the SELECT tempo, tap again to loop it forever. Note lengths are kept as held (a note still held at the barline is cut there). Light blinks while recording, stays on while looping. Tap REC while it loops to record a new bar. |
 | SEQ | Kick drum on every beat, tempo-locked to SELECT, on or off. |
 | ARP | EMPTY — does nothing. |

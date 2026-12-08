@@ -527,7 +527,7 @@ static struct {
     int32_t lp_a, ph_a, vb_a, di_a, cb_a, cr_a, st_a;  /* shares, Q15 */
     uint32_t st_cnt, st_step;                          /* stutter saw: samples into the step, its length */
     uint32_t st_g16, st_dec;                           /* .. the saw gain (Q16 of Q15) and its per-sample fall */
-    int32_t lpz[4];                                      /* the low-pass filter states: L ic1 ic2, R ic1 ic2 */
+    int32_t lpz[6];                                      /* the low-pass filter states: dry L ic1 ic2, R ic1 ic2, wet (mono) ic1 ic2 */
     int32_t vfz[6][2];                                   /* vowel band-passes: L/R x F1/F2/F3, ic1 ic2 each */
     int32_t xp[2][4], yp[2][4];                          /* the phaser's allpass states */
     uint32_t ph_ph, vb_ph, vb_w;                         /* .. phases; the flutter's write index */
@@ -671,7 +671,8 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
 
 /* KNOB 3 drives LOW across its whole range (PF_SVF rows are
  * 30 Hz * 2^(i/7)): from 66 Hz (buried underground) through the designed
- * point at 96 to 15 kHz at 127. Damping is linked to the intensity
+ * point at 96 (150 Hz: deeply muffled, lows and a little body left) to
+ * 15 kHz at 127. Damping is linked to the intensity
  * between 0 and 70%: least damped (most resonant) at 0, the plain
  * designed damping by 70%, a little drier beyond. The coefficients are
  * recomputed here from the table's g so resonance can move:
@@ -699,7 +700,7 @@ static void gm_fx_coef(void)
 {
     int32_t iv = gm_fx_int, kk;
     kk = iv < 89 ? 5734 + iv * 120 : 16384 + (iv - 89) * 120;
-    gm_svf_set(iv <= 96 ? ((8 << 8) + iv * (43 << 8) / 96) : ((51 << 8) + (iv - 96) * (12 << 8) / 31), kk, GM_LP35);
+    gm_svf_set(iv <= 96 ? ((8 << 8) + iv * 22) : (4160 + (iv - 96) * 386), kk, GM_LP35);   /* row 8 (66 Hz) at 0, row 16.25 (150 Hz) at the designed 96, row 63 (15 kHz) at 127 */
     kk = 768 + (iv > 96 ? (iv - 96) * 24 : 0);           /* vowel damping: keen (k 0.047, Q about 10 — human formants are narrow), broadening past 96 */
     {   /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {
@@ -752,9 +753,15 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n, int 
         int32_t pre_l = l, kick_pre = 0;
         if (gmfx_busy())
             gm_fx_process(&l, &r);                       /* GEOMEUSIC's FX modes (above) */
-        if (postwet) {                                   /* echo tails ring out past the FX layer */
-            l += ((wet[i] >> 2) * mg) >> 10;
-            r += ((wet[i] >> 2) * mg) >> 10;
+        if (postwet) {                                   /* echo tails ring out past the FX layer (the stutter's point); in LOW mode the wet signal takes the same low-pass first, or full-band echoes leak straight past a buried dry signal */
+            int32_t wl = wet[i], wr = wet[i];
+            if (gm_fx_mode == 1u && gmfx.lp_a) {
+                int32_t wf = pf_svf(clamp(wet[i] >> 2, -32767, 32767), &gmfx.lpz[4], GM_LP35, 0) << 2;
+                wl = pf_mix(wet[i], wf, gmfx.lp_a);
+                wr = wl;
+            }
+            l += ((wl >> 2) * mg) >> 10;
+            r += ((wr >> 2) * mg) >> 10;
         }
         pre_l = l;
         if (gm_kick_due != 0xFFFFFFFFu && (int32_t)(fm1_ms - gm_kick_due) >= 0) {   /* the grid beat falls due here, this sample */

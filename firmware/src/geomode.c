@@ -2431,7 +2431,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             }
         }
     }
-    if ((p >> panel.btn[B_PLAY]) & 1u) {                /* PLAY: pure transport, never a note of its own */
+    if ((p >> panel.btn[B_PLAY]) & 1u) {                /* PLAY: loop transport; with no loop recorded, the gentle rain on/off */
         if (gm_loop_state == 2u) {                       /* playing: hold it (the bar is kept) */
             gm_loop_state = 3u;
         } else if (gm_loop_n && gm_loop_state != 1u) {   /* paused (or stopped): play from the top of the bar */
@@ -2439,8 +2439,12 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             gm_loop_start = now;
             gm_loop_pos = 0;
             gm_loop_next = gm_loop_start + gm_loop_at(0u);
+        } else if (!gm_loop_n && gm_loop_state != 1u) {  /* no loop recorded: toggle the rain (it rests while a hand plays and returns after 8 s quiet) */
+            gm_ctl.auto_on = gm_ctl.auto_on ? 0u : 1u;
+            if (gm_ctl.auto_on)
+                gm_ctl.next_auto = now + 450u;
         }
-        /* with no loop recorded PLAY does nothing, SEQ kick either way */
+        /* SEQ kick either way */
     }
     /* B_ARP: empty. It does nothing. */
     if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: a 707-style kick on every beat, tempo-locked */
@@ -2573,8 +2577,10 @@ static void gm_leds(void)
     if (gm_loop_state == 2u || (gm_loop_state == 1u && ((fm1_ms >> 8) & 1u)) ||
         (gm_loop_state == 3u && ((fm1_ms >> 9) & 1u)))      /* paused: a slow blink on REC */
         led_put(nl, panel.btn[B_REC], 1);
-    if (gm_ctl.auto_on || gm_loop_state == 2u)
+#if BOARD_SMK37
+    if (gm_ctl.auto_on || gm_loop_state == 2u)           /* SMK: PLAY's own (green) LED */
         led_put(nl, panel.btn[B_PLAY], 1);
+#endif
     if (gm_ctl.seq_on)
         led_put(nl, panel.btn[B_SEQ], 1);
     if (gm_ctl.freeze)
@@ -2606,6 +2612,10 @@ static void gm_leds(void)
         uint32_t c;
         for (k = 0; k < 27u; k++) led_put(nd, LED_KEY0 + k, 1);
         for (k = 0; k < NB; k++) led_put(nd, panel.btn[k], 1);
+        if (gm_ctl.auto_on || gm_loop_state == 2u)       /* PLAY's green LED (ui_input.c): the rain or the loop is playing */
+            nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
+        if (gm_loop_state == 3u)                         /* paused: PLAY's red */
+            led_put(nl, panel.btn[B_PLAY], 1);
         fm1_led_dim_level(0);
         for (c = 0; c < FM1_NCOL; c++) {
             fm1_led_dim[c] = nd[c];

@@ -204,8 +204,11 @@ and TONE where an earlier build said SLOW and WHOLE.
 
 Buttons: PLAY stops or starts the REC loop (paused in state 3, resumed
 from the top of the bar, the recording kept; the REC light blinks slowly
-while paused and PLAY's own light is on while it plays); with
-no loop recorded PLAY does nothing and never sounds a note itself,
+while paused, PLAY's green LED is on while it plays (or while the rain
+plays) and its red while paused); with
+no loop recorded PLAY toggles the gentle rain instead (the toy playing
+by itself: it rests while a hand plays and returns after 8 seconds
+quiet) and never sounds a note itself,
 whatever SEQ is doing, ARP is
 empty and does nothing, SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
@@ -221,7 +224,9 @@ reset smoothed over ~1.5 ms; KNOB 3 picks the step — quarter, eighth,
 semiquaver, 32nd of SELECT, synced to the fm1_ms grid; square-gate and
 slice-repeat forms before it were replaced on request. In GEOMEUSIC
 the echo sends sum after the FX layer in `perf_master`, so repeats
-ring out past the stutter chops); `gm_fx_mode`
+ring out past the stutter chops; in LOW mode the wet signal takes the
+same low-pass first, or full-band echoes leak straight past a buried
+dry signal); `gm_fx_mode`
 in fx.c, its share gliding so a switch does not click; KNOB 3 drives the
 low-pass cutoff and the vowel's three formants across their whole ranges
 and pushes depths past their designed points, so the low-pass
