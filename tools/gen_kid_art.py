@@ -2594,14 +2594,15 @@ def main(out, png=None):
     for k in STAND_INS:
         if k not in names:
             raise SystemExit(f"STAND_INS: {k} is not a friend")
-    for en, _ in FRIENDS + list(STAND_INS.values()):     # the band shows the name: one line at scale 4 or 3, or two at 3
+    for en, _ in FRIENDS + list(STAND_INS.values()):     # the band shows the name: one line at scale 4 or 3, two at 3, or one long word at 2
         name = tr_name(en)
         if not re.fullmatch(r"[A-Z\u00c0-\u00dd\u3041-\u30fc-]+( [A-Z\u00c0-\u00dd\u3041-\u30fc-]+)*", name):
             raise SystemExit(f"{name!r}: capitals, hyphens and single spaces only (the band's font)")
         cuts = [i for i, ch in enumerate(name) if ch == " "]     # (kid.c splits at the space nearest the middle)
         cut = min(cuts, key=lambda i: abs(i - len(name) // 2)) if cuts else 0
-        if len(name) * 3 * adv - 3 > 232 and (not cut or len(name) > 15 or
-                                              max(cut, len(name) - cut - 1) * 3 * adv - 3 > 232):
+        fits3 = lambda n: n * 3 * adv - 3 <= 232                # kid.c's three ways to show a name, and no fourth
+        if not (fits3(len(name)) or (cut and fits3(max(cut, len(name) - cut - 1))) or
+                (not cut and len(name) * 2 * adv - 2 <= 232)):
             raise SystemExit(f"{name}: too long for the band, even on two lines")
     pics = []
     for name, f in FRIENDS + list(STAND_INS.values()):  # (the stand-ins after the friends: KID_N .. KID_NART - 1)

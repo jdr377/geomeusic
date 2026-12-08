@@ -40,6 +40,15 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/src/midi_uart.c"                /* TRS MIDI IN: its parser (um_byte) feeds midi_in_q */
 #include "../firmware/src/song_chain.c"
 #include "../firmware/src/seq.c"
+#ifndef FELUCCA_WEB
+/* GEOMEUSIC's globals and entry points (geomode.c; the browser build includes it whole, which is why this is
+ * guarded). These renders stay the full Felucca's: the toy off, so keyboard_block is the grown-ups' one here. */
+volatile uint8_t geomode_on;                        /* 0 */
+volatile uint32_t gm_kick_due = 0xFFFFFFFFu;        /* never due: fx.c's kick stays silent here */
+volatile uint8_t gm_protect_note[128];              /* 0: voice.c's victims are unprotected, as upstream */
+void gm_drain_events(void) {}                       /* nothing queues notes from this thread */
+void geomode_keys(uint32_t cur, uint32_t ch) { (void)cur; (void)ch; }
+#endif
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
 static void wav_hdr(FILE *f, uint32_t frames)

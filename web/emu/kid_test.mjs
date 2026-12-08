@@ -18,6 +18,7 @@ const ex = instance.exports, mem = ex.memory;
 ex._initialize();
 ex.web_nor_erase();
 ex.web_boot();
+if (ex.web_geomode) ex.web_geomode(0);          // Paint Blobs is on from power-up (as on the unit); these checks are Rainbow mode's
 ex.web_master(1023);
 let peak = 0;
 const render = (ms) => {
@@ -366,7 +367,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
 {
   const twin = async () => {
     const e = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
-    e._initialize(); e.web_nor_erase(); e.web_boot(); e.web_master(1023);
+    e._initialize(); e.web_nor_erase(); e.web_boot(); if (e.web_geomode) e.web_geomode(0); e.web_master(1023);
     for (let k = 0; k < 2000; k++) e.web_render(128);
     e.web_keys(1 << 7); for (let k = 0; k < 10; k++) e.web_render(128); e.web_keys(0);
     for (let k = 0; k < 400; k++) e.web_render(128);
@@ -407,7 +408,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
   const e3 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
   e3._initialize();
   new Uint8Array(e3.memory.buffer, e3.web_nor(), e3.web_nor_size()).set(nor);
-  e3.web_boot();
+  e3.web_boot(); if (e3.web_geomode) e3.web_geomode(0);
   for (let k = 0; k < 2000; k++) e3.web_render(128);
   const after = (e3.web_lit_buttons() >> B.ENV) & 1;
   tapB(B.ENV); tapB(B.ENV); render(300);
@@ -527,7 +528,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
   const inst2 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance, e2 = inst2.exports;
   e2._initialize();
   new Uint8Array(e2.memory.buffer, e2.web_nor(), e2.web_nor_size()).set(nor);
-  e2.web_boot();
+  e2.web_boot(); if (e2.web_geomode) e2.web_geomode(0);
   e2.web_master(1023);
   for (let k = 0; k < 400; k++) e2.web_render(128);
   check("kept over a power-off: the next start has the same VOLUME (1024)", e2.web_master_q12() === 1024);
@@ -557,7 +558,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
   const e3 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
   e3._initialize();
   new Uint8Array(e3.memory.buffer, e3.web_nor(), e3.web_nor_size()).set(nor);
-  e3.web_boot(); e3.web_master(1023);
+  e3.web_boot(); if (e3.web_geomode) e3.web_geomode(0); e3.web_master(1023);
   for (let k = 0; k < 400; k++) e3.web_render(128);
   e3.web_keys(1); for (let k = 0; k < 40; k++) e3.web_render(128); e3.web_keys(0);
   for (let k = 0; k < 600; k++) e3.web_render(128);
@@ -805,7 +806,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
   const e2 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
   e2._initialize();
   new Uint8Array(e2.memory.buffer, e2.web_nor(), e2.web_nor_size()).set(nor);
-  e2.web_boot(); e2.web_master(1023);
+  e2.web_boot(); if (e2.web_geomode) e2.web_geomode(0); e2.web_master(1023);
   const r2 = (ms) => { for (let k = 0; k < Math.round(ms * 44.1); k += 128) e2.web_render(128); };
   r2(1500); e2.web_keys(1 << 20); r2(100); e2.web_keys(0); r2(1500); e2.web_buttons(1 << B.SAVE); r2(60); e2.web_buttons(0); r2(600);
   const p2 = (x, y) => { const v = new Uint16Array(e2.memory.buffer, e2.web_screen(), 240 * 240)[y * 240 + x]; return ((v & 255) << 8) | (v >> 8); };
@@ -886,7 +887,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
     const e = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
     e._initialize();
     if (nor) new Uint8Array(e.memory.buffer, e.web_nor(), e.web_nor_size()).set(nor); else e.web_nor_erase();
-    e.web_boot(); e.web_master(1023);
+    e.web_boot(); if (e.web_geomode) e.web_geomode(0); e.web_master(1023);
     for (let k = 0; k < 517; k++) e.web_render(128);
     return new Uint16Array(e.memory.buffer, e.web_screen(), 240 * 240).slice(0, 240 * 150).join(",");
   };
@@ -931,7 +932,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
     const e4 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
     e4._initialize();
     if (norIn) new Uint8Array(e4.memory.buffer, e4.web_nor(), e4.web_nor_size()).set(norIn); else e4.web_nor_erase();
-    e4.web_boot(); e4.web_master(1023);
+    e4.web_boot(); if (e4.web_geomode) e4.web_geomode(0); e4.web_master(1023);
     for (let k = 0; k < 400; k++) e4.web_render(128);
     e4.web_keys(1); for (let k = 0; k < 40; k++) e4.web_render(128); e4.web_keys(0);
     for (let k = 0; k < 600; k++) e4.web_render(128);
@@ -1001,7 +1002,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
   const e5 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
   e5._initialize();
   new Uint8Array(e5.memory.buffer, e5.web_nor(), e5.web_nor_size()).set(nor2);
-  e5.web_boot();
+  e5.web_boot(); if (e5.web_geomode) e5.web_geomode(0);
   for (let k = 0; k < 400; k++) e5.web_render(128);
   check(`..kept over a power-off (${e5.web_kid_stars()} stars)`, e5.web_kid_stars() === 50);
   win(); win(); win();                                                        // 53: not a tenth, so written after half a minute of quiet
@@ -1010,7 +1011,7 @@ const tapB = (b) => { ex.web_buttons(1 << b); render(60); ex.web_buttons(0); ren
   const e6 = (await WebAssembly.instantiate(fs.readFileSync(wasmPath), {})).instance.exports;
   e6._initialize();
   new Uint8Array(e6.memory.buffer, e6.web_nor(), e6.web_nor_size()).set(nor3);
-  e6.web_boot();
+  e6.web_boot(); if (e6.web_geomode) e6.web_geomode(0);
   for (let k = 0; k < 400; k++) e6.web_render(128);
   check(`..and the ones after it, written after half a minute of quiet (${e6.web_kid_stars()} stars)`, e6.web_kid_stars() === 53);
   ex.web_kid_stars_set(0); hatStep(11);                                       // (back as the other tests left it: no hat, no stars)
