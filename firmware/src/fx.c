@@ -671,10 +671,12 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
 
 /* KNOB 3 drives LOW across its whole range (PF_SVF rows are
  * 30 Hz * 2^(i/7)): from 66 Hz (buried underground) through the designed
- * point at 96 (150 Hz: deeply muffled, lows and a little body left) to
- * 15 kHz at 127. Damping is linked to the intensity
- * between 0 and 70%: least damped (most resonant) at 0, the plain
- * designed damping by 70%, a little drier beyond. The coefficients are
+ * point at 96 (400 Hz, resonant) to 15 kHz at 127 — exponential in
+ * frequency, so the low hundreds of Hz get most of the knob's travel
+ * and the sweet spot is a wide stretch, not a hunt. Damping is linked
+ * to the intensity: least damped (most resonant) at 0, easing up
+ * gently to the designed point and a little drier beyond, so the tail
+ * rings at every position. The coefficients are
  * recomputed here from the table's g so resonance can move:
  * a1 = 1/(1+g(g+k)), a2 = g*a1, a3 = g*a2 (all Q14).
  * VOWEL (mode 5) gets its formants here too: KNOB 3 walks (F1,F2,F3)
@@ -699,8 +701,8 @@ static void gm_svf_set(int32_t idx, int32_t kk, int16_t *out)
 static void gm_fx_coef(void)
 {
     int32_t iv = gm_fx_int, kk;
-    kk = iv < 89 ? 5734 + iv * 120 : 16384 + (iv - 89) * 120;
-    gm_svf_set(iv <= 96 ? ((8 << 8) + iv * 22) : (4160 + (iv - 96) * 386), kk, GM_LP35);   /* row 8 (66 Hz) at 0, row 16.25 (150 Hz) at the designed 96, row 63 (15 kHz) at 127 */
+    kk = iv < 89 ? 3000 + iv * 56 : 7984 + (iv - 89) * 56;
+    gm_svf_set(iv <= 96 ? ((8 << 8) + iv * 48) : (6656 + (iv - 96) * 306), kk, GM_LP35);   /* row 8 (66 Hz) at 0, row 26 (400 Hz) at the designed 96, row 63 (15 kHz) at 127 */
     kk = 768 + (iv > 96 ? (iv - 96) * 24 : 0);           /* vowel damping: keen (k 0.047, Q about 10 — human formants are narrow), broadening past 96 */
     {   /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {

@@ -929,7 +929,7 @@ static struct {
     int16_t size;                                        /* percent (KNOB 3): blob size, 40..136, boots at 40 */
     uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
     uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
-    uint8_t freeze, flip, auto_on, seq_on;
+    uint8_t freeze, flip, auto_on, seq_on, arp_on;
     uint32_t slow_until, wiggle_until, last_hand, next_auto;
 } gm_ctl;
 static uint32_t gm_wob_amp(void)
@@ -1014,6 +1014,7 @@ static uint32_t gm_loop_ms(void)
  * dimmed to 55%, ones still to come to 25%. */
 #define GM_TEMPO_N 8u
 static uint32_t gm_tempo_idx;
+static void gm_arp_step(void);                         /* defined with the keys below */
 static void gm_tempo_poll(void)
 {
     static uint32_t last = 0xFFFFFFFFu;
@@ -1025,6 +1026,8 @@ static void gm_tempo_poll(void)
         for (x = 0; x < GW; x++)
             gm_sig[(GH - 1u) * GW + x] = 0;
         last = idx;
+        if (gm_ctl.arp_on)
+            gm_arp_step();                               /* one arpeggio note per quaver, on the ticker's grid */
     }
 }
 /* The CA sheet's rows are born on the same absolute tempo grid as the
@@ -2077,6 +2080,29 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
     }
 }
 
+/* The arpeggio (ARP button): one note per quaver on the tempo grid, stepping through the keys a hand
+ * is holding in ascending order; with nothing held it walks up the keyboard instead, so the toy plays
+ * a rising figure by itself. Notes are background-quiet like the rain (55), each with its blob; a pitch
+ * a hand already owns sounds on the background track (track 4) so the held note keeps ringing untouched. */
+static uint32_t gm_arp_idx;
+static void gm_arp_step(void)
+{
+    uint32_t held[27], nh = 0, k, kk, n;
+    if (gm_ctl.freeze)
+        return;
+    for (k = 0; k < 27u; k++)
+        if (gm_key[k])
+            held[nh++] = k;
+    kk = nh ? held[gm_arp_idx % nh] : gm_arp_idx % 27u;
+    gm_arp_idx++;
+    n = gm_note_key(kk);
+    if (gm_note_held(n)) {
+        gm_q_on(&trk[4], n, 55u);
+        gm_trigger(kk, 0, 0);                          /* the silent path: blob pops, the gate later releases track 4 */
+    } else
+        gm_trigger(kk, 0, 1);                          /* the rain's terms: quieter than a hand, blob and sound together */
+}
+
 /* two blobs meet: same paint feeds, mud eats, otherwise they mix.
  * A hand-held blob never takes part: it cannot be fed, eaten, mixed
  * away or have a loop blob merge into it from under the player's hand. */
@@ -2446,7 +2472,14 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         }
         /* SEQ kick either way */
     }
-    /* B_ARP: empty. It does nothing. */
+    if ((p >> panel.btn[B_ARP]) & 1u) {                 /* ARP: arpeggio on/off (one note per quaver: held keys in turn, else a walk up the keyboard) */
+        gm_ctl.arp_on = gm_ctl.arp_on ? 0u : 1u;
+        if (gm_ctl.arp_on) {
+            gm_say("ARP");
+            gm_blip_play(4u, 76u, 60u, 140u);
+        } else
+            gm_blip_play(4u, 64u, 60u, 140u);
+    }
     if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: a 707-style kick on every beat, tempo-locked */
         gm_ctl.seq_on = gm_ctl.seq_on ? 0u : 1u;         /* (the due time is published every frame, below) */
     }
@@ -2493,6 +2526,8 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
     }
     if ((p >> panel.btn[B_SAVE]) & 1u) {                /* freeze / go: snap to full size first, so nothing shrinks */
         gm_ctl.freeze = gm_ctl.freeze ? 0u : 1u;
+        if (gm_ctl.freeze) { gm_say("HOLD"); gm_blip_play(4u, 72u, 60u, 160u); }
+        else { gm_say("GO"); gm_blip_play(4u, 84u, 60u, 140u); }
         for (i = 0; i < NS; i++)
             if (gm[i].live) {
                 if (gm_ctl.freeze) {
@@ -2583,6 +2618,8 @@ static void gm_leds(void)
 #endif
     if (gm_ctl.seq_on)
         led_put(nl, panel.btn[B_SEQ], 1);
+    if (gm_ctl.arp_on)
+        led_put(nl, panel.btn[B_ARP], 1);
     if (gm_ctl.freeze)
         led_put(nl, panel.btn[B_SAVE], 1);
     for (i = 0; i < NS; i++) {

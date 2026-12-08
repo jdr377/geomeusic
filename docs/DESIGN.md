@@ -36,7 +36,7 @@ preset, wave, envelope and sends to every track; the tracks stay separate
 parts only so notes can overlap). The colours and shapes still change
 along the keys, the sound does not. Scale and key took KNOB 1 and 2, pushing
 size to KNOB 3 and echo to KNOB 4; blob lifetime is fixed at its old default
-(about 18 seconds divided by the SELECT speed). ARP is empty.
+(about 18 seconds divided by the SELECT speed). ARP runs the arpeggio (below).
 
 | Keys | Paint | Shape |
 | --- | --- | --- |
@@ -209,13 +209,15 @@ plays) and its red while paused); with
 no loop recorded PLAY toggles the gentle rain instead (the toy playing
 by itself: it rests while a hand plays and returns after 8 seconds
 quiet) and never sounds a note itself,
-whatever SEQ is doing, ARP is
-empty and does nothing, SEQ toggles a tempo-locked every-beat kick
+whatever SEQ is doing, ARP toggles the arpeggio (held keys in turn,
+else a walk up the keyboard, one note per quaver on the ticker grid,
+the ARP light on while it runs), SEQ toggles a tempo-locked every-beat kick
 (synthesized in fx.c from `gm_kick_trig`, scheduled by due time so a
 tempo change never fires it early, independent of the loop),
 FX cycles seven
 cellular sheets under the paint, each with a fixed master effect (rule 110
-with a resonant low-pass at 30/128 resonance, rule 30 with a phaser,
+with a resonant low-pass (KNOB 3 sweeps it 66 Hz to 15 kHz, designed
+point 400 Hz at 96, resonance easing up as it darkens), rule 30 with a phaser,
 rule 101 with tape flutter, rule 126 with mild distortion, rule 90 with a
 vowel (formant) filter, rule 45 (fresh random seed each tap) with a
 sample-hold crush, rule 150 with a tempo-locked stutter (a descending
@@ -237,7 +239,8 @@ seconds of slow motion, LFO pops every blob, GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
 SAVE freezes motion (it snaps every blob to full size
 first, and blobs spawned while frozen start full-size; frozen blobs used to
-stay at their mid-pop few pixels), EDIT drops a random blob, HOME stops every
+stay at their mid-pop few pixels; its HOLD/GO words say which way it
+went, so a frozen field never reads as broken), EDIT drops a random blob, HOME stops every
 sounding note (held keys, tapped blobs, the blip), clears every blob and
 clears the loop, and nothing else (it used to spawn a splatter per blob while
 iterating the slots, leaving stray droplets and resetting transpose and

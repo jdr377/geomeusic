@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.5 · Elephant · December 8, 2026
+
+- LOW rings more now (less damping) and sweeps exponentially with its designed point at 400 Hz, so the sweet
+  spot is a wide stretch of KNOB 3 instead of a hunt. ARP turns the arpeggio on: held keys in turn, or a walk
+  up the keyboard, one note per quaver. SAVE says HOLD or GO when it freezes and frees, so a frozen field
+  never reads as broken again.
+
 ## 5.4 · Elephant · December 8, 2026
 
 - LOW mode filters the echoes too now: they summed after the effect, so full-band delay and reverb leaked
