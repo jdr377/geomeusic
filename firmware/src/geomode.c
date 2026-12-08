@@ -263,6 +263,7 @@ static volatile struct { uint8_t note, touched; } gm_vis;
 
 /* one 16-bit mask per shape and cell for the row being drawn */
 static uint16_t gm_rowmask[NS][GW];
+static uint16_t gm_edge[NS][GW];                            /* per-shape 1 px outline bits (inside the shape, a 4-neighbour outside it), stamped by gm_raster_row, drawn black by gm_composite */
 /* composited pixels for one row of cells, packed into runs before blitting */
 static uint16_t gm_cellpx[GW][SPN] __attribute__((section(".pool")));
 /* what was last on screen, per cell: a hash of the masks and tints */
@@ -1392,10 +1393,22 @@ static uint32_t gm_crossings(uint32_t s, int32_t yq, int32_t *xs)
     return n & ~1u;
 }
 
+static inline void gm_edge_range(uint32_t s, uint32_t bit, uint32_t sy, int32_t lo, int32_t hi)
+{
+    int32_t last = (int32_t)(GW * SXN) - 1, px;
+    if (lo < 0) lo = 0;
+    if (hi > last) hi = last;
+    for (px = lo; px <= hi; px++) {
+        uint32_t cell = (uint32_t)px / SXN;
+        gm_edge[s][cell] |= (uint16_t)(1u << (sy * SXN + (uint32_t)px % SXN));
+        gm_present[cell] |= bit;
+    }
+}
+
 static void gm_raster_row(uint32_t y)
 {
     uint32_t i, sy, cx, s;
-    int32_t xa[4], xb[4], lo, hi, c0, c1;
+    int32_t xa[SXN], xb[SXN], c0, c1;
     /* clear only what the previous row of cells actually used: walk
        the set bits of gm_was[cx] (typically 0..3) instead of scanning
        all NS shapes for every cell — that scan was a third of the CPU */
@@ -1404,6 +1417,7 @@ static void gm_raster_row(uint32_t y)
         while (w) {
             s = (uint32_t)__builtin_ctz(w);
             gm_rowmask[s][cx] = 0;
+            gm_edge[s][cx] = 0;
             w &= w - 1u;
         }
         gm_present[cx] = 0;
@@ -1411,6 +1425,8 @@ static void gm_raster_row(uint32_t y)
     for (i = 0; i < NS; i++) {
         gm_shape_t *l = &gm[i];
         uint32_t bit = 1u << i, have = 0;
+        int32_t plo[SXN], phi[SXN];
+        uint8_t phave[SXN] = {0u, 0u, 0u, 0u};
         if (!l->live)
             continue;
         {   /* the whole cell row above or below the shape cannot cross it */
@@ -1418,8 +1434,6 @@ static void gm_raster_row(uint32_t y)
             if (rowlo + (int32_t)UPS < l->ymin || rowlo > l->ymax)
                 continue;
         }
-        lo = 0x7FFFFFFF;
-        hi = -0x7FFFFFFF;
         for (sy = 0; sy < SXN; sy++) {
             int32_t yq = (int32_t)(y * 16u + sy * UPS + UPS / 2u);
             xa[sy] = xb[sy] = 0;
@@ -1430,16 +1444,31 @@ static void gm_raster_row(uint32_t y)
                     continue;
                 xa[sy] = xs[0];
                 xb[sy] = xs[1];
+                phave[sy] = 1u;
             }
             have = 1;
-            if (xa[sy] < lo) lo = xa[sy];
-            if (xb[sy] > hi) hi = xb[sy];
+            {   /* the first/last screen pixels whose centres lie in the span */
+                int32_t lo2 = xa[sy] - (int32_t)(UPS / 2u), hi2 = xb[sy] - (int32_t)(UPS / 2u);
+                plo[sy] = lo2 >= 0 ? (lo2 + (int32_t)UPS - 1) / (int32_t)UPS : lo2 / (int32_t)UPS;
+                phi[sy] = hi2 >= 0 ? hi2 / (int32_t)UPS : -((-hi2 + (int32_t)UPS - 1) / (int32_t)UPS);
+            }
         }
         if (!have)
             continue;
-        /* cells wholly inside every span take one 0xFFFF store, no edge tests */
-        c0 = (lo + 16) >> 4;
-        c1 = (hi - 16) >> 4;
+        /* cells wholly inside EVERY span take one 0xFFFF store, no edge tests. (The old union-of-spans
+         * range overpainted rows the polygon never reached at its top/bottom — 4 px blocky steps.) */
+        c0 = 0;
+        c1 = (int32_t)GW - 1;
+        for (sy = 0; sy < SXN; sy++) {
+            int32_t slo, shi, t;
+            if (!phave[sy]) { c0 = 1; c1 = 0; break; }
+            t = xa[sy] - (int32_t)(UPS / 2u);
+            slo = t >= 0 ? (t + 15) / 16 : t / 16;
+            t = xb[sy] - 16 + (int32_t)(UPS / 2u);
+            shi = t >= 0 ? t / 16 : -((-t + 15) / 16);
+            if (slo > c0) c0 = slo;
+            if (shi < c1) c1 = shi;
+        }
         if (c0 < 0) c0 = 0;
         if (c1 >= (int32_t)GW) c1 = (int32_t)GW - 1;
         if (c0 <= c1)
@@ -1448,8 +1477,57 @@ static void gm_raster_row(uint32_t y)
                 gm_present[cx] |= bit;
             }
         for (sy = 0; sy < SXN; sy++)
-            if (xa[sy] || xb[sy])
+            if (phave[sy])
                 gm_span(gm_rowmask[i], xa[sy], xb[sy], sy * SXN, bit, c0, c1);
+        /* the 1 px outline: span ends, and pixels whose above/below neighbour falls outside the shape */
+        for (sy = 0; sy < SXN; sy++) {
+            int32_t prlo = 0, prhi = 0, nxlo = 0, nxhi = 0;
+            uint32_t have_pr, have_nx;
+            if (!phave[sy])
+                continue;
+            if (sy) {
+                have_pr = phave[sy - 1u];
+                prlo = plo[sy - 1u];
+                prhi = phi[sy - 1u];
+            } else if (y) {
+                int32_t xs[GMV];
+                have_pr = gm_crossings(i, (int32_t)(y * 16u) - (int32_t)UPS + (int32_t)(UPS / 2u), xs) >= 2u;
+                if (have_pr) {
+                    int32_t lo2 = xs[0] - (int32_t)(UPS / 2u), hi2 = xs[1] - (int32_t)(UPS / 2u);
+                    prlo = lo2 >= 0 ? (lo2 + (int32_t)UPS - 1) / (int32_t)UPS : lo2 / (int32_t)UPS;
+                    prhi = hi2 >= 0 ? hi2 / (int32_t)UPS : -((-hi2 + (int32_t)UPS - 1) / (int32_t)UPS);
+                }
+            } else
+                have_pr = 0;
+            if (sy + 1u < SXN) {
+                have_nx = phave[sy + 1u];
+                nxlo = plo[sy + 1u];
+                nxhi = phi[sy + 1u];
+            } else if (y + 1u < GH) {
+                int32_t xs[GMV];
+                have_nx = gm_crossings(i, (int32_t)((y + 1u) * 16u + UPS / 2u), xs) >= 2u;
+                if (have_nx) {
+                    int32_t lo2 = xs[0] - (int32_t)(UPS / 2u), hi2 = xs[1] - (int32_t)(UPS / 2u);
+                    nxlo = lo2 >= 0 ? (lo2 + (int32_t)UPS - 1) / (int32_t)UPS : lo2 / (int32_t)UPS;
+                    nxhi = hi2 >= 0 ? hi2 / (int32_t)UPS : -((-hi2 + (int32_t)UPS - 1) / (int32_t)UPS);
+                }
+            } else
+                have_nx = 0;
+            gm_edge_range(i, bit, sy, plo[sy], plo[sy]);
+            gm_edge_range(i, bit, sy, phi[sy], phi[sy]);
+            if (!have_pr)
+                gm_edge_range(i, bit, sy, plo[sy], phi[sy]);
+            else {
+                gm_edge_range(i, bit, sy, plo[sy], prlo - 1 < phi[sy] ? prlo - 1 : phi[sy]);
+                gm_edge_range(i, bit, sy, prhi + 1 > plo[sy] ? prhi + 1 : plo[sy], phi[sy]);
+            }
+            if (!have_nx)
+                gm_edge_range(i, bit, sy, plo[sy], phi[sy]);
+            else {
+                gm_edge_range(i, bit, sy, plo[sy], nxlo - 1 < phi[sy] ? nxlo - 1 : phi[sy]);
+                gm_edge_range(i, bit, sy, nxhi + 1 > plo[sy] ? nxhi + 1 : plo[sy], phi[sy]);
+            }
+        }
     }
     for (cx = 0; cx < GW; cx++)   /* word copy (memcpy compiled to a byte loop here) */
         gm_was[cx] = gm_present[cx];
@@ -1510,8 +1588,8 @@ static void gm_composite(uint32_t y, uint32_t cx)
     int32_t wbx0 = gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0);
     int32_t wby1 = gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0);
     int word_col = gm_word_text && gm_now < gm_word_until &&
-                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 && (int32_t)(cx * SXN) < gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) &&
-                   (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 && (int32_t)(y * SXN) < wby1;
+                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 1 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) &&
+                   (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 - 1 && (int32_t)(y * SXN) <= wby1;
     int ticker_cell = 0;
     uint16_t ticker565 = 0;
     if (y == GH - 1u && cx >= 84u / SXN && (cx - 84u / SXN) % (10u / SXN) == 0u) {   /* one cell square per quaver */
@@ -1524,7 +1602,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
     int bar_active = gm_now < gm_bar_until;
     /* who covers this cell? (collected first; the paint pots are only
        mixed on the slow path, which most cells no longer take) */
-    uint16_t shapem[NS];
+    uint16_t shapem[NS], shapedge[NS];
     uint32_t shapet[NS], nshape = 0;
     {
         uint32_t pr = gm_present[cx];
@@ -1532,6 +1610,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
             uint32_t i = (uint32_t)__builtin_ctz(pr);
             pr &= pr - 1u;
             shapem[nshape] = gm_rowmask[i][cx];
+            shapedge[nshape] = gm_edge[i][cx];
             shapet[nshape] = gm_tint[i];
             nshape++;
         }
@@ -1552,22 +1631,22 @@ static void gm_composite(uint32_t y, uint32_t cx)
         if (nshape == 1u) {
             uint16_t s = ((shapet[0] >> 8) & 15u) == 7u ? gm_paint565s[7]   /* cross: pale stone */
                                                          : gm_paint565s[(shapet[0] >> 12) & 7u];
-            if (shapem[0] == (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u))) {   /* one blob, whole cell */
+            if (shapem[0] == (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u)) && !shapedge[0]) {   /* one blob, whole cell, no outline here */
                 for (fk = 0; fk < SPN; fk++)
                     gm_cellpx[cx][fk] = s;
                 return;
             }
             /* one blob, part of the cell (its edge): paint where it
-               covers, sheet where it does not — no pot mixing needed */
+               covers (black on its 1 px outline), sheet where it does not */
             uint16_t m = shapem[0];
             for (fk = 0; fk < SPN; fk++)
-                gm_cellpx[cx][fk] = ((m >> fk) & 1u) ? s : bg565;
+                gm_cellpx[cx][fk] = ((m >> fk) & 1u) ? ((shapedge[0] >> fk) & 1u ? 0u : s) : bg565;
             return;
         }
         {   /* several blobs, each covering the whole cell: the mix is one colour */
             uint32_t si, prim = 0, xonly = 1, all = 1;
             for (si = 0; si < nshape; si++) {
-                if (shapem[si] != (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u))) { all = 0; break; }
+                if (shapem[si] != (uint16_t)(SPN >= 16u ? 0xFFFFu : ((1u << SPN) - 1u)) || shapedge[si]) { all = 0; break; }
                 prim |= GM_MASK[(shapet[si] >> 12) & 7u];
                 if (((shapet[si] >> 8) & 15u) != 7u)
                     xonly = 0;
@@ -1628,7 +1707,16 @@ static void gm_composite(uint32_t y, uint32_t cx)
     for (k = 0; k < SPN; k++) {
         uint32_t mask = (pr_[k] ? 1u : 0u) | (py_[k] ? 2u : 0u) | (pb_[k] ? 4u : 0u);
         uint32_t xonly = xon_[k] && mask;
-        gm_cellpx[cx][k] = xonly ? gm_paint565s[7] : mask ? gm_paint565s[GM_PAINT_OF_MASK[mask]] : bg565;
+        uint32_t edge = 0;
+        if (mask) {   /* black outline where every covering shape has its edge here (union silhouette) */
+            uint32_t sj;
+            edge = 1u;
+            for (sj = 0; sj < nshape; sj++)
+                if ((shapem[sj] >> k) & 1u) {
+                    if (!((shapedge[sj] >> k) & 1u)) { edge = 0; break; }
+                }
+        }
+        gm_cellpx[cx][k] = edge ? 0u : xonly ? gm_paint565s[7] : mask ? gm_paint565s[GM_PAINT_OF_MASK[mask]] : bg565;
     }
     if (ticker_cell) {                               /* the ticker paints over everything but the word */
         for (k = 0; k < SPN; k++)
@@ -1683,6 +1771,9 @@ static void gm_composite(uint32_t y, uint32_t cx)
                     uint32_t wv = gm_word_val(px, py);
                     if (wv)
                         out565 = swap16(GM_RGB(wv, wv, wv));
+                    else if (gm_word_px(px + 1, py) || gm_word_px(px - 1, py) ||
+                             gm_word_px(px, py + 1) || gm_word_px(px, py - 1))
+                        out565 = 0u;   /* the word's 1 px black outline */
                 }
                 if (bar_row) {
                     int32_t py = (int32_t)(y * SXN + (k / SXN));
@@ -1828,6 +1919,7 @@ static void gm_paint(void)
                     pr &= pr - 1u;
                     um |= gm_rowmask[i][cx];
                     sig = gm_hash(sig, i + 1u, gm_rowmask[i][cx], gm_tint[i]);
+                    sig = gm_hash(sig, gm_edge[i][cx], gm_tint[i], i + 1u);   /* an outline change repaints too */
                 }
                 if (sm)
                     sig = gm_hash(sig, 0xFFFFu, sm, gm_scope_lum | (gm_scope_hue() << 3));

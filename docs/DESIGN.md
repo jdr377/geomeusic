@@ -300,10 +300,11 @@ so does the word expiring, which leaves no ghost.
 ## The screen
 
 Same renderer as the first build, new paint. The FM-1 has no frame buffer:
-`geomode.c` draws a 120 x 120 grid of cells, each 2 x 2 screen pixels. Shapes are
-flat polygons rasterised by scanline edge crossings into a 4-bit coverage mask per
-cell; a 32-bit signature per cell hashes the masks and packed paint amounts, so
-unchanged cells cost nothing. Changed cells are packed into exact runs and blitted
+`geomode.c` draws a 60 x 60 grid of cells, each 4 x 4 screen pixels. Shapes are
+flat polygons rasterised by scanline edge crossings into a coverage mask per
+cell (the solid-cell shortcut intersects all four row spans, so no row is
+painted outside the polygon); a 32-bit signature per cell hashes the masks
+and packed paint amounts, so unchanged cells cost nothing. Changed cells are packed into exact runs and blitted
 in strips into `gfx.c`'s `cv_px` while the last strip goes out on SPI. There are 24
 slots (all of them real blobs now, no splatter or ghosts; a spawn evicts the
 oldest blob when full).

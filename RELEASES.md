@@ -16,6 +16,13 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.21 · Elephant · December 8, 2026
+
+- Polygon edges are exact now. The solid-cell shortcut used spans from neighbouring rows and overpainted
+  whole rows at shape tops and bottoms; it takes the intersection of all four row spans instead.
+- Every polygon and every pixel word wears a 1-pixel black outline.
+- Cost measured in the full-field scene: about 44.5 paints a second, against 45.2 before.
+
 ## 5.20 · Elephant · December 8, 2026
 
 - The first cellular sheet opens in the palette's red now (rule 110), whichever way CA is woken.
