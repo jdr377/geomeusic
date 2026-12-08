@@ -511,6 +511,7 @@ static __attribute__((noinline)) void dark_block(int32_t *bl, int32_t *br, uint3
  * >>2 domain the perform layer's
  * filters use. */
 volatile uint8_t gm_fx_mode;
+volatile uint8_t gm_lfo_on;                              /* LFO button: tempo-locked dry/wet sweep over the active FX share */
 volatile uint32_t gm_bpm_pub = 120u;                     /* geomode.c publishes SELECT's bpm here each frame */
 volatile uint8_t gm_fx_int = 96;                         /* KNOB 3: intensity (96 = as designed, 127 = extreme, 0 = off) */
 volatile uint8_t gm_kick_trig;                           /* SEQ's downbeat kick (geomode.c sets it) */
@@ -525,6 +526,7 @@ static int16_t GM_VF1[3], GM_VF2[3], GM_VF3[3];          /* the vowel filter's F
 static int16_t gm_vb_buf[2][1024] __attribute__((section(".pool")));
 static struct {
     int32_t lp_a, ph_a, vb_a, di_a, cb_a, cr_a, st_a;  /* shares, Q15 */
+    int32_t lfo_t;                                       /* LFO triangle position, Q15 0..32767, one bar per sweep (gm_lfo_update) */
     uint32_t st_cnt, st_step;                          /* stutter saw: samples into the step, its length */
     uint32_t st_g16, st_dec;                           /* .. the saw gain (Q16 of Q15) and its per-sample fall */
     int32_t lpz[6];                                      /* the low-pass filter states: dry L ic1 ic2, R ic1 ic2, wet (mono) ic1 ic2 */
@@ -534,12 +536,20 @@ static struct {
     uint32_t cr_n;                                       /* the crush: samples in the current hold... */
     int32_t cr_l, cr_r;                                  /* .. and the held, quantized pair */
 } gmfx;
-static void gmfx_glide(int32_t *a, uint32_t on, uint32_t full)
+static void gmfx_glide_to(int32_t *a, int32_t t)
 {
-    /* filters always ride at full share (KNOB 3 moves their cutoff and
-     * resonance instead); the rest fade from off at 0 to designed at 96 */
-    int32_t t = on ? (full ? 32768 : clamp((int32_t)gm_fx_int * 341, 0, 32768)) : 0;
     *a += clamp(t - *a, -SL_SLOPE, SL_SLOPE);
+}
+/* The LFO's elected dry/wet ends per FX mode (Q15 share; mode 0 = none): filters keep a floor so the
+ * trough still colours, the rest sweep full. */
+static const int16_t GM_LFO_LO[8] = {0, 8192, 0, 0, 8192, 9830, 0, 6554};
+static const int16_t GM_LFO_HI[8] = {0, 32767, 32767, 32767, 32767, 32767, 32767, 32767};
+static void gm_lfo_update(void)                        /* once per block: triangle on the tempo grid, one bar per sweep */
+{
+    uint32_t bpm = gm_bpm_pub ? gm_bpm_pub : 120u, bar = 240000u / bpm, ph;
+    if (!bar) { gmfx.lfo_t = 32767; return; }
+    ph = fm1_ms % bar;
+    gmfx.lfo_t = (int32_t)(ph * 2u < bar ? (ph * 65534u / bar) : ((bar - ph) * 65534u / bar));
 }
 static int gmfx_busy(void)
 {
@@ -564,13 +574,20 @@ static void gm_fx_process(int32_t *l0, int32_t *r0)
     int32_t l = *l0, r = *r0;
     if (mode > 7u)
         mode = 0;
-    gmfx_glide(&gmfx.lp_a, mode == 1u, 1u);
-    gmfx_glide(&gmfx.ph_a, mode == 2u, 0u);
-    gmfx_glide(&gmfx.vb_a, mode == 3u, 0u);
-    gmfx_glide(&gmfx.di_a, mode == 4u, 0u);
-    gmfx_glide(&gmfx.cb_a, mode == 5u, 1u);
-    gmfx_glide(&gmfx.cr_a, mode == 6u, 0u);
-    gmfx_glide(&gmfx.st_a, mode == 7u, 0u);
+    {   /* share targets: filters (LOW, vowel) ride at full share (KNOB 3 moves their cutoff/resonance
+         * instead), the rest fade in with KNOB 3 from off at 0 to designed at 96 — unless the LFO is on,
+         * when the active mode's share sweeps between its elected ends (GM_LFO_LO/HI) on the tempo grid */
+        int32_t lt = 0, kt = clamp((int32_t)gm_fx_int * 341, 0, 32768);
+        if (gm_lfo_on && mode >= 1u && mode <= 7u)
+            lt = GM_LFO_LO[mode] + (((int32_t)GM_LFO_HI[mode] - GM_LFO_LO[mode]) * gmfx.lfo_t >> 15);
+        gmfx_glide_to(&gmfx.lp_a, mode == 1u ? (gm_lfo_on ? lt : 32768) : 0);
+        gmfx_glide_to(&gmfx.ph_a, mode == 2u ? (gm_lfo_on ? lt : kt) : 0);
+        gmfx_glide_to(&gmfx.vb_a, mode == 3u ? (gm_lfo_on ? lt : kt) : 0);
+        gmfx_glide_to(&gmfx.di_a, mode == 4u ? (gm_lfo_on ? lt : kt) : 0);
+        gmfx_glide_to(&gmfx.cb_a, mode == 5u ? (gm_lfo_on ? lt : 32768) : 0);
+        gmfx_glide_to(&gmfx.cr_a, mode == 6u ? (gm_lfo_on ? lt : kt) : 0);
+        gmfx_glide_to(&gmfx.st_a, mode == 7u ? (gm_lfo_on ? lt : kt) : 0);
+    }
     w = gmfx.vb_w;                                       /* the flutter's line always takes the sound, */
     gm_vb_buf[0][w & 1023u] = (int16_t)clamp(l >> 2, -32767, 32767);   /* so it is primed when its mode */
     gm_vb_buf[1][w & 1023u] = (int16_t)clamp(r >> 2, -32767, 32767);   /* comes round again */
@@ -748,6 +765,8 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n, int 
         dark_block(mix_l, mix_r, n);
     if (GEO_ON() && (gm_fx_mode == 1u || gm_fx_mode == 5u))
         gm_fx_coef();                                    /* KNOB 3's filter/vowel positions for this block */
+    if (GEO_ON() && gm_lfo_on)
+        gm_lfo_update();                                 /* the dry/wet sweep position for this block */
     for (i = 0; i < n && i < CTL; i++)
         gm_kick_liss[i] = 0;                             /* fresh measurement every block (audio.c reads it after) */
     for (i = 0; i < n; i++) {

@@ -30,7 +30,7 @@ Buttons are poking toys:
 | FX | Cycles seven cellular sheets under the paint, each with its own fixed effect (rule 110 + resonant low-pass, 30 + phaser, 101 + tape flutter, 126 + distortion, 90 + vowel formant filter, 45 + bit-crush, 150 + stutter: the sound swells back up and fades away once per step in time with SELECT (a descending sawtooth each step), so KNOB 3 picks the step length — low is a quarter note, then eighth, semiquaver, and up top a 32nd; at zero it is off. Echo repeats ring out past the gate, so turn KNOB 4 up for repeats trailing behind the chops); tap round again to cycle, eighth tap is NONE: plain black sheet, no effect, and the pattern stops. The sheet scrolls four rows per beat at the SELECT tempo, on the same grid as the squares along the bottom. KNOB 3 at zero also turns any effect effectively off. |
 | SCL | Next scale, like KNOB 1 (says the scale word). |
 | ENV | Slow motion for three seconds. |
-| LFO | Pops every blob. |
+| LFO | Tempo-locked LFO on/off: sweeps the active effect's dry/wet mix up and down once a bar (each effect has its own low/high ends). |
 | EDIT | Drops one more blob, for a random key, any colour. |
 | GLO | Swaps the colour scheme: EARTH (the muted browns and greens the toy was born with), NEON (loud C64 brights) and DUST (pale dusty rose and sage). Tap to cycle; the sheet, paint and curve all recolour at once, and the pattern underneath does not change. |
 | SAVE | Holds the chord under your fingers on its own layer at half volume (it says HOLD, and SAVE stays lit): let go and those notes keep ringing there, untouched by hands, loop or arpeggio steps, while the picture plays on; press again to release them (GO). |

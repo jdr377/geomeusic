@@ -2641,10 +2641,10 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_ctl.slow_until = now + 3000u;
         gm_blip_play(4u, 60u, 66u, 200u);
     }
-    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* pop every blob (the jelly boost is gone) */
-        for (i = 0; i < NS; i++)
-            if (gm[i].live)
-                gm[i].scv += 55;
+    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked dry/wet sweep over the active FX effect (one bar per sweep) */
+        gm_lfo_on = gm_lfo_on ? 0u : 1u;
+        gm_say(gm_lfo_on ? "LFO" : "OFF");
+        gm_blip_play(4u, gm_lfo_on ? 84u : 64u, 60u, 140u);
     }
     if ((p >> panel.btn[B_GLO]) & 1u) {                 /* GLO: hot-swap the colour scheme */
         gm_scheme_apply(gm_scheme_idx + 1u);
@@ -2769,6 +2769,8 @@ static void gm_leds(void)
         led_put(nl, panel.btn[B_SEQ], 1);
     if (gm_ctl.arp_mode)
         led_put(nl, panel.btn[B_ARP], 1);
+    if (gm_lfo_on)
+        led_put(nl, panel.btn[B_LFO], 1);
     if (gm_ctl.freeze)
         led_put(nl, panel.btn[B_SAVE], 1);
     for (i = 0; i < NS; i++) {

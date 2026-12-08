@@ -245,7 +245,11 @@ and pushes depths past their designed points, so the low-pass
 can pass or swallow everything and the formants walk i-e-a-o-u as
 they sharpen), SCL steps to the next
 scale like KNOB 1 (it used to flip the world; that trick is gone), ENV is three
-seconds of slow motion, LFO pops every blob, GLO is free (display
+seconds of slow motion, LFO toggles a tempo-locked (one bar, triangle)
+dry/wet LFO over the active FX effect between per-effect low/high
+shares (LOW 25-100%, vowel 30-100%, distortion 25-100%, stutter
+20-100%, phaser/flutter/crush 0-100%; `GM_LFO_LO/HI` in fx.c),
+GLO is free (display
 paints and shapes cycle by themselves, at half the old GLO speed),
 SAVE holds the chord and nothing else (pitches under your fingers are
 snapshotted into `gm_hold_note` and moved to the background track at
