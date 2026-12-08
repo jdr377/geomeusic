@@ -410,7 +410,11 @@ iterations where no millisecond has passed; and the editor, OTA,
 master-pot and battery polls run at 1 kHz instead of every spin. The
 emulator's fast JIT mode is not evidence either way: its loop skipper
 jumps idle polls in large steps and its bench instruction total counts
-requested chunks, not executed work.
+requested chunks, not executed work. To re-measure in a later session:
+`tools/perf_scenario.py` prints the scripted scenes (fullfield, light,
+stress), and `GM_PERF_TRACE` in geomode.c (off by default, zero cost
+when off) fills `gm_perf[]` with paints, cells, blit bytes and paint
+ticks for the emulator's `FM1_DUMP` to read.
 
 Two transition bugs came out of the hardware test of that round: leaving
 NONE now shrinks its oversize centre blob back to normal size (and gives

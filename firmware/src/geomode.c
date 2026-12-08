@@ -192,6 +192,18 @@ static uint16_t gm_bg_paper = GM_RGB(0, 0, 0);
 static uint32_t gm_now;                                  /* this frame's fm1_ms, for paint + flash */
 volatile uint32_t gm_paint_due;                          /* next paint's gate time (core.h) */
 
+/* Performance tracer (default off, zero cost when off): set GM_PERF_TRACE to 1, rebuild, run the emulator
+ * with FM1_DUMP=<gm_perf address from nm> for paints/cells/bytes/ticks over a tools/perf_scenario.py scene.
+ * Indices: 0 paints, 1 cells composited, 2 blit bytes, 3 paint ticks total, 4 blits, 5 max paint ticks,
+ * 6 geomode_frame iterations, 7 scope-draw ticks total. Ticks are TIMER4 (24 MHz). See DESIGN.md. */
+#define GM_PERF_TRACE 0
+#if GM_PERF_TRACE
+volatile uint32_t gm_perf[8];
+#define GM_PERF_ADD(i, v) do { gm_perf[i] += (uint32_t)(v); } while (0)
+#else
+#define GM_PERF_ADD(i, v) do { } while (0)
+#endif
+
 static uint16_t geomode_paper(void) { return gm_bg_paper; }
 
 static void gm_set_bg(uint32_t mood)
@@ -1595,6 +1607,10 @@ static void gm_composite(uint32_t y, uint32_t cx)
 static void gm_paint(void)
 {
     uint32_t y, cx, sbuf = 0, i;
+#if GM_PERF_TRACE
+    uint32_t t0 = fm1_ticks();
+    GM_PERF_ADD(0, 1);
+#endif
     uint32_t ca_mode = gm_fx_mode >= 1u && gm_fx_mode <= 7u;
     uint8_t row_dirty[GH];
     memset(row_dirty, 0, sizeof row_dirty);
@@ -1736,6 +1752,7 @@ static void gm_paint(void)
             if (!changed[cx])
                 continue;
             gm_sig[y * GW + cx] = sig;
+            GM_PERF_ADD(1, 1);
             gm_composite(y, cx);
         }
         /* small gaps are composited too, then one transfer covers the whole run */
@@ -1757,6 +1774,8 @@ static void gm_paint(void)
             {
                 uint16_t *px = cv_px + sbuf * (CV_MAX / 2u);
                 uint32_t w = (run_to - run_from + 1u) * SXN, x, sy, sx;
+                GM_PERF_ADD(2, w * SXN * 2u);
+                GM_PERF_ADD(4, 1);
                 for (x = run_from; x <= run_to; x++)
                     for (sy = 0; sy < SXN; sy++)
                         for (sx = 0; sx < SXN; sx++)
@@ -1767,6 +1786,9 @@ static void gm_paint(void)
             }
         }
     }
+#if GM_PERF_TRACE
+    { uint32_t dt = fm1_ticks() - t0; gm_perf[3] += dt; if (dt > gm_perf[5]) gm_perf[5] = dt; }
+#endif
 }
 
 /* ---------------------------------------------------------------- spawn --- */
@@ -2688,6 +2710,7 @@ int geomode_frame(void)
     uint32_t dt = phys ? now - phys : 16u;
     if (dt > 64u) dt = 64u;                              /* a long stall must not wipe the field */
     phys = now;
+    GM_PERF_ADD(6, 1);
     gm_now = now;
     if (!geomode_on)
         return 0;
@@ -2864,8 +2887,15 @@ int geomode_frame(void)
     gm_paint_due = now + 16u;
     if (!gm_ctl.freeze && gm_ctl.mood != 2u)
         gm_collide(now);                                 /* meetings at paint cadence, after everybody has moved (none: shapes never meet); at the main loop's spin rate the O(NS^2) scan was pure waste between paints */
-    if (!(sc_skip ^= 1u))                              /* every other paint frame: the orbit phase steps every 32 ms anyway, and the line's cells repaint at half the wire cost */
+    if (!(sc_skip ^= 1u)) {                            /* every other paint frame: the orbit phase steps every 32 ms anyway, and the line's cells repaint at half the wire cost */
+#if GM_PERF_TRACE
+        uint32_t st0 = fm1_ticks();
         gm_scope_draw();
+        gm_perf[7] += fm1_ticks() - st0;
+#else
+        gm_scope_draw();
+#endif
+    }
     gm_paint();
     gm_leds();
     return 1;
