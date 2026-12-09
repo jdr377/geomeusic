@@ -1,9 +1,10 @@
 # How Paint Blobs is built
 
 Paint Blobs is the GEOMEUSIC toy in `firmware/src/geomode.c`. It is not a rewrite of the
-tree: the sound engine and the hardware layer are Felucca's, and `geomode.c` still takes
-over the keys, the drawing loop and the LEDs while it is on. The normal UI and Rainbow
-mode still compile, but their frames never run. No permanent word is on the screen,
+tree: the sound engine and the hardware layer are Felucca's, and `geomode.c` takes
+over the keys, the drawing loop and the LEDs. Since 5.35 the rest of the tree is gone
+too: the other eleven engines, the Felucca screen and Rainbow mode were removed, and
+the browser build boots into Paint Blobs as well. No permanent word is on the screen,
 including at power-on: `geomode_splash()` in `geomode.c` draws three paint pots on
 a black sheet instead of the Felucca splash. The only words are the momentary
 pixel ones below.
@@ -396,13 +397,16 @@ to front are: sheet (black or cellular), paint, Lissajous (invert), tempo ticker
 ## Memory and speed
 
 Five tracks as before. Removing the circle half-width table freed about 4.6 KB of
-RAM, which pays for the bigger shape records and the 24-slot row masks. A build
+RAM, which pays for the bigger shape records and the 24-slot row masks. The 5.35 strip
+(eleven engines, the screen, Rainbow mode, the sample data) took the rest; a build
 reports:
 
 ```
-image 448788 B; RAM .data+.bss 91608 B of 98304; pool 269968 B of 344064
+image 166620 B; RAM .data+.bss 85372 B of 98304; pool 160104 B of 344064
 package build/felucca.fwsc 610086 B
 ```
+
+(Package size is padded to the flash slot; the image is the number that fell.)
 
 In `fm1-live` at 3.5-4 seconds with six bench keys, `FM1_LCD_TIMED=1` put 31% of
 the run on the wire (1245 ms of 4000 ms), about the same share as the first build

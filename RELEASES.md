@@ -16,6 +16,20 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.35 · Elephant · December 9, 2026
+
+- The other eleven engines, the Felucca screen and Rainbow mode are out of the tree. Paint Blobs only ever
+  played ANALOG and FM6, and it takes every frame, so the rest was weight in every build: the image goes
+  from 457,692 to 166,620 bytes, RAM from 95,116 to 85,372 bytes, the pool from 269,968 to 160,104 bytes.
+- Sounds saved by older firmware still load: old FM6 is FM6, a dropped engine's sound plays as ANALOG and
+  its motion on the engine values goes. The sample slots and the MENU editor commands are gone (unanswered).
+- The autosave no longer restores an old Felucca session over Paint Blobs' boot sounds: an upgraded unit
+  used to play the saved session's engines until PRESETS was touched.
+- The browser build is Paint Blobs only (there is no Felucca screen to switch to), and the ten language
+  builds are gone with Rainbow mode.
+- `tools/bend/` holds a Bend model of the paint mixing, with the saturation law proved. It runs on this
+  machine only; the C still answers to the emulator bench and the golden renders.
+
 ## 5.34 · Elephant · December 9, 2026
 
 - The REC loop no longer cuts the SAVE-held chord. A loop note on a frozen pitch pops its blob and
