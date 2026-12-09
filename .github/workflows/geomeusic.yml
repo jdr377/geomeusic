@@ -2,7 +2,7 @@
 #   firmware:  the FM-1 package (JieLi toolchain + three files of the AC79 SDK, cached after the first run)
 #   browser:   the same firmware compiled to WebAssembly (Felucca in the browser)
 #   publish:   the site: /webapp/installer/ flashes the FM-1, /webapp/try/ runs it in the browser
-# (Rainbow mode's ten language builds went with Rainbow mode: Paint Blobs' words are English pixel words.)
+# (Rainbow mode's ten language builds went with Rainbow mode: Paint Blobs speaks in Accelerando glyphs.)
 # Two firmware packages: the public one (a plain "HI!" at power-up) goes on the site's installer; with the secrets
 # KID_NAME (a child's name) and PRIVATE_PATH (a long random word) set, a second one that greets them by name goes to a
 # private address on the same site: https://USER.github.io/REPO/PRIVATE_PATH/ (not listed anywhere, not indexed;
@@ -52,7 +52,7 @@ jobs:
         id: ver
         run: |
           r=$(python3 tools/releases.py current number)          # (RELEASES.md: the newest release, e.g. 5.35)
-          r=$(python3 tools/releases.py current number)          # (RELEASES.md: the newest release, 4 or 4.1)
+          echo "release=$r" >> "$GITHUB_OUTPUT"
 
       - name: Restore the JieLi toolchain and SDK
         id: cache

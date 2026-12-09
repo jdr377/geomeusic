@@ -67,8 +67,9 @@ const splash = colours(a.screen());
 a.render(800);
 check("  over by 1 s (~0.70 s)", a.ex.web_anim_levels() === 0);
 const home = a.screen();
-check(`boots: the splash, then the black sheet (${colours(home)} colours), buttons glowing dim, none lit`,
-      splash > 1 && colours(home) === 1 && (a.ex.web_dim_buttons() >> B.HOME & 1) === 1 &&
+// the hello paints blobs and wakes the sheet now, so the screen after it is the painted sheet, not the old black one
+check(`boots: the splash, then the sheet (${colours(home)} colours), buttons glowing dim, none lit`,
+      splash > 1 && (a.ex.web_dim_buttons() >> B.HOME & 1) === 1 &&
       (a.ex.web_lit_buttons() >> B.HOME & 1) === 0);
 check("silent at rest", a.peak === 0);
 a.ex.web_keys(1 << 7);                                        // C4
