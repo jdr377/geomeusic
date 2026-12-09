@@ -4,9 +4,9 @@ The build makes three files in `build/`:
 
 | File | What |
 | --- | --- |
-| `felucca.bin` | the firmware app |
+| `geomeusic.bin` | the firmware app |
 | `loader/ota.bin` | the update loader |
-| `felucca.fwsc` | the installable package (app + loader) |
+| `geomeusic.fwsc` | the installable package (app + loader) |
 
 ## Prerequisites (macOS)
 
@@ -44,34 +44,34 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
 `./build.sh --release 1.0` makes a release build: the package identity becomes `FM-1_910`
-and the version string `v1.0`; the package is `build/felucca-1.0.fwsc`, and
+and the version string `v1.0`; the package is `build/geomeusic-1.0.fwsc`, and
 `build/release-1.0/` holds what a release ships: the package, the app
-(`felucca-1.0-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
+(`geomeusic-1.0-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
 
-Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`, `core.h` and `icons.c`):
+Build options (environment, `0` or `1`; defaults in `firmware/src/geomeusic.c`, `core.h` and `icons.c`):
 
 | Flag | Default | |
 | --- | --- | --- |
-| `FELUCCA_FLASH` | 1 | settings, presets and projects in flash |
-| `FELUCCA_OTA` | 1 | update entry (needs `FELUCCA_FLASH`) |
-| `FELUCCA_CDC` | 1 | USB serial console |
-| `FELUCCA_CDC_DEFAULT` | 1 | `0`: the console is built in but left out of USB from boot (as MENU > USB SERIAL OFF) |
-| `FELUCCA_UAC` | 1 | USB audio input (the master output, stereo, 44.1 or 48 kHz) |
-| `FELUCCA_UAC_48K` | 1 | `0`: the USB audio input at 44.1 kHz only, as up to 1.0.5.2 (`firmware/src/usb.c`) |
-| `FELUCCA_UART` | 1 (SMK-37 Pro: 0) | TRS MIDI IN; must stay 0 on the SMK-37 Pro (PH8 is a key row there) |
-| `FELUCCA_ICONS` | 1 | parameter icons on the knob cards |
+| `GEOMEUSIC_FLASH` | 1 | settings, presets and projects in flash |
+| `GEOMEUSIC_OTA` | 1 | update entry (needs `GEOMEUSIC_FLASH`) |
+| `GEOMEUSIC_CDC` | 1 | USB serial console |
+| `GEOMEUSIC_CDC_DEFAULT` | 1 | `0`: the console is built in but left out of USB from boot (as MENU > USB SERIAL OFF) |
+| `GEOMEUSIC_UAC` | 1 | USB audio input (the master output, stereo, 44.1 or 48 kHz) |
+| `GEOMEUSIC_UAC_48K` | 1 | `0`: the USB audio input at 44.1 kHz only, as up to 1.0.5.2 (`firmware/src/usb.c`) |
+| `GEOMEUSIC_UART` | 1 (SMK-37 Pro: 0) | TRS MIDI IN; must stay 0 on the SMK-37 Pro (PH8 is a key row there) |
+| `GEOMEUSIC_ICONS` | 1 | parameter icons on the knob cards |
 
-`FELUCCA_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
+`GEOMEUSIC_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
 `firmware/src/usb.c`.
 
 Target board: `BOARD=smk37 ./build.sh` (or `./build.sh --board smk37`) builds Rainbow mode for the M-Vave
 SMK-37: `-DBOARD_SMK37=1` for the app and the update loader, identity `SMK-37 Pro_900` (release
 `SMK-37 Pro_9XY`), the SMK flash layout (PRCT 0x9D000, the stock region table with USRTRIM / USRFLASH) and the
-package `build/rainbow-smk37.fwsc`. `MODEL=elite` or `MODEL=mke` builds the same firmware under the SMK-37 Elite's or
-the MKE-P37's model name (`build/rainbow-smk37-elite.fwsc`, `build/rainbow-smk37-mke.fwsc`), so M-Vave's updater still
-takes that unit's factory package; the Starrykey 37 Play uses the Pro build. Controls: [SMK37.md](SMK37.md). The intermediate files (`build/felucca.bin`, `build/loader/ota.bin`,
-`build/felucca.dis`) are shared: build the FM-1 again before `tests/run_tests.sh`. The default stays the FM-1,
+package `build/geomeusic-smk37.fwsc`. `MODEL=elite` or `MODEL=mke` builds the same firmware under the SMK-37 Elite's or
+the MKE-P37's model name (`build/geomeusic-smk37-elite.fwsc`, `build/geomeusic-smk37-mke.fwsc`), so M-Vave's updater still
+takes that unit's factory package; the Starrykey 37 Play uses the Pro build. Controls: [SMK37.md](SMK37.md). The intermediate files (`build/geomeusic.bin`, `build/loader/ota.bin`,
+`build/geomeusic.dis`) are shared: build the FM-1 again before `tests/run_tests.sh`. The default stays the FM-1,
 byte for byte.
 
 ## Samples
@@ -87,8 +87,8 @@ web/emu/build.sh
 python3 -m http.server -d build/emu 8790     # open http://localhost:8790/
 ```
 
-`web/emu/felucca_web.c` builds the firmware's sources as the host tests do, against a simulated FM-1, and
-Emscripten compiles it to WebAssembly (`build/emu/felucca.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
+`web/emu/geomeusic_web.c` builds the firmware's sources as the host tests do, against a simulated FM-1, and
+Emscripten compiles it to WebAssembly (`build/emu/geomeusic.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
 keeps the flash's storage sectors (projects, user presets, settings) in the browser. Not emulated: USB (audio,
 MIDI out, the editor, updates), TRS MIDI and the user sample slots. A build of it is on the site:
 <https://hugelton.github.io/Felucca/webapp/try/>.
@@ -123,7 +123,7 @@ Use the web installer in Chrome or Edge:
 From the command line (needs `pip3 install mido python-rtmidi`):
 
 ```
-python3 tools/fm1_install.py build/felucca.fwsc
+python3 tools/fm1_install.py build/geomeusic.fwsc
 python3 tools/fm1_install.py --info          # identity of the connected FM-1
 ```
 
@@ -131,8 +131,8 @@ Or, to install your own build from the web installer, make a local copy of the s
 (Web MIDI needs a secure context):
 
 ```
-python3 web/make_site.py build/felucca.fwsc dev /tmp/felucca-site
-cd /tmp/felucca-site && python3 -m http.server 8000
+python3 web/make_site.py build/geomeusic.fwsc dev /tmp/geomeusic-site
+cd /tmp/geomeusic-site && python3 -m http.server 8000
 # open http://localhost:8000/webapp/installer/
 ```
 

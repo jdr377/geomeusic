@@ -6,7 +6,7 @@ The fake device is the one in web/test_web.mjs: identity on the handshake,
 then "device asks, host answers" reads of the logical image. Run from the repo root:
   python3 tests/install_test.py
 Also checks logical_image/product_of against web/fm1pkg.js (needs node and
-build/felucca.fwsc, skipped otherwise), and (BOARD_SMK37) the SMK-37 Pro identities and port names and the
+build/geomeusic.fwsc, skipped otherwise), and (BOARD_SMK37) the SMK-37 Pro identities and port names and the
 20 / 36 block deinterleave (the stock SMK-37 Pro V016 from a directory named by SMK_STOCK_DIR, skipped when unset)."""
 import io
 import queue
@@ -176,7 +176,7 @@ def package_crc(product="FM-1_900", size=0x3000, blocks=20, seed=7):
     return bytes(raw)
 
 
-TMP = Path(tempfile.mkdtemp(prefix="felucca-install-"))
+TMP = Path(tempfile.mkdtemp(prefix="geomeusic-install-"))
 
 
 def pkgfile(name, raw):
@@ -305,9 +305,9 @@ def errors():
 
 
 def against_js():
-    clean = ROOT / "build/felucca.fwsc"
+    clean = ROOT / "build/geomeusic.fwsc"
     if not shutil.which("node") or not clean.exists():
-        print("logical image vs fm1pkg.js: skipped (needs node and build/felucca.fwsc)")
+        print("logical image vs fm1pkg.js: skipped (needs node and build/geomeusic.fwsc)")
         return
     js = ("import { logicalImage, productOf } from %r; import { readFileSync } from 'node:fs';"
           "const p = readFileSync(process.argv[1]); process.stderr.write(productOf(p));"

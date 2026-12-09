@@ -1,5 +1,5 @@
 // Rainbow mode, a fresh tour: raw RGB frames (30 fps), a WAV, captions, and the keys held on each frame.
-//   node tools/video/record_tour.mjs build/emu/felucca.wasm OUT_DIR   then compose_tour.py in OUT_DIR
+//   node tools/video/record_tour.mjs build/emu/geomeusic.wasm OUT_DIR   then compose_tour.py in OUT_DIR
 // Everything is played on the browser build, as a child would: the games are won by pressing the keys they light, and the
 // stars are set just short of a secret first, so the win on screen is the one that opens it.
 import fs from "fs";

@@ -1,8 +1,8 @@
 // The soundtrack, from the real thing: each line of script.mjs is played on the friend's own sound by Rainbow mode
-// itself (the firmware's browser build, felucca.wasm), one fresh toy per line, and mixed at its time. The party's
+// itself (the firmware's browser build, geomeusic.wasm), one fresh toy per line, and mixed at its time. The party's
 // beat is the toy's own beat (PLAY with the episode's BEAT_FRIEND: Ducky's DANCE, or Ghost's SPOOKY). Writes a 44.1 kHz
 // stereo WAV.
-//   node audio.mjs felucca.wasm out.wav [script.mjs | halloween.mjs]
+//   node audio.mjs geomeusic.wasm out.wav [script.mjs | halloween.mjs]
 import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
@@ -11,7 +11,7 @@ const { LINES, PARTY, DUR, midi, CAST } = EP;
 
 const SR = 44100;
 const B = { HOME: 6, PLAY: 10, OCTDN: 12, OCTUP: 13 };
-const mod = await WebAssembly.compile(fs.readFileSync(process.argv[2] || "felucca.wasm"));
+const mod = await WebAssembly.compile(fs.readFileSync(process.argv[2] || "geomeusic.wasm"));
 
 async function toy() {
   const inst = await WebAssembly.instantiate(mod, {});

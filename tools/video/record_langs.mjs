@@ -1,7 +1,7 @@
 // Rainbow mode in ten languages, a tour: raw RGB frames (30 fps), a WAV, captions and the keys held on each frame, as
 // record_tour.mjs writes them (compose_tour.py makes the video). Each language is its own browser build, so each part
 // boots its own: the hello, a friend's name, then FOLLOW with one of that language's songs, its lit keys pressed.
-//   node tools/video/record_langs.mjs build OUT_DIR    (build/emu/felucca.wasm and build/langs/LL/felucca.wasm)
+//   node tools/video/record_langs.mjs build OUT_DIR    (build/emu/geomeusic.wasm and build/langs/LL/geomeusic.wasm)
 import fs from "fs";
 const [build, out] = process.argv.slice(2);
 const B = { HOME: 6, SAVE: 7, SEQ: 9, PLAY: 10 }, EN = { ALGO: 1, PRESETS: 2 };
@@ -67,14 +67,14 @@ async function part(wasm, len, script) {
 }
 
 // the opening, in English: a tune
-await part(`${build}/emu/felucca.wasm`, 5200, (a) => {
+await part(`${build}/emu/geomeusic.wasm`, 5200, (a) => {
   a.C(0, "Rainbow mode", "now in 10 more languages, each with its own songs");
   a.at(1600, () => a.ex.web_kid_friend_set(66));
   a.tune(1900, [K.C, K.E, K.G, K.C2, K.G, K.E, K.C], 300);
 });
 // each language: the hello, a friend, then a song of its own on FOLLOW
 for (const [code, name, friend, song, what] of LANGS) {
-  await part(`${build}/langs/${code}/felucca.wasm`, 7600, (a) => {
+  await part(`${build}/langs/${code}/geomeusic.wasm`, 7600, (a) => {
     a.C(0, name, "the hello, in its own words");
     a.note(1600, K.C, 150);
     a.at(1800, () => a.ex.web_kid_friend_set(friend));         // (its name in the band for a second, then a tune)
@@ -91,7 +91,7 @@ const ITEMS = ["10 languages, each with its own songs", "36 more friends, 94 in 
                "CHORDS and COPY ME, two new games", "Stars that open secrets", "10 more beats, 16 more songs",
                "Write songs in loops and layers", "Runs on the SMK-37 keyboard too"];
 const gap = 1450;
-await part(`${build}/emu/felucca.wasm`, 1000 + ITEMS.length * gap + 1800 + 5200, (a) => {
+await part(`${build}/emu/geomeusic.wasm`, 1000 + ITEMS.length * gap + 1800 + 5200, (a) => {
   a.at(300, () => a.ex.web_kid_friend_set(93));
   a.note(200, K.C, 120);
   a.tap(700, B.PLAY);

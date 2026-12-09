@@ -8,16 +8,16 @@
  * writes the app area only (ldr_core.c). The UBOOT soft key works here too.
  * Single compilation unit. */
 #include <stdint.h>
-#define FELUCCA_LOADER 1
-#define FELUCCA_CDC 0
-#define FELUCCA_OTA 1
-#define FELUCCA_OTA_DRYRUN 0
-#define FELUCCA_USB_PID 0x0002
+#define GEOMEUSIC_LOADER 1
+#define GEOMEUSIC_CDC 0
+#define GEOMEUSIC_OTA 1
+#define GEOMEUSIC_OTA_DRYRUN 0
+#define GEOMEUSIC_USB_PID 0x0002
 #include "fm1_cc.h"                             /* BOARD_SMK37 */
 #if BOARD_SMK37
-#define FELUCCA_ID "ota-" SMK_MODEL "_900"
+#define GEOMEUSIC_ID "ota-" SMK_MODEL "_900"
 #else
-#define FELUCCA_ID "ota-FM-1_900"
+#define GEOMEUSIC_ID "ota-FM-1_900"
 #endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "fm1_time.h"

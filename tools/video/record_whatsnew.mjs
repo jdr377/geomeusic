@@ -103,7 +103,7 @@ async function part(wasm, len, script, pre = 2600) {   // (pre: ms played before
 }
 
 let t = 0;
-await part(`${build}/emu/felucca.wasm`, 41900, (a) => {
+await part(`${build}/emu/geomeusic.wasm`, 41900, (a) => {
   // the dance squad on the toy, each with its move
   a.C(t, "Now on the toy", "the dance squad makes 100 friends");
   const squad = [[FR.WOBBLE, [K.C, K.C, K.G3, K.C]], [FR.QUEEN_BUTTERFLY, [K.E2, K.G2, K.E2, K.C2]], [FR.BOOMBOX, [K.C, K.Fs, K.D, K.Fs]],

@@ -2,10 +2,10 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Shared host stubs for the keyboard / sequencer tests (chord, motion, ratchet, MIDI control):
  * hostsim.c's sound sources plus the HAL stubs ui_test.c used to provide, and the slim track core
- * (firmware/src/ui.c) with a ui_power_on() like main.c felucca_init's. The Felucca screen tests
+ * (firmware/src/ui.c) with a ui_power_on() like main.c geomeusic_init's. The Felucca screen tests
  * that lived in ui_test.c are gone with the screen. */
-#ifndef FELUCCA_CDC
-#define FELUCCA_CDC 1
+#ifndef GEOMEUSIC_CDC
+#define GEOMEUSIC_CDC 1
 #endif
 #include <stddef.h>
 #include <stdint.h>
@@ -72,10 +72,10 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
     for (j = 0; j < h && y + j < 240u; j++)
         for (i = 0; i < w && x + i < 240u; i++) host_screen[(y + j) * 240u + x + i] = p[j * w + i];
 }
-static struct { uint32_t stage; } felucca_dbg;
-#define FELUCCA_FLASH 0
-#ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TEST"
+static struct { uint32_t stage; } geomeusic_dbg;
+#define GEOMEUSIC_FLASH 0
+#ifndef GEOMEUSIC_VERSION
+#define GEOMEUSIC_VERSION "TEST"
 #endif
 #include "../firmware/src/gfx.c"
 #include "../firmware/src/panel.c"
@@ -90,7 +90,7 @@ static int check(const char *what, int ok)
 }
 
 
-/* main.c felucca_init */
+/* main.c geomeusic_init */
 static void ui_power_on(void)
 {
     uint32_t i;

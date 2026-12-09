@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* FELUCCA core types: tracks, voices, engines, parameters.
+/* GEOMEUSIC core types: tracks, voices, engines, parameters.
  * Four tracks, each a synth part: its own engine, preset, parameters, voices and 64-step
  * pattern. The parts share one budget of NVOICE sounding voices (voice.c). Drums are the DRUM
  * engine (General MIDI map) on any part; the SAMPLE engine's PERC set is retired (drum_from_perc).
@@ -13,7 +13,7 @@
 #define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
-/* FELUCCA_SLICE and FELUCCA_FM4 are gone with their engines (no other build flags remain for them). */
+/* GEOMEUSIC_SLICE and GEOMEUSIC_FM4 are gone with their engines (no other build flags remain for them). */
 #define NENGINES 2u              /* ANALOG and FM6: GEOMEUSIC has no other engines (engines.c ENGINES[]) */
 #define ENGI_FM6 1u
 #define NENG_SHOWN NENGINES      /* the engines one can pick: PRESETS, the EDIT layer, the editor,

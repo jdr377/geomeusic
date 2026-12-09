@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Host-side render of the FELUCCA DSP (engines, voices, FX, sequencer) to a WAV,
+/* Host-side render of the GEOMEUSIC DSP (engines, voices, FX, sequencer) to a WAV,
  * for debugging sound without hardware. Same sources as the firmware.
  *   tests/run_tests.sh builds it into build/host/;
  *   build/host/hostsim ENGINE PRESET MONO OUT.wav [CHORUS]
@@ -19,10 +19,10 @@
 #include <stdlib.h>
 #include <string.h>
 #define __attribute__(x)
-#define memset felucca_memset
-#define memcpy felucca_memcpy
-#define memcmp felucca_memcmp
-#include "felucca_tables.h"
+#define memset geomeusic_memset
+#define memcpy geomeusic_memcpy
+#define memcmp geomeusic_memcmp
+#include "geomeusic_tables.h"
 #include "../firmware/src/libc.c"
 #undef memset
 #undef memcpy
@@ -40,7 +40,7 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/src/midi_uart.c"                /* TRS MIDI IN: its parser (um_byte) feeds midi_in_q */
 #include "../firmware/src/song_chain.c"
 #include "../firmware/src/seq.c"
-#ifndef FELUCCA_WEB
+#ifndef GEOMEUSIC_WEB
 /* GEOMEUSIC's globals and entry points (geomode.c; the browser build includes it whole, which is why this is
  * guarded). These renders stay the full Felucca's: the toy off, so keyboard_block is the grown-ups' one here. */
 volatile uint8_t geomode_on;                        /* 0 */
@@ -77,7 +77,7 @@ static uint64_t now_ns(void)
     return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
 
-static void host_tracks_init(void)                /* as felucca_init: defaults, empty patterns */
+static void host_tracks_init(void)                /* as geomeusic_init: defaults, empty patterns */
 {
     uint32_t i, k;
     for (i = 0; i < G_COUNT; i++)
@@ -128,7 +128,7 @@ static void host_preset_req(track_t *t, uint32_t e, uint32_t pi)
 static void host_preset(track_t *t, uint32_t e, uint32_t pi)
 {
     host_preset_req(t, e, pi);
-    t->engine = t->eng_req;                       /* (DIGITAL without FELUCCA_FM4: FM6) */
+    t->engine = t->eng_req;                       /* (DIGITAL without GEOMEUSIC_FM4: FM6) */
 }
 
 /* the demo song's fourth part (was DRUM's kit): FM6's first preset plays the same notes as tones */
@@ -440,7 +440,7 @@ static int steal_test(const char *dir)
 /* a preset change across engines while notes sound (the PRESETS knob, the editor's PRESET) must not click:
  * part 1 as a plain sine pad (ANALOG SINE KEY, filter open, slow release, no sends: smooth, so the largest
  * sample step is set by the pitches), (a) a chord held and released, the switch to DIGITAL (its E.PIANO; without
- * FELUCCA_FM4 converted: FM6) in its release
+ * GEOMEUSIC_FM4 converted: FM6) in its release
  * tail; (b) twice a chord held, the switch to PHASE / LOFI while it is held (the preset change releases
  * it); (c) a switch to SAMPLE with a note in its second block: that note must sound on the new engine. As ui.c
  * set_engine_of + apply_preset_to: eng_req, the new engine's values and panic_req at once (the main loop
@@ -785,7 +785,7 @@ static int tracks_test(const char *dir)
         if (eng_ok(e))
             printf(" %s %s %.1f%s", ENGINES[e]->name, ENGINES[e]->presets[heavy[e]].name, best_e[e],
                    e + 1u < NENGINES ? "," : "\n");
-    {   /* FM (DIGITAL with FELUCCA_FM4, else FM6), PHASE, VOICE (their heaviest presets) and drums on part 4 at once:
+    {   /* FM (DIGITAL with GEOMEUSIC_FM4, else FM6), PHASE, VOICE (their heaviest presets) and drums on part 4 at once:
          * 3 + 3 + 2 notes and the hits in the budget of 8 */
         const uint8_t fm = ENGI_FM6;
         uint8_t parts[NPART][3] = {{fm, (uint8_t)heavy[fm], 3}, {0, (uint8_t)heavy[0], 3}, {fm, (uint8_t)heavy[fm], 2},
@@ -838,7 +838,7 @@ int main(int argc, char **argv)
     }
     fm6_track_loaded(&inst);                            /* FM6: the preset's patch */
     inst.p[P_VOICE] = (int16_t)mono;
-    inst.p[P_CHOR] = argc > 5 ? atoi(argv[5]) : 24;      /* as felucca_init */
+    inst.p[P_CHOR] = argc > 5 ? atoi(argv[5]) : 24;      /* as geomeusic_init */
     inst.p[P_DLY] = argc > 5 ? atoi(argv[5]) : 28;
     inst.p[P_REV] = argc > 5 ? atoi(argv[5]) : 36;
     if (getenv("PRESET"))                               /* PRESET=1: sends, voice mode too (then SENDS, PSET) */

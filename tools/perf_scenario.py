@@ -4,7 +4,7 @@
 
 Usage (from the fm1-emu folder next door):
   FM1_BENCH_KEYS="$(python3 ../geomeusic/tools/perf_scenario.py fullfield)" \\
-    cargo run --release -p fm1-live -- --fwsc ../geomeusic/build/felucca.fwsc --bench 9000
+    cargo run --release -p fm1-live -- --fwsc ../geomeusic/build/geomeusic.fwsc --bench 9000
 
 Scenes:
   fullfield  FX sheet on, all 27 keys staggered in and released to bounce: the sluggish corner
@@ -14,7 +14,7 @@ Scenes:
              the bug hunt scene. Seeded, so the run is reproducible.
 
 For paint counts, flip GM_PERF_TRACE to 1 in firmware/src/geomode.c, rebuild, and read gm_perf
-with FM1_DUMP=<address from nm build/felucca.elf | grep gm_perf> (two dumps 2 s apart give
+with FM1_DUMP=<address from nm build/geomeusic.elf | grep gm_perf> (two dumps 2 s apart give
 paints/s, cells and bytes per paint, and ms per paint at 24 ticks/us... TIMER4 ticks are 24 MHz,
 so ms = ticks / 24000). Trust STRICT + FM1_NO_LOOPSKIP for the numbers; the fast JIT expands
 idle polls into jumps and its bench totals count requested chunks, not executed work.

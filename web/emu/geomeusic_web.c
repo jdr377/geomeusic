@@ -4,7 +4,7 @@
  * flash handed back before boot) follows X0X's browser build, web/emu/x0x_web.c of charlesvestal/fm1-x0x
  * (GPL-3.0), a Felucca fork. */
 /* Felucca in the browser: the firmware's sources, as the host tests build them (tests/hostsim.c: libc,
- * engines, voices, FX, sequencer; then the UI, main.c, storage and projects, in src/felucca.c's order),
+ * engines, voices, FX, sequencer; then the UI, main.c, storage and projects, in src/geomeusic.c's order),
  * compiled to WebAssembly and run in an AudioWorklet against a simulated FM-1:
  *   - the device clock: TIMER4 ticks (24 MHz) and fm1_ms advance with the audio the worklet asks for; the
  *     audio ISR (audio.c fm1_alnk0_irq, the real one) renders each I2S half (HALF_FRAMES) as the DMA would
@@ -17,19 +17,19 @@
  *     sample slots read through it as XIP); the page keeps its storage sectors and gives them back at boot.
  * Not here: USB (MIDI, audio, the editor, updates), TRS MIDI, the serial console, the battery (full), the
  * crash / UBOOT paths. Nothing of the firmware changes for this file.
- *   web/emu/build.sh  ->  build/emu/{felucca.wasm, worklet.js, index.html} */
+ *   web/emu/build.sh  ->  build/emu/{geomeusic.wasm, worklet.js, index.html} */
 #include <stdint.h>
 
-#define FELUCCA_WEB 1
-#ifndef FELUCCA_CDC
-#define FELUCCA_CDC 1                    /* as src/felucca.c: MENU > USB SERIAL is there (nothing behind it) */
+#define GEOMEUSIC_WEB 1
+#ifndef GEOMEUSIC_CDC
+#define GEOMEUSIC_CDC 1                    /* as src/geomeusic.c: MENU > USB SERIAL is there (nothing behind it) */
 #endif
-#define FELUCCA_FLASH 1
-#define FELUCCA_OTA 0
-#define FELUCCA_UAC 0
-#define FELUCCA_UART 0
-#ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "WEB"
+#define GEOMEUSIC_FLASH 1
+#define GEOMEUSIC_OTA 0
+#define GEOMEUSIC_UAC 0
+#define GEOMEUSIC_UART 0
+#ifndef GEOMEUSIC_VERSION
+#define GEOMEUSIC_VERSION "WEB"
 #endif
 
 static uint8_t nor[0x100000];            /* the SPI NOR (erased: 0xFF) */
@@ -149,7 +149,7 @@ static void lcd_init(void) {}
 #include "../../firmware/src/gfx.c"
 #include "../../firmware/src/panel.c"
 #include "../../firmware/src/ui.c"        /* slim track core (the Felucca screen is gone) */
-#include "../../firmware/src/geomode.c"   /* GEOMEUSIC Paint Blobs: the only screen (as felucca.c) */
+#include "../../firmware/src/geomode.c"   /* GEOMEUSIC Paint Blobs: the only screen (as geomeusic.c) */
 
 /* ------------------------------------------------------------ the flash --- */
 static uint32_t web_flash_writes;
@@ -217,7 +217,7 @@ static void fm1_wdt_arm(uint32_t v) { (void)v; }
 static void fm1_mailbox_clear(void) {}
 static void fm1_guard_enable(uint32_t m) { (void)m; }
 enum { FM1_GUARD_STACK = 1, FM1_GUARD_WRITE = 2, FM1_GUARD_BUS = 4, FM1_GUARD_PC = 8 };
-#if FELUCCA_CDC
+#if GEOMEUSIC_CDC
 static void cdc_task(void) {}
 #endif
 /* main.c's calls into the USB driver (registers): nothing here (usb.c's own functions stay as they are) */
@@ -243,12 +243,12 @@ static void web_power_on(void)
     usb_serial_apply();
     lcd_init();
     geomode_splash();                     /* main.c: paint pots, no words */
-    memset(&felucca_dbg, 0, sizeof felucca_dbg);
-    felucca_dbg.magic = DBG_MAGIC;
+    memset(&geomeusic_dbg, 0, sizeof geomeusic_dbg);
+    geomeusic_dbg.magic = DBG_MAGIC;
     fm1_input_init();
     fm1_adc_init();
     panel_init();
-    felucca_init();
+    geomeusic_init();
     geomode_init();                       /* main.c: the five layers and their sounds */
     master_boot();                        /* main.c (#137): the pot's level from the first block */
     kb_boot_hold = 1;                     /* main.c (#137): the keys silent under the splash */
@@ -266,7 +266,7 @@ static void web_frame(void)
         song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
     master_poll();
     geomode_master();                     /* main.c: hardware-default master/limiter (no cap) */
-    felucca_dbg.ui_frames++;
+    geomeusic_dbg.ui_frames++;
     geomode_frame();                      /* main.c: Paint Blobs takes every frame */
 }
 

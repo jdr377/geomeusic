@@ -141,7 +141,7 @@ def flash_image(app, key):
     spl = sdk_file("uboot.boot")                         # SDK SPL, BANKCB-encoded as in the SDK
     cfg_tool = sdk_file("cfg_tool.bin")
     eq = sdk_file("cfg/eq_cfg_hw.bin")
-    isd = key_blob(key) + b"[FELUCCA]\r\n"
+    isd = key_blob(key) + b"[GEOMEUSIC]\r\n"
     f = bytearray(b"\xFF" * FLASH_SIZE)
     # ---- head
     spl_off = 0xA0

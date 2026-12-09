@@ -5,17 +5,17 @@
 
   tools/build.py [--release X.Y[-suffix]] [--board fm1|smk37] [--model pro|elite|mke]
 
-Outputs in build/: felucca.bin (app), loader/ota.bin (update loader),
-felucca.fwsc (package). A release build (--release X.Y) writes felucca-X.Y.fwsc and a folder
+Outputs in build/: geomeusic.bin (app), loader/ota.bin (update loader),
+geomeusic.fwsc (package). A release build (--release X.Y) writes geomeusic-X.Y.fwsc and a folder
 release-X.Y/ with the package, the app, SHA256SUMS, the sample attribution and the licence files.
 See BUILDING.md for the toolchain and the SDK.
 
 BOARD=smk37 (or --board smk37) builds Rainbow mode for the M-Vave SMK-37 Pro: -DBOARD_SMK37=1 for the app and
 the loader, identity SMK-37 Pro_900 (release SMK-37 Pro_9XY), the SMK flash layout (fm1pkg_make.py), and the
-package build/rainbow-smk37.fwsc (rainbow-smk37-X.Y.fwsc for a release). The default stays the FM-1.
+package build/geomeusic-smk37.fwsc (geomeusic-smk37-X.Y.fwsc for a release). The default stays the FM-1.
 MODEL=elite / mke (or --model) with smk37: the same build under the SMK-37 Elite's or the MKE-P37's model
 name (identity SMK-37 Elite_900 / MKE-P37_900, the loader's and the update record's name too; -DSMK_MODEL),
-so M-Vave's updater still takes that unit's factory package; build/rainbow-smk37-elite.fwsc, -mke.fwsc.
+so M-Vave's updater still takes that unit's factory package; build/geomeusic-smk37-elite.fwsc, -mke.fwsc.
 
 The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it; on
 macOS (or with JIELI_DOCKER=1) each tool runs in a linux/amd64 container.
@@ -60,14 +60,14 @@ PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
 BOARD_PREFIX = {"fm1": "FM-1_9", "smk37": "SMK-37 Pro_9"}   # identity of a release build: prefix + X + Y
 BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}       # the FM-1 build gets no new flag (byte-identical)
-BOARD_STEM = {"fm1": "felucca", "smk37": "rainbow-smk37"}        # package name: STEM.fwsc, STEM-X.Y.fwsc
+BOARD_STEM = {"fm1": "geomeusic", "smk37": "geomeusic-smk37"}        # package name: STEM.fwsc, STEM-X.Y.fwsc
 # smk37: the keyboard's model name (MODEL env or --model); one hardware, three names. pro adds no flag
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}
-# SMK store owner tag (storage.c st_owner_check); FELUCCA_DATA_FAMILY overrides. RAINBOW, not FELUCCA: Rainbow mode
+# SMK store owner tag (storage.c st_owner_check); GEOMEUSIC_DATA_FAMILY overrides. RAINBOW, not GEOMEUSIC: Rainbow mode
 # keeps its song and VOLUME in settings bytes (favorites.factory[14], [15][0..26]) that later Felucca releases use
 SMK_DATA_FAMILY = "RAINBOW"
-SMK_DATA_UNTAGGED_OK = 0            # an untagged SMK store is another firmware's: cleared (FELUCCA_DATA_UNTAGGED_OK)
-VERSION = None                      # FELUCCA_VERSION for release builds (default: firmware/src/felucca.c)
+SMK_DATA_UNTAGGED_OK = 0            # an untagged SMK store is another firmware's: cleared (GEOMEUSIC_DATA_UNTAGGED_OK)
+VERSION = None                      # GEOMEUSIC_VERSION for release builds (default: firmware/src/geomeusic.c)
 
 
 def toolchain():
@@ -110,14 +110,14 @@ def tc_all(*cmds):
 def generate():
     """generated headers (UI fonts, icons, keycaps, palettes, tables, samples, the release: RELEASES.md)"""
     GEN.mkdir(parents=True, exist_ok=True)
-    for old in ("felucca_font.h", "felucca_icons.h"):     # headers of the bitmap font and icon atlas
+    for old in ("geomeusic_font.h", "geomeusic_icons.h"):     # headers of the bitmap font and icon atlas
         (GEN / old).unlink(missing_ok=True)
     tools = SRC / "tools"
     cmds = [[tools / "gen_aa_font.py", GEN / "ui_fonts.h", "--preset", "inter-tight"],
             [tools / "gen_aa_keycaps.py", GEN / "ui_keycaps.h"],
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
-            [tools / "gen_tables.py", GEN / "felucca_tables.h"],
-            [tools / "gen_fm6_patches.py", GEN / "felucca_fm6.h"]]
+            [tools / "gen_tables.py", GEN / "geomeusic_tables.h"],
+            [tools / "gen_fm6_patches.py", GEN / "geomeusic_fm6.h"]]
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []
@@ -193,41 +193,41 @@ def build_loader():
 
 def build_app():
     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
-    for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
-                 "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_DATA_UNTAGGED_OK"):
-        v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
+    for flag in ("GEOMEUSIC_FLASH", "GEOMEUSIC_OTA", "GEOMEUSIC_OTA_DRYRUN", "GEOMEUSIC_OTA_RAMONLY", "GEOMEUSIC_CDC",
+                 "GEOMEUSIC_UART", "GEOMEUSIC_UAC", "GEOMEUSIC_UAC_TONE", "GEOMEUSIC_UAC_48K", "GEOMEUSIC_ICONS", "GEOMEUSIC_SLICE", "GEOMEUSIC_FM4",
+                 "GEOMEUSIC_CDC_DEFAULT", "GEOMEUSIC_DATA_UNTAGGED_OK"):
+        v = os.environ.get(flag)    # unset: the default in firmware/src/geomeusic.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
-    v = os.environ.get("FELUCCA_USB_LAYOUT")   # firmware/src/usb.c: how the USB composite presents itself (#67), 0..3
+    v = os.environ.get("GEOMEUSIC_USB_LAYOUT")   # firmware/src/usb.c: how the USB composite presents itself (#67), 0..3
     if v in ("0", "1", "2", "3"):
-        flags.append(f"-DFELUCCA_USB_LAYOUT={v}")
-    flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
+        flags.append(f"-DGEOMEUSIC_USB_LAYOUT={v}")
+    flags.append(f'-DGEOMEUSIC_ID="{PRODUCT}"')
     if BOARD == "smk37":            # SMK store owner (storage.c): Felucca's own family, never another firmware's data
-        fam = os.environ.get("FELUCCA_DATA_FAMILY") or SMK_DATA_FAMILY
+        fam = os.environ.get("GEOMEUSIC_DATA_FAMILY") or SMK_DATA_FAMILY
         if not re.fullmatch(r"[A-Z0-9]{1,7}", fam):
-            raise SystemExit("FELUCCA_DATA_FAMILY: 1..7 of A-Z 0-9")
-        flags.append(f'-DFELUCCA_DATA_FAMILY="{fam}"')
-        if os.environ.get("FELUCCA_DATA_UNTAGGED_OK") not in ("0", "1"):
-            flags.append(f"-DFELUCCA_DATA_UNTAGGED_OK={SMK_DATA_UNTAGGED_OK}")
+            raise SystemExit("GEOMEUSIC_DATA_FAMILY: 1..7 of A-Z 0-9")
+        flags.append(f'-DGEOMEUSIC_DATA_FAMILY="{fam}"')
+        if os.environ.get("GEOMEUSIC_DATA_UNTAGGED_OK") not in ("0", "1"):
+            flags.append(f"-DGEOMEUSIC_DATA_UNTAGGED_OK={SMK_DATA_UNTAGGED_OK}")
     if VERSION:
-        flags.append(f'-DFELUCCA_VERSION="{VERSION}"')
-    # felucca.c goes to LLVM IR without the optimizer, the main-loop functions (UI, stores, editor) are
-    # marked minsize (tools/size_fns.py), then the IR is compiled at -Os. FELUCCA_SIZE=0: -Os everywhere
-    size = os.environ.get("FELUCCA_SIZE") != "0"
+        flags.append(f'-DGEOMEUSIC_VERSION="{VERSION}"')
+    # geomeusic.c goes to LLVM IR without the optimizer, the main-loop functions (UI, stores, editor) are
+    # marked minsize (tools/size_fns.py), then the IR is compiled at -Os. GEOMEUSIC_SIZE=0: -Os everywhere
+    size = os.environ.get("GEOMEUSIC_SIZE") != "0"
     cmain = (("cc", *flags, "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
-              FW / "src" / "felucca.c", "-o", OUT / "felucca.ll") if size else
-             ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
+              FW / "src" / "geomeusic.c", "-o", OUT / "geomeusic.ll") if size else
+             ("cc", *flags, "-c", FW / "src" / "geomeusic.c", "-o", OUT / "geomeusic.o"))
     tc_all(("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
            ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
            ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
            cmain)
     if size:
-        subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "felucca.ll", OUT / "felucca_size.ll"],
+        subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "geomeusic.ll", OUT / "geomeusic_size.ll"],
                        check=True)
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
-           OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
-    elf = OUT / "felucca.elf"
+           OUT / "geomeusic_size.ll", "-o", OUT / "geomeusic.o")
+    elf = OUT / "geomeusic.elf"
     ld = FW / "app.ld"
     if APP_SLOT != 0x8DFBC:          # another board's app slot (SMK-37 Pro): the same script, its XIP length
         txt = ld.read_text()
@@ -236,7 +236,7 @@ def build_app():
         ld = OUT / "app.ld"
         ld.write_text(txt.replace("LENGTH = 0x8DFBC", f"LENGTH = {APP_SLOT:#X}".replace("0X", "0x")))
     tc("pi32v2/bin/ld", "-T", ld, OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
-       OUT / "felucca.o", "-o", elf)
+       OUT / "geomeusic.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -245,7 +245,7 @@ def build_app():
                                ("common/bin/objdump", "-t", elf),
                                ("common/bin/objdump", "-d", elf),
                                ("common/bin/objdump", "-d", "-j", ".ram_text", elf))
-    (OUT / "felucca.dis").write_text(dis)
+    (OUT / "geomeusic.dis").write_text(dis)
 
     def symv(name):
         return int(re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M).group(1), 16)
@@ -262,7 +262,7 @@ def build_app():
             img += b"\xff" * (load - APP_XIP - len(img))
             img += blob
     img += b"\xff" * (-len(img) % 4)
-    (OUT / "felucca.bin").write_bytes(img)
+    (OUT / "geomeusic.bin").write_bytes(img)
     return bytes(img), syms, dis, rt
 
 
@@ -402,7 +402,7 @@ def main():
         raise SystemExit("build: checks failed")
     pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY), ota, PRODUCT)
     (OUT / name).write_bytes(pkg)
-    print(f"app      {OUT / 'felucca.bin'}  {len(img)} B")
+    print(f"app      {OUT / 'geomeusic.bin'}  {len(img)} B")
     print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
     print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}, board {BOARD}")
     if a.release:                   # what a release carries: the package, the app and every licence they need

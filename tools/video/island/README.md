@@ -20,11 +20,11 @@ picture both read it, so a note shows up in a bubble when it's heard.
 ## Making it
 
 ```sh
-EMU_PREVIEW=0 sh web/emu/build.sh                           # (after ./build.sh once): build/emu/felucca.wasm
+EMU_PREVIEW=0 sh web/emu/build.sh                           # (after ./build.sh once): build/emu/geomeusic.wasm
 python3 tools/video/island/gen_pics.py                      # the cast's pictures and the toy's font -> pics.js
 cd tools/video/island
 npm install three@0.160.0
-node audio.mjs ../../../build/emu/felucca.wasm soundtrack.wav
+node audio.mjs ../../../build/emu/geomeusic.wasm soundtrack.wav
 python3 -m http.server 8765 --bind 127.0.0.1 &              # world.html, for the browser
 for k in 0 1 2 3; do node render.mjs $((k*833)) $(( k<3 ? (k+1)*833 : 3330 )) frames 1920 1080 & done; wait
 ffmpeg -framerate 30 -i frames/f%05d.jpg -i soundtrack.wav -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p \
@@ -57,7 +57,7 @@ Bat, Pumpkin and Spider are the toy's stand-ins (LOOK-ALIKES), so they sing in t
 toy: Bat on Skeleton's theremin, Pumpkin on Slimy's glitch, Spider on Web Hero's sync lead.
 
 ```sh
-node audio.mjs ../../../build/emu/felucca.wasm halloween.wav halloween.mjs
+node audio.mjs ../../../build/emu/geomeusic.wasm halloween.wav halloween.mjs
 for k in 0 1 2 3; do PAGE=halloween.html node render.mjs $((k*720)) $(((k+1)*720)) frames_h 1920 1080 & done; wait
 ffmpeg -framerate 30 -i frames_h/f%05d.jpg -i halloween.wav -c:v libx264 -crf 24 -preset slow -tune animation \
   -pix_fmt yuv420p -c:a aac -b:a 160k -shortest -movflags +faststart rainbow-island-halloween.mp4
@@ -82,7 +82,7 @@ Rainbow's cloud pad plays softly underneath.
 flag and letter, then the same padding on all four sides. All the films use them.
 
 ```sh
-node audio.mjs ../../../build/emu/felucca.wasm honey.wav honey.mjs
+node audio.mjs ../../../build/emu/geomeusic.wasm honey.wav honey.mjs
 for k in 0 1 2 3; do PAGE=honey.html node render.mjs $((k*773)) $(( k<3 ? (k+1)*773 : 3090 )) frames_p 1920 1080 & done; wait
 ffmpeg -framerate 30 -i frames_p/f%05d.jpg -i honey.wav -c:v libx264 -crf 24 -preset slow -tune animation \
   -pix_fmt yuv420p -c:a aac -b:a 160k -shortest -movflags +faststart the-bear-and-the-balloon.mp4
@@ -107,7 +107,7 @@ The opening (`INTRO` in `party.mjs`) is also the start of the what's-new video, 
 `Q="&band=0&fade=0" PAGE=party.html node render.mjs 90 738 frames_sq 864 864` (see `tools/video/record_whatsnew.mjs`).
 
 ```sh
-node audio.mjs ../../../build/emu/felucca.wasm party.wav party.mjs
+node audio.mjs ../../../build/emu/geomeusic.wasm party.wav party.mjs
 for k in 0 1 2 3; do PAGE=party.html node render.mjs $((k*435)) $(((k+1)*435)) frames_d 1920 1080 & done; wait
 ffmpeg -framerate 30 -i frames_d/f%05d.jpg -i party.wav -c:v libx264 -crf 24 -preset slow -tune animation \
   -pix_fmt yuv420p -c:a aac -b:a 160k -shortest -movflags +faststart rainbow-island-dance-party.mp4

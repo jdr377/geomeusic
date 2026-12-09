@@ -105,7 +105,7 @@ def frames(start=0, stop=None):
                 d.text((W // 2, 168), "a friend, a sound or a game: tell us in the comments", font=T2, fill=fade(SOFT, a), anchor="mm")
                 d.text((W // 2, SY + SS // 2 - 60), "Try it in your browser", font=T1, fill=fade(INK, a, DARK), anchor="mm")
                 d.text((W // 2, SY + SS // 2 + 20), "or put it on an FM-1, free", font=T2, fill=fade(SOFT, a, DARK), anchor="mm")
-                d.text((W // 2, SY + SS // 2 + 90), "joshbartlettband-web.github.io/felucca-rainbow", font=T3, fill=fade((255, 216, 46), a, DARK), anchor="mm")
+                d.text((W // 2, SY + SS // 2 + 90), "joshbartlettband-web.github.io/geomeusic-rainbow", font=T3, fill=fade((255, 216, 46), a, DARK), anchor="mm")
         else:
             if len(cur) > 3:                                  # a ring round something small on the screen
                 x0, y0, x1, y1 = cur[3]; s = SS / 240; pulse = 0.5 + 0.5 * abs(((t - cur[0]) / 600) % 2 - 1)

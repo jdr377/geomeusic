@@ -51,7 +51,7 @@ int main(void)
         assert(settings.magic == SETTINGS_MAGIC && settings.palette == 6u);
         p = original; assert(settings_import(&p, sizeof p) == 1); settings_init();
     }
-#ifdef FELUCCA_FAVORITES
+#ifdef GEOMEUSIC_FAVORITES
     assert(!favorite_has(8, 0) && favorite_has(NENGINES, 31) && favorites.filter);   /* row 8 (a dropped engine) cleared on import */
     {   /* the old FM6 row (12) merges into FM6's row (1); a dropped engine's row (8) clears; twice the same */
         persist_t q = original;
@@ -140,7 +140,7 @@ int main(void)
         settings_leds = LEDS_INV;
         assert(settings_import(&p, 8 + sizeof(panel_t)) == 2 && settings_leds == LEDS_DIM);
     }
-#ifdef FELUCCA_FAVORITES
+#ifdef GEOMEUSIC_FAVORITES
     {   /* 1.1 CLICK / CLICK LEVEL / COUNT-IN (ui.c ui_rec_prefs, favorites.factory[15][28]): 0 in every older record
          * (the defaults: OFF / MID / OFF); each field 0..2 kept, 3 (no value) back to 0, bits 6-7 kept; twice the same */
         persist_t q;

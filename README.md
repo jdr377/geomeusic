@@ -45,11 +45,11 @@ cd /mnt/e/fm1-geomeusic/geomeusic
 JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/fw-AC79_AIoT_SDK python3 tools/build.py
 ```
 
-The package is `build/felucca.fwsc`. To try it without hardware, use the emulator from the folder next door:
+The package is `build/geomeusic.fwsc`. To try it without hardware, use the emulator from the folder next door:
 
 ```sh
 cd ../fm1-emu
-cargo run --release -p fm1-live -- --fwsc ../geomeusic/build/felucca.fwsc
+cargo run --release -p fm1-live -- --fwsc ../geomeusic/build/geomeusic.fwsc
 ```
 
 [How it works](docs/DESIGN.md) has the sound layout, the drawing loop and the numbers from the emulator run.

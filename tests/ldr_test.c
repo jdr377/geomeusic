@@ -13,7 +13,7 @@
 #include <string.h>
 
 #if BOARD_SMK37
-#define FELUCCA_ID "ota-SMK-37 Pro_900"
+#define GEOMEUSIC_ID "ota-SMK-37 Pro_900"
 #define T_APP_HI 0x9D000u                   /* end of the app area the loader writes */
 #define T_REC 0xBFF00u                      /* the SMK build's update record (ota.c OTA_RES) */
 #define T_REC2 0xAEF00u                     /* a record elsewhere in the VM (the stock app's staging is not fixed) */
@@ -23,7 +23,7 @@
 #define T_DATA_HI 0u
 #define T_USER 0xC2000u                     /* user sample data (USR1), outside the record window */
 #else
-#define FELUCCA_ID "ota-FM-1_900"
+#define GEOMEUSIC_ID "ota-FM-1_900"
 #define T_APP_HI 0x93000u
 #define T_REC 0xE4F00u
 #define T_REC2 0xE8F00u                     /* the stock firmware's */
@@ -33,7 +33,7 @@
 #define T_DATA_HI 0xE0000u
 #define T_USER 0xA0000u
 #endif
-#define FELUCCA_OTA_DRYRUN 0
+#define GEOMEUSIC_OTA_DRYRUN 0
 
 static uint8_t nor[0x100000], *logical;
 static size_t logical_len;

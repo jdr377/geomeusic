@@ -3161,8 +3161,13 @@ void geomode_splash(void)
     lcd_fill(0, 0, 240, 240, geomode_paper());
     for (i = 0; i * 16u <= DUR_MS; i++) {
         uint32_t now = i * 16u, j;
-        while ((fm1_ticks() - t0) / (1000u * FM1_TICKS_PER_US) < now)
-            ;
+        {   /* pace to the synthetic clock; capped: hosts whose tick clock is driven by rendering
+             * (the browser and native builds) never advance it during boot, and the splash must
+             * play through there instead of deadlocking */
+            uint32_t spins = 0;
+            while ((fm1_ticks() - t0) / (1000u * FM1_TICKS_PER_US) < now && ++spins < 400000u)
+                ;
+        }
         if (spawned < 6u && now >= spawned * 220u) {
             uint32_t k = KEYS[spawned], track = k < 9u ? 0u : k < 18u ? 1u : 2u;
             int32_t x, y, vx, vy;

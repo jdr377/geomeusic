@@ -1,11 +1,11 @@
-# Rainbow mode's releases
+# GEOMEUSIC releases
 
 Each release gets a number and a friend's name. The names go through the alphabet, a letter further each time, the way
 Ubuntu names its releases after animals: 1 was Axolotl, 2 Bunny, 3 Cupcake, 4 Disco Moth. Q, X and Z have no friend yet,
 so those releases will have to bring one.
 
 A whole number is a what's-new update. A fix between two of them adds .1, .2 and keeps the name (4.1 is still Disco
-Moth). Felucca's own version (1.1.5) stays underneath, and the full Felucca shows both: v1.1.5-rb4.
+Moth). GEOMEUSIC shows both its own number and, underneath, Felucca's version it grew from.
 
 Releases 1 to 3 were numbered later, counting back from the tour videos on the website.
 

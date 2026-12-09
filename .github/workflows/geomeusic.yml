@@ -105,7 +105,7 @@ jobs:
           rel="${{ steps.ver.outputs.release }}"
           ./build.sh --release "$rel"
           mkdir -p out/public
-          cp "build/felucca-$rel.fwsc" out/public/
+          cp "build/geomeusic-$rel.fwsc" out/public/
 
       - name: Build the private firmware (only when KID_NAME and PRIVATE_PATH are both set)
         env:
@@ -124,7 +124,7 @@ jobs:
           rel="${{ steps.ver.outputs.release }}"
           ./build.sh --release "$rel"
           mkdir -p out/private
-          cp "build/felucca-$rel.fwsc" out/private/
+          cp "build/geomeusic-$rel.fwsc" out/private/
 
       - uses: actions/upload-artifact@v4
         with:
@@ -181,7 +181,7 @@ jobs:
 
       - name: Test the browser build (Felucca's own checks)
         run: |
-          node web/emu/emu_test.mjs build/emu/felucca.wasm
+          node web/emu/emu_test.mjs build/emu/geomeusic.wasm
           mv build/emu build/emu-en
 
       - uses: actions/upload-artifact@v4
@@ -251,18 +251,18 @@ jobs:
           PIN: ${{ steps.pin.outputs.run }}
         run: |
           rel="${{ needs.firmware.outputs.release }}"
-          pub="fw/public/felucca-$rel.fwsc"
+          pub="fw/public/geomeusic-$rel.fwsc"
           prel="$rel"
           if [ -n "$PIN" ]; then                    # (the public installer: an earlier build; the private one stays the newest)
-            pub=$(ls fw-pinned/public/felucca-*.fwsc 2>/dev/null | head -n 1)
+            pub=$(ls fw-pinned/public/geomeusic-*.fwsc 2>/dev/null | head -n 1)
             [ -n "$pub" ] || { echo "::error::installer-pin.txt names run $PIN, but its firmware artifact has no public package"; exit 1; }
-            prel=$(basename "$pub" .fwsc); prel=${prel#felucca-}
+            prel=$(basename "$pub" .fwsc); prel=${prel#geomeusic-}
             echo "::warning::The public installer is PINNED to the firmware of run $PIN ($prel), not the newest build (installer-pin.txt)"
           fi
           if [ -f "$pub" ]; then
             python3 web/make_site.py "$pub" "$prel" site
-            if [ -f "fw/private/felucca-$rel.fwsc" ] && [ -n "$PRIVATE_PATH" ]; then
-              python3 web/make_site.py "fw/private/felucca-$rel.fwsc" "$rel" private-site
+            if [ -f "fw/private/geomeusic-$rel.fwsc" ] && [ -n "$PRIVATE_PATH" ]; then
+              python3 web/make_site.py "fw/private/geomeusic-$rel.fwsc" "$rel" private-site
               find private-site -name '*.html' -exec sed -i 's|<meta charset="utf-8">|<meta charset="utf-8"><meta name="robots" content="noindex">|' {} +
               mv private-site "site/$PRIVATE_PATH"
               echo "::notice::The private installer is on the site (PRIVATE_PATH)"
@@ -326,7 +326,7 @@ jobs:
           else
             rel="${{ needs.firmware.outputs.release }}"
             mkdir -p assets
-            cp "fw/public/felucca-$rel.fwsc" "assets/rainbow-mode-$n.fwsc"
+            cp "fw/public/geomeusic-$rel.fwsc" "assets/rainbow-mode-$n.fwsc"
             site="${{ steps.pages.outputs.base_url }}"
             { python3 tools/releases.py notes
               printf '\nPut it on an FM-1 with the installer at %s/webapp/installer/, or try it in a browser at %s/webapp/try/.\n' "$site" "$site"

@@ -83,16 +83,16 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
 /* The owner of the store. Several FM-1 firmwares are ported to the SMK-37 Pro with the same board layer and this
  * same store area, each with its own object formats: a firmware must never parse another's data. The sector after
  * the objects (0xAF000, the same place in every port) holds "SMK37DATA" + the firmware family
- * (FELUCCA_DATA_FAMILY, build.py; the SMK build: FELUCCA). Ours: load as ever. None (erased): data written before the
- * tag existed, kept only with FELUCCA_DATA_UNTAGGED_OK (0 here: the SMK build never had untagged data, so an erased tag
+ * (GEOMEUSIC_DATA_FAMILY, build.py; the SMK build: GEOMEUSIC). Ours: load as ever. None (erased): data written before the
+ * tag existed, kept only with GEOMEUSIC_DATA_UNTAGGED_OK (0 here: the SMK build never had untagged data, so an erased tag
  * with objects present is another firmware's). Another family's: clear the objects (0x9D000..0xAEFFF) and the FM6
  * voice bank (0xB0000) and take the store. User samples (FL_SMP) validate themselves. Calibration, BT pairing and
  * key_mac are outside FL_DATA: never touched. Called first in persist_boot (project.c), before any store read. */
-#ifndef FELUCCA_DATA_FAMILY
-#define FELUCCA_DATA_FAMILY "FELUCCA"
+#ifndef GEOMEUSIC_DATA_FAMILY
+#define GEOMEUSIC_DATA_FAMILY "GEOMEUSIC"
 #endif
-#ifndef FELUCCA_DATA_UNTAGGED_OK
-#define FELUCCA_DATA_UNTAGGED_OK 0
+#ifndef GEOMEUSIC_DATA_UNTAGGED_OK
+#define GEOMEUSIC_DATA_UNTAGGED_OK 0
 #endif
 #define ST_OWNER_OFF 0xAF000u
 _Static_assert(ST_OWNER_OFF == ST_SMK_BASE + ST_SMK_SECTORS * ST_SECTOR && ST_OWNER_OFF != ST_SMK_VBANK,
@@ -100,7 +100,7 @@ _Static_assert(ST_OWNER_OFF == ST_SMK_BASE + ST_SMK_SECTORS * ST_SECTOR && ST_OW
 static uint8_t st_owner_cleared;                /* (the UI may say so) */
 static void st_owner_check(void)
 {
-    static const char FAM[] = FELUCCA_DATA_FAMILY;
+    static const char FAM[] = GEOMEUSIC_DATA_FAMILY;
     uint8_t tag[16], want[16];
     uint32_t i, erased = 1, ours = 1, s;
     for (i = 0; i < 16u; i++)
@@ -113,7 +113,7 @@ static void st_owner_check(void)
     }
     if (ours)
         return;
-    if (!erased || !FELUCCA_DATA_UNTAGGED_OK) {     /* another firmware's store (or untagged data): clear it */
+    if (!erased || !GEOMEUSIC_DATA_UNTAGGED_OK) {     /* another firmware's store (or untagged data): clear it */
         for (s = 0; s < ST_SMK_SECTORS; s++)
             st_erase(ST_SMK_BASE + s * ST_SECTOR);
         st_erase(ST_SMK_VBANK);

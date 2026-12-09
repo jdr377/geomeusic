@@ -18,16 +18,16 @@
 #else
 #define SMK_MODEL "SMK-37 Pro"
 #endif
-#define FELUCCA_ID SMK_MODEL "_900"
+#define GEOMEUSIC_ID SMK_MODEL "_900"
 #define T_AREA 0xBB000u
 #define T_PARM_ID "ota-" SMK_MODEL "_016"
 #else
-#define FELUCCA_ID "FM-1_900"
+#define GEOMEUSIC_ID "FM-1_900"
 #define T_AREA 0xE0000u
 #define T_PARM_ID "ota-FM-1_015"
 #endif
 #define T_AREA_HI (T_AREA + 0x5000u)
-#define FELUCCA_OTA_DRYRUN 0
+#define GEOMEUSIC_OTA_DRYRUN 0
 
 static uint8_t nor[0x100000];
 static uint8_t *logical;
@@ -191,8 +191,8 @@ int main(int argc, char **argv)
         host_reply(m, 7);
         ota_service();
         bad += check("handshake answered", ident_replies == 1);
-        bad += check("identity frame is " FELUCCA_ID,
-                     ota_msg[2] == 0x11 && !memcmp(ota_msg + 6, FELUCCA_ID, sizeof FELUCCA_ID - 1));
+        bad += check("identity frame is " GEOMEUSIC_ID,
+                     ota_msg[2] == 0x11 && !memcmp(ota_msg + 6, GEOMEUSIC_ID, sizeof GEOMEUSIC_ID - 1));
     }
 
     /* full session */

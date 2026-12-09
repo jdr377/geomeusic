@@ -3,10 +3,10 @@
 /* The firmware editor handler, USB framing and UART recovery against RAM flash.
  * Build with the generated tables and the same flags as hostsim.c. */
 static unsigned char host_samples[3][0x14000];   /* (was the sample slots' RAM; kept as scratch) */
-#define FELUCCA_OTA 1
-#define FELUCCA_FLASH 0
-#define FELUCCA_VERSION "TEST"
-#define FELUCCA_CDC 1                                    /* (as the firmware: MENU > USB SERIAL switches the console) */
+#define GEOMEUSIC_OTA 1
+#define GEOMEUSIC_FLASH 0
+#define GEOMEUSIC_VERSION "TEST"
+#define GEOMEUSIC_CDC 1                                    /* (as the firmware: MENU > USB SERIAL switches the console) */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main

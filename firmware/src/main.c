@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* FELUCCA boot and main loop. Boot order: WDT first, boot-loop guard, fatal vectors,
+/* GEOMEUSIC boot and main loop. Boot order: WDT first, boot-loop guard, fatal vectors,
  * guards; then LCD, input (TIMER5 IRQ, 10 kHz), audio (ALNK0 IRQ). */
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
@@ -20,7 +20,7 @@ void fm1_timer5_irq(void)
     static uint32_t sub, owed;
     uint32_t t0 = fm1_ticks(), usb_due = sub % 5u == 0u;
     fm1_timer5_ack();
-    felucca_dbg.timer_irqs++;
+    geomeusic_dbg.timer_irqs++;
     fm1_input_tick();
     {   /* milliseconds from the 24 MHz TIMER4 (robust to a late tick) */
         static uint32_t last, acc;
@@ -33,15 +33,15 @@ void fm1_timer5_irq(void)
     }
     if (usb_due)
         owed |= 1u;                             /* 2 kHz: all USB SIE traffic lives here */
-#if FELUCCA_UART
+#if GEOMEUSIC_UART
     if (sub % 5u == 2u)
         owed |= 2u;                             /* 2 kHz: <= ~7 bytes per call at 31250 baud */
 #endif
     if (++sub == 10u)
         sub = 0;
-    if (felucca_dbg.in_audio) {
-        felucca_dbg.nested++;
-#if FELUCCA_UAC
+    if (geomeusic_dbg.in_audio) {
+        geomeusic_dbg.nested++;
+#if GEOMEUSIC_UAC
         if (usb_due)
             uac_service();
 #endif
@@ -50,7 +50,7 @@ void fm1_timer5_irq(void)
     }
     if (owed & 1u)
         usb_poll();
-#if FELUCCA_UART
+#if GEOMEUSIC_UART
     if (owed & 2u)
         uart_midi_poll();
 #endif
@@ -143,7 +143,7 @@ static void fm1_fault(const fm1_crash_t *c)
 }
 
 /* power-on: the parts with their default sounds (TRK_DEF); the sequencers empty */
-static void felucca_init(void)
+static void geomeusic_init(void)
 {
     uint32_t i;
     chain_defaults(&chain_config);
@@ -192,11 +192,11 @@ static void boot_leds(void)
 static uint32_t menu_serial_at;                        /* fm1_ms | 1 of the editor's change; 0 none */
 static void usb_serial_apply(void)
 {
-#if FELUCCA_CDC
+#if GEOMEUSIC_CDC
     if (menu_serial_at && fm1_ms - menu_serial_at < 200u)
         return;
     menu_serial_at = 0;
-    usb_cdc_switch(FELUCCA_CDC_DEFAULT && !(ui_prefs & PREF_SERIAL_OFF));   /* (a FELUCCA_CDC_DEFAULT=0 build: off) */
+    usb_cdc_switch(GEOMEUSIC_CDC_DEFAULT && !(ui_prefs & PREF_SERIAL_OFF));   /* (a GEOMEUSIC_CDC_DEFAULT=0 build: off) */
 #endif
 }
 
@@ -204,7 +204,7 @@ static void fm1_main(void)
 {
     uint32_t ms;
     persist_boot();
-#if FELUCCA_OTA
+#if GEOMEUSIC_OTA
     if (flash_ok)
         ota_boot_cleanup();                             /* staging area left by an update */
 #endif
@@ -212,33 +212,33 @@ static void fm1_main(void)
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
     geomode_splash();                                   /* GEOMEUSIC: paint pots, no words */
-    if (felucca_dbg.magic != DBG_MAGIC) {
-        memset(&felucca_dbg, 0, sizeof felucca_dbg);
-        felucca_dbg.magic = DBG_MAGIC;
+    if (geomeusic_dbg.magic != DBG_MAGIC) {
+        memset(&geomeusic_dbg, 0, sizeof geomeusic_dbg);
+        geomeusic_dbg.magic = DBG_MAGIC;
     }
-    felucca_dbg.boots++;
-    felucca_dbg.max_us = 0;
-    felucca_dbg.in_audio = 0;                       /* .noinit: a reset inside the audio ISR left it set, and
+    geomeusic_dbg.boots++;
+    geomeusic_dbg.max_us = 0;
+    geomeusic_dbg.in_audio = 0;                       /* .noinit: a reset inside the audio ISR left it set, and
                                                        TIMER5 would treat every tick as nested (no USB poll) */
-    felucca_dbg.prev_stage = felucca_dbg.stage;     /* a WDT reset leaves the last breadcrumb here */
-    felucca_dbg.prev_page = felucca_dbg.page;
-    felucca_dbg.prev_home = felucca_dbg.home;
-    felucca_dbg.prev_frames = felucca_dbg.ui_frames;
-    felucca_dbg.prev_rst = fm1_boot.p3_rst;
+    geomeusic_dbg.prev_stage = geomeusic_dbg.stage;     /* a WDT reset leaves the last breadcrumb here */
+    geomeusic_dbg.prev_page = geomeusic_dbg.page;
+    geomeusic_dbg.prev_home = geomeusic_dbg.home;
+    geomeusic_dbg.prev_frames = geomeusic_dbg.ui_frames;
+    geomeusic_dbg.prev_rst = fm1_boot.p3_rst;
     fm1_input_init();
     fm1_adc_init();
-#if BOARD_SMK37 && FELUCCA_FLASH
+#if BOARD_SMK37 && GEOMEUSIC_FLASH
     if (flash_ok)                                   /* the factory key / pad velocity curves (USRTRIM, read only) */
         smk_trim_load(fm1_xip_ptr(SMK_TRIM_FLASH));
 #endif
     panel_init();
-    felucca_init();
+    geomeusic_init();
     geomode_init();                               /* GEOMEUSIC: the five layers and their sounds */
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
     audio_init();
     usb_start();
-#if FELUCCA_UART
+#if GEOMEUSIC_UART
     uart_midi_init();
 #endif
     boot_leds();
@@ -304,7 +304,7 @@ static void fm1_main(void)
                 fm1_enter_uboot();
             }
         }
-#if FELUCCA_OTA
+#if GEOMEUSIC_OTA
         if (poll_due) {
             ed_service();                               /* web editor SysEx */
             ota_service();                              /* M-UPGRADE handshake */
@@ -329,17 +329,17 @@ static void fm1_main(void)
             bootguard.pending = 0;
             fm1_enter_uboot();
         }
-#if FELUCCA_CDC
+#if GEOMEUSIC_CDC
         cdc_task();
 #endif
-        felucca_dbg.ui_frames++;
-        felucca_dbg.stage = 1;
+        geomeusic_dbg.ui_frames++;
+        geomeusic_dbg.stage = 1;
         geomode_frame();                              /* Paint Blobs takes every frame (settings_poll inside it) */
 #if BOARD_SMK37
         smk_wheels();
         padled_flush();                                 /* the pads' colours, between LCD transfers */
 #endif
-        felucca_dbg.stage = 9;
+        geomeusic_dbg.stage = 9;
         while (fm1_ms - m < 15u && (int32_t)(gm_paint_due - fm1_ms) > 0) {   /* ~60 frames/s at most; turns also end the moment the next paint is due (the 16 ms paint gate against this 15 ms floor otherwise quantizes paints to every second turn) */
 #if BOARD_SMK37
             smk_wheels();                       /* (bends follow the wheel, not the screen) */

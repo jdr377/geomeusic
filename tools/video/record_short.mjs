@@ -1,6 +1,6 @@
 // Rainbow mode, a one-minute tour of what is new: the hellos of the ten languages, quickly, then the new things played on
 // the English build. Writes what record_tour.mjs writes (frames.rgb, audio.wav, captions.json); compose_tour.py makes it.
-//   node tools/video/record_short.mjs build OUT_DIR    (build/emu/felucca.wasm and build/langs/LL/felucca.wasm)
+//   node tools/video/record_short.mjs build OUT_DIR    (build/emu/geomeusic.wasm and build/langs/LL/geomeusic.wasm)
 import fs from "fs";
 const [build, out] = process.argv.slice(2);
 const B = { HOME: 6, SAVE: 7, SEQ: 9, PLAY: 10 }, EN = { ALGO: 1, PRESETS: 2, K4: 6 };
@@ -71,17 +71,17 @@ async function part(wasm, len, script, pre = 0) {   // (pre: ms played before it
 }
 
 // the opening: a tune
-await part(`${build}/emu/felucca.wasm`, 2800, (a) => {
+await part(`${build}/emu/geomeusic.wasm`, 2800, (a) => {
   a.C(0, "Rainbow mode", "a free music toy for little hands, on the M-VAVE FM-1");
   a.friend(900, FR.KING_AXOLOTL);
   a.tune(1100, [K.C, K.E, K.G, K.C2], 250);
 });
 // the languages: each one's hello, a moment each
 for (const [code, name] of LANGS)
-  await part(`${build}/langs/${code}/felucca.wasm`, 1250, (a) => a.C(0, "Now in 10 more languages", name), 1100);
+  await part(`${build}/langs/${code}/geomeusic.wasm`, 1250, (a) => a.C(0, "Now in 10 more languages", name), 1100);
 // what is new, on the English build
 let t = 0;
-await part(`${build}/emu/felucca.wasm`, 41500, (a) => {
+await part(`${build}/emu/geomeusic.wasm`, 41500, (a) => {
   a.note(300, K.C, 100);
   // 94 friends
   a.C(t, "94 friends", "36 new ones since the last post");

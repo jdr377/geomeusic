@@ -403,7 +403,7 @@ reports:
 
 ```
 image 166620 B; RAM .data+.bss 85372 B of 98304; pool 160104 B of 344064
-package build/felucca.fwsc 610086 B
+package build/geomeusic.fwsc 610086 B
 ```
 
 (Package size is padded to the flash slot; the image is the number that fell.)
@@ -499,7 +499,7 @@ Build as in the README, then:
 ```sh
 cd ../fm1-emu
 FM1_BENCH_KEYS='700:14,900:23,1100:32,1400:18,1700:27,2000:36' \
-  cargo run --release -p fm1-live -- --fwsc ../geomeusic/build/felucca.fwsc --shot 3500 --lcd-only
+  cargo run --release -p fm1-live -- --fwsc ../geomeusic/build/geomeusic.fwsc --shot 3500 --lcd-only
 ```
 
 Key ids there are matrix ids: 14 is the first red key, 23 the first yellow, 32 the

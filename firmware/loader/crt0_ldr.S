@@ -7,7 +7,7 @@
 	.globl _start
 _start:
 	goto 1f
-	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
+	.ascii "GEOMEUSIC-LOADER-1"	/* 16 bytes: Felucca recognises its loader in a package by this */
 	.balign 2
 1:	cli
 	sp = _stack_top
