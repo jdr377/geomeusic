@@ -3343,7 +3343,6 @@ void geomode_init(void)
 void geomode_master(void)
 {
     lim_t = LIM_T;                                       /* hardware default: full MASTER range, stock limiter ceiling */
-    fx_lowcut = 2u;                                      /* BASS+ on: the built-in speaker cannot play the lows; hear them as harmonics (fx.c spk_bass) */
 }
 
 /* REC playback: replay the recorded keys on a one-bar clock at the SELECT bpm. */
