@@ -43,6 +43,13 @@ website, the installer and the browser version, and makes a GitHub release with 
 - The words themselves are gone now: every word the toy says is spelled in Accelerando glyphs,
   encoded with their tokenizer (HIGH is three glyphs). The crash, UBOOT and update screens stamp
   the same glyphs. Numbers are octal: tempo 240 reads 360.
+- Resonance is damped a step further wherever the toy introduces it: the families' filter resonance
+  is scaled down, the LOW effect's resonant stage lost its extra edge, the vowel is damped harder,
+  and SPIN's feedback is down. Peaks ring less and settle faster.
+- BASS+ is on now: the lows the built-in speaker cannot play are cut, and their harmonics are added
+  back in their place, so low notes still speak on the small speaker.
+- The output has a hard ceiling at -3 dBFS after the soft clipper. The limiter already held steady
+  peaks near -6 dBFS; the ceiling catches fast transients that slip through its attack.
 
 ## 5.34 · Elephant · December 9, 2026
 

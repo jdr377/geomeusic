@@ -186,6 +186,8 @@ static inline void master_out(int32_t *l, int32_t *r)
         gm_lim_g = 32768;
     *l = softclip(*l);
     *r = softclip(*r);
+    *l = clamp(*l, -23170, 23170);   /* hard ceiling at -3 dBFS: the limiter above holds steady peaks near
+    *r = clamp(*r, -23170, 23170);   * -6 dBFS; this caps attack-lag overshoot that slips past it */
 }
 
 /* length of one division (N_DIV order) in samples at the song tempo */
@@ -564,8 +566,8 @@ static int gmfx_busy(void)
 }
 static inline int32_t gmfx_ph_chan(int32_t in, int32_t a, uint32_t ch)
 {
-    /* feedback around the chain (last stage's previous output, 0.375): resonant peaks at the notches, the beef a plain feedforward sweep lacks */
-    int32_t x = clamp(in >> 2, -32767, 32767), y = clamp(x + ((12288 * gmfx.yp[ch][3]) >> 15), -32767, 32767);
+    /* feedback around the chain (last stage's previous output, 0.25): resonant peaks at the notches, the beef a plain feedforward sweep lacks */
+    int32_t x = clamp(in >> 2, -32767, 32767), y = clamp(x + ((8192 * gmfx.yp[ch][3]) >> 15), -32767, 32767);
     uint32_t s;
     for (s = 0; s < 4u; s++) {                           /* one-pole allpasses (a + z^-1) / (1 + a z^-1) */
         int32_t ny = ((a * y) >> 15) + gmfx.xp[ch][s] - ((a * gmfx.yp[ch][s]) >> 15);
@@ -747,7 +749,7 @@ static void gm_fx_coef(void)
     for (k2 = 0; k2 < 3; k2++) { GM_LP35P[k2] = GM_LP35[k2]; GM_LP35AP[k2] = GM_LP35A[k2]; }   /* last block's set becomes the ramp start */
     gmfx.lp_idx += clamp(want - gmfx.lp_idx, -512, 512);   /* glide target a few blocks per detent; gm_fx_process ramps the coefficients per sample between blocks */
     gmfx.lp_kk += clamp(kk - gmfx.lp_kk, -256, 256);
-    gm_svf_set(gmfx.lp_idx, gmfx.lp_kk * 3 / 4, GM_LP35);    /* resonant stage (a little less damped: the damping stage costs ~3 dB at fc) */
+    gm_svf_set(gmfx.lp_idx, gmfx.lp_kk, GM_LP35);    /* resonant stage (damped like the target: less edge, less ringing) */
     gm_svf_set(gmfx.lp_idx, 30280, GM_LP35A);                /* damping stage: Q 0.54, no peak of its own */
     if (!gmfx.lp_primed) {
         gmfx.lp_primed = 1;
@@ -759,8 +761,8 @@ static void gm_fx_coef(void)
     int32_t bpm_v = gm_bpm_pub ? (int32_t)gm_bpm_pub : 120, period = 480000 / bpm_v, half = period / 2, ph = (int32_t)(fm1_ms % (uint32_t)period);
     int32_t tri = ph < half ? ph * 255 / half : 255 - ((ph - half) * 255) / half;
     int32_t ivv = clamp(iv + (tri - 127) * 32 / 127, 0, 127);
-    kk = 3584 + (ivv > 96 ? (ivv - 96) * 64 : 0);        /* vowel damping for the cascaded stages: k 0.219 (Q ~2.3 a stage, ~3.2 cascaded,
-                                                           cascade peak ~21x at resonance against 41x at 2560 and 455x at the old single-stage 768) */
+    kk = 4096 + (ivv > 96 ? (ivv - 96) * 64 : 0);        /* vowel damping for the cascaded stages: k 0.25 (Q ~2 a stage, ~2.8 cascaded;
+                                                           a step calmer than the 3584 setting's ~21x cascade peak) */
     /* the vowel walk: PF_SVF row indices (Q8) at iv = 0, 32, 64, 96, 127 */
         static const int32_t VF_WP[5][3] = {
             {5696, 11238, 11878},   /* i: 270 / 2300 / 3000 Hz */

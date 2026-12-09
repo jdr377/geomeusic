@@ -1,4 +1,4 @@
-# FELUCCA golden renders (tests/regress.c): name, FNV-1a 64 of the output samples.
+# GEOMEUSIC golden renders (tests/regress.c): name, FNV-1a 64 of the output samples.
 # Rewritten by GOLDEN_UPDATE=1 tests/run_tests.sh -- only for an intended change of the sound.
 preset/ANALOG/00_SAW_LEAD beea0e0efbb289d8
 preset/ANALOG/01_SOFT_PAD 03052c907b176020
@@ -20,7 +20,7 @@ preset/FM6/04_PAD 28400ecead601214
 preset/FM6/05_MARIMBA 14bb7b7393ecc810
 preset/FM6/06_ORGAN 3d6d0222c0e99f0c
 preset/FM6/07_PLUCK 6a1eeb790d995194
-mode/ANALOG/POLY cfd96e318b774064
+mode/ANALOG/POLY e3f38bdb54716a00
 mode/ANALOG/MONO 7bee6b82149fe43c
 mode/ANALOG/LEGATO 01d6fca3d4ad33c4
 mode/ANALOG/UNISON b8f68a9be7d627e8

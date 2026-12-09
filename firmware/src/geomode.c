@@ -2777,6 +2777,7 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
                 t->p[P_E2] = OMIX[fam];
             if (ODTN[fam])
                 t->p[P_E1] = ODTN[fam];
+            t->p[P_E5] = (t->p[P_E5] * 3) / 4;   /* resonance damped a step everywhere GEOMEUSIC introduces it: peaks ring less (the engine presets themselves are untouched) */
         }
         t->p[P_ATK] = GM_FAM_ENV[fam][0];
         t->p[P_DEC] = GM_FAM_ENV[fam][1];
@@ -3342,6 +3343,7 @@ void geomode_init(void)
 void geomode_master(void)
 {
     lim_t = LIM_T;                                       /* hardware default: full MASTER range, stock limiter ceiling */
+    fx_lowcut = 2u;                                      /* BASS+ on: the built-in speaker cannot play the lows; hear them as harmonics (fx.c spk_bass) */
 }
 
 /* REC playback: replay the recorded keys on a one-bar clock at the SELECT bpm. */
