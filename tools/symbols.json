@@ -1,0 +1,381 @@
+{
+ "_source": "Subset of glyphs from https://github.com/gillverd/accelerando-8192 (docs/data/alphabet.json, 3x3 lattice segment shapes). License for the glyphs is not stated in that repo; written permission from the author is required before this data ships in a release.",
+ "_how": "Each entry: name (firmware enum SYM_<name>), glyph (source glyph/token id there), mask (bit i = segment i of the 20 king-adjacent edges on a 3x3 lattice, edges ordered a<b by point index y*3+x, points row-major). Selected so no two masks are within Hamming distance 5 or related by rotation/reflection (see tools/gen_symbols.py checks). Features speak in 1-3 glyphs: minor toggles 1, the big sound choices 2 (a shared first glyph, SYM_WORLD/SYM_FAMILY/SYM_FX/SYM_SCALE, then the state glyph; roots are root glyph + MAJ/MIN), the boot hello 3.",
+ "symbols": [
+  {
+   "name": "EMPTY",
+   "glyph": 4716,
+   "mask": 688704
+  },
+  {
+   "name": "CAROUSEL",
+   "glyph": 6930,
+   "mask": 138320
+  },
+  {
+   "name": "BOUNCE",
+   "glyph": 6614,
+   "mask": 543778
+  },
+  {
+   "name": "ROUND",
+   "glyph": 2257,
+   "mask": 806953
+  },
+  {
+   "name": "PLUCK",
+   "glyph": 6231,
+   "mask": 41997
+  },
+  {
+   "name": "TINE",
+   "glyph": 2701,
+   "mask": 82563
+  },
+  {
+   "name": "DREAM",
+   "glyph": 3749,
+   "mask": 918912
+  },
+  {
+   "name": "SINE",
+   "glyph": 1549,
+   "mask": 335952
+  },
+  {
+   "name": "PWM",
+   "glyph": 7976,
+   "mask": 334112
+  },
+  {
+   "name": "STRINGS",
+   "glyph": 5672,
+   "mask": 345354
+  },
+  {
+   "name": "ECHO",
+   "glyph": 3409,
+   "mask": 144130
+  },
+  {
+   "name": "ROOT_C",
+   "glyph": 4172,
+   "mask": 20550
+  },
+  {
+   "name": "ROOT_CS",
+   "glyph": 4119,
+   "mask": 8609
+  },
+  {
+   "name": "ROOT_D",
+   "glyph": 6346,
+   "mask": 561432
+  },
+  {
+   "name": "ROOT_DS",
+   "glyph": 5936,
+   "mask": 35626
+  },
+  {
+   "name": "ROOT_E",
+   "glyph": 5533,
+   "mask": 394339
+  },
+  {
+   "name": "ROOT_F",
+   "glyph": 4412,
+   "mask": 51344
+  },
+  {
+   "name": "ROOT_FS",
+   "glyph": 4617,
+   "mask": 5768
+  },
+  {
+   "name": "ROOT_G",
+   "glyph": 8077,
+   "mask": 591945
+  },
+  {
+   "name": "ROOT_GS",
+   "glyph": 5893,
+   "mask": 674060
+  },
+  {
+   "name": "ROOT_A",
+   "glyph": 5963,
+   "mask": 661635
+  },
+  {
+   "name": "ROOT_AS",
+   "glyph": 5563,
+   "mask": 165665
+  },
+  {
+   "name": "ROOT_B",
+   "glyph": 6886,
+   "mask": 799746
+  },
+  {
+   "name": "MAJ",
+   "glyph": 6773,
+   "mask": 71706
+  },
+  {
+   "name": "MIN",
+   "glyph": 7715,
+   "mask": 460292
+  },
+  {
+   "name": "UP",
+   "glyph": 7595,
+   "mask": 173186
+  },
+  {
+   "name": "DN",
+   "glyph": 2433,
+   "mask": 410408
+  },
+  {
+   "name": "UPDN",
+   "glyph": 6139,
+   "mask": 542225
+  },
+  {
+   "name": "RND",
+   "glyph": 3872,
+   "mask": 81964
+  },
+  {
+   "name": "BEAT",
+   "glyph": 5552,
+   "mask": 134411
+  },
+  {
+   "name": "BOSSA",
+   "glyph": 3909,
+   "mask": 530948
+  },
+  {
+   "name": "LOW",
+   "glyph": 6528,
+   "mask": 919600
+  },
+  {
+   "name": "SPIN",
+   "glyph": 6870,
+   "mask": 819334
+  },
+  {
+   "name": "SLOP",
+   "glyph": 7163,
+   "mask": 526674
+  },
+  {
+   "name": "DIRT",
+   "glyph": 5529,
+   "mask": 413957
+  },
+  {
+   "name": "VOWEL",
+   "glyph": 5576,
+   "mask": 335915
+  },
+  {
+   "name": "CRUNCH",
+   "glyph": 4787,
+   "mask": 49249
+  },
+  {
+   "name": "STUTTER",
+   "glyph": 4647,
+   "mask": 549000
+  },
+  {
+   "name": "PENTA",
+   "glyph": 4452,
+   "mask": 139368
+  },
+  {
+   "name": "JAPAN",
+   "glyph": 6989,
+   "mask": 68996
+  },
+  {
+   "name": "BLUES",
+   "glyph": 8067,
+   "mask": 29968
+  },
+  {
+   "name": "TONE",
+   "glyph": 3583,
+   "mask": 295992
+  },
+  {
+   "name": "DORIAN",
+   "glyph": 5642,
+   "mask": 137769
+  },
+  {
+   "name": "LYDIAN",
+   "glyph": 7457,
+   "mask": 66329
+  },
+  {
+   "name": "MIXO",
+   "glyph": 5922,
+   "mask": 153153
+  },
+  {
+   "name": "PHRYG",
+   "glyph": 5443,
+   "mask": 788130
+  },
+  {
+   "name": "MELODIC",
+   "glyph": 5485,
+   "mask": 660742
+  },
+  {
+   "name": "MINPENT",
+   "glyph": 2996,
+   "mask": 36907
+  },
+  {
+   "name": "HUNGAR",
+   "glyph": 6683,
+   "mask": 172113
+  },
+  {
+   "name": "PERSIA",
+   "glyph": 5399,
+   "mask": 143641
+  },
+  {
+   "name": "INSEN",
+   "glyph": 7371,
+   "mask": 300608
+  },
+  {
+   "name": "AUG",
+   "glyph": 5858,
+   "mask": 592163
+  },
+  {
+   "name": "CHROME",
+   "glyph": 8174,
+   "mask": 327751
+  },
+  {
+   "name": "SHORT",
+   "glyph": 6446,
+   "mask": 166150
+  },
+  {
+   "name": "MID",
+   "glyph": 8124,
+   "mask": 74850
+  },
+  {
+   "name": "OPEN",
+   "glyph": 7078,
+   "mask": 344216
+  },
+  {
+   "name": "LFO",
+   "glyph": 4721,
+   "mask": 303618
+  },
+  {
+   "name": "EARTH",
+   "glyph": 3568,
+   "mask": 22793
+  },
+  {
+   "name": "NEON",
+   "glyph": 1844,
+   "mask": 328576
+  },
+  {
+   "name": "DUST",
+   "glyph": 4472,
+   "mask": 198673
+  },
+  {
+   "name": "BW",
+   "glyph": 553,
+   "mask": 312324
+  },
+  {
+   "name": "HIGH",
+   "glyph": 5836,
+   "mask": 934544
+  },
+  {
+   "name": "MED",
+   "glyph": 6287,
+   "mask": 131386
+  },
+  {
+   "name": "GO",
+   "glyph": 3091,
+   "mask": 671877
+  },
+  {
+   "name": "EDIT",
+   "glyph": 6060,
+   "mask": 820235
+  },
+  {
+   "name": "GEOMEUSIC",
+   "glyph": 5891,
+   "mask": 673104
+  },
+  {
+   "name": "CANCELLED",
+   "glyph": 6712,
+   "mask": 282705
+  },
+  {
+   "name": "WORLD",
+   "glyph": 6121,
+   "mask": 434464
+  },
+  {
+   "name": "FAMILY",
+   "glyph": 7284,
+   "mask": 795176
+  },
+  {
+   "name": "FX",
+   "glyph": 5450,
+   "mask": 67395
+  },
+  {
+   "name": "SCALE",
+   "glyph": 3576,
+   "mask": 133699
+  },
+  {
+   "name": "EDIT_B",
+   "glyph": 5572,
+   "mask": 668705
+  },
+  {
+   "name": "ECHO_B",
+   "glyph": 2468,
+   "mask": 545546
+  },
+  {
+   "name": "GEOMEUSIC_B",
+   "glyph": 5852,
+   "mask": 149378
+  },
+  {
+   "name": "GEOMEUSIC_C",
+   "glyph": 857,
+   "mask": 414752
+  }
+ ]
+}

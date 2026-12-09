@@ -283,7 +283,7 @@ static void fm1_main(void)
             if ((fm1_in.buttons & both) != both) {
                 if (uboot_left) {
                     uboot_left = 0;
-                    geomode_say("CANCELLED");
+                    geomode_say_sym(SYM_CANCELLED);
                 }
                 t0 = fm1_ms;
             } else if (fm1_ms - t0 > 2000u && fm1_ms - t0 <= 5000u) {

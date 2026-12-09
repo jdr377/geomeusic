@@ -40,6 +40,9 @@ website, the installer and the browser version, and makes a GitHub release with 
   track; now the chord is re-voiced on the new family at its stepped volume.
 - The pixel words are one consistent five-wide font now. MED and LOW read as themselves instead of HED
   and LOH, and long words shrink a little to fit.
+- The words themselves are gone now: knobs and buttons answer with alien symbols, no two of them
+  near-twins. Small toggles say one glyph; the big sound choices (families, worlds, effects, scales,
+  the root) say two; the boot hello says three. Tempo and the UBOOT countdown still say digits.
 
 ## 5.34 · Elephant · December 9, 2026
 
