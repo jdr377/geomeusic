@@ -465,7 +465,8 @@ static void gm_ca_advance(void)                          /* one grid step: the b
 }
 
 /* ---------------- spicy pixel words ----------------
- * Short, simple words in a chunky 4x5 pixel font, drawn into the
+ * Short, simple words in a chunky 5x5 pixel font (every glyph the same
+ * width, one blank cell between letters), drawn into the
  * composite at the bottom of the screen for a moment at a time, only
  * when a hand turns a knob to change a setting. Blobs doing things on
  * their own never say a word. Words for people just learning to read:
@@ -477,19 +478,19 @@ static void gm_ca_advance(void)                          /* one grid step: the b
  * strip; expiring does the same. gm_word_px() is the topmost layer in
  * gm_composite, over paint and over the Lissajous. */
 static const uint8_t GM_FONT[38][5] = {
-    {6, 9, 15, 9, 9}, {14, 9, 14, 9, 14}, {7, 8, 8, 8, 7}, {14, 9, 9, 9, 14},   /* A B C D */
-    {15, 8, 14, 8, 15}, {15, 8, 14, 8, 8}, {7, 8, 11, 9, 7}, {9, 9, 15, 9, 9},   /* E F G H */
-    {15, 6, 6, 6, 15}, {3, 1, 1, 9, 6}, {9, 14, 12, 14, 9}, {8, 8, 8, 8, 15},    /* I J K L */
-    {9, 15, 9, 9, 9}, {9, 13, 11, 9, 9}, {6, 9, 9, 9, 6}, {14, 9, 14, 8, 8},    /* M N O P */
-    {6, 9, 9, 10, 5}, {14, 9, 14, 10, 9}, {7, 8, 6, 1, 14}, {15, 6, 6, 6, 6},   /* Q R S T */
-    {9, 9, 9, 9, 15}, {9, 9, 9, 6, 6}, {9, 9, 9, 15, 9}, {9, 9, 6, 9, 9},      /* U V W X */
-    {9, 9, 6, 6, 6}, {15, 1, 6, 8, 15}, {6, 6, 6, 0, 6}, {10, 15, 10, 15, 10},  /* Y Z ! # */
-    {6, 9, 9, 9, 6}, {6, 6, 6, 6, 6}, {14, 1, 6, 8, 15}, {14, 1, 6, 1, 14},    /* 0 1 2 3 */
-    {9, 9, 15, 1, 1}, {15, 8, 14, 1, 14}, {6, 8, 14, 9, 6}, {15, 1, 2, 2, 2},  /* 4 5 6 7 */
-    {6, 9, 6, 9, 6}, {6, 9, 7, 1, 6},                                          /* 8 9 */
+    {14, 17, 31, 17, 17}, {30, 17, 30, 17, 30}, {14, 17, 16, 17, 14}, {30, 17, 17, 17, 30},   /* A B C D */
+    {31, 16, 30, 16, 31}, {31, 16, 30, 16, 16}, {14, 17, 23, 17, 14}, {17, 17, 31, 17, 17},   /* E F G H */
+    {31, 4, 4, 4, 31}, {15, 2, 2, 2, 12}, {17, 18, 28, 18, 17}, {16, 16, 16, 16, 31},    /* I J K L */
+    {17, 31, 21, 17, 17}, {17, 25, 21, 19, 17}, {14, 17, 17, 17, 14}, {30, 17, 30, 16, 16},    /* M N O P */
+    {14, 17, 17, 21, 15}, {30, 17, 30, 20, 18}, {15, 16, 14, 1, 30}, {31, 4, 4, 4, 4},   /* Q R S T */
+    {17, 17, 17, 17, 14}, {17, 17, 17, 10, 4}, {17, 17, 21, 31, 10}, {17, 10, 4, 10, 17},      /* U V W X */
+    {17, 10, 4, 4, 4}, {31, 2, 4, 8, 31}, {4, 4, 4, 0, 4}, {10, 31, 10, 31, 10},  /* Y Z ! # */
+    {14, 17, 17, 17, 14}, {4, 12, 4, 4, 14}, {14, 17, 6, 8, 31}, {30, 1, 14, 1, 30},    /* 0 1 2 3 */
+    {18, 22, 31, 2, 2}, {31, 16, 30, 1, 30}, {14, 16, 30, 17, 14}, {31, 1, 2, 4, 4},  /* 4 5 6 7 */
+    {14, 17, 14, 17, 14}, {14, 17, 15, 1, 14},                                          /* 8 9 */
 };
 static const char *gm_word_text;
-static uint32_t gm_word_len, gm_word_until;
+static uint32_t gm_word_len, gm_word_until, gm_word_w;   /* gm_word_w: the said word's pixel width (no trailing blank cell) */
 static uint32_t gm_word_scale = 4;
 static uint32_t gm_word_echo, gm_echo_copies;            /* the ECHO word carries a fading trail of copies behind it */
 static uint32_t gm_word_pending;                         /* a word said while a CA step's repaint is queued: its debut waits one paint, the sheet never does */
@@ -515,17 +516,18 @@ static void gm_say_scale(const char *w, uint32_t scale)
         len++;
     if (!len)
         return;
-    maxs = 224u / (len * 5u - 1u);                         /* the widest that still fits the sheet */
+    maxs = 224u / (len * 6u - 1u);                         /* the widest that still fits the sheet (six cells a letter, no trailing blank) */
     if (scale > maxs)
         scale = maxs;
     if (!scale)
         scale = 1;
     gm_word_text = w;
     gm_word_len = len;
+    gm_word_w = (len * 6u - 1u) * scale;
     gm_word_echo = 0;                                    /* a plain say carries no trail */
     gm_word_until = gm_now + 1500u;
     gm_word_scale = scale;
-    gm_word_x0 = (240 - (int32_t)(len * 5u * scale - scale)) / 2;
+    gm_word_x0 = (240 - (int32_t)gm_word_w) / 2;
     gm_word_y0 = 240 - 12 - (int32_t)(5u * scale);         /* bottom-anchored, 12 px off the edge */
     {   /* debut after a queued/imminent CA step's repaint, not on it: defer when a step repaint is already
            queued, or the next step falls due within the coming paint's interval */
@@ -571,15 +573,15 @@ static int gm_word_px_at(int32_t px, int32_t py, int32_t x0, int32_t y0)
     ly = py - y0;
     if (lx < 0 || ly < 0)
         return 0;
-    adv = 5u * gm_word_scale;
-    if ((uint32_t)ly >= 5u * gm_word_scale || (uint32_t)lx >= gm_word_len * adv)   /* outside the word's box: no divisions */
+    adv = 6u * gm_word_scale;
+    if ((uint32_t)ly >= 5u * gm_word_scale || (uint32_t)lx >= (int32_t)gm_word_w)   /* outside the word's box: no divisions */
         return 0;
     ci = (uint32_t)lx / adv;
     if (ci >= gm_word_len)
         return 0;
     col = ((uint32_t)lx % adv) / gm_word_scale;
     row = (uint32_t)ly / gm_word_scale;
-    if (col > 3u || row > 4u)
+    if (col > 4u || row > 4u)
         return 0;
     c = gm_word_text[ci];
     if (c == ' ')
@@ -588,7 +590,7 @@ static int gm_word_px_at(int32_t px, int32_t py, int32_t x0, int32_t y0)
          (c >= '0' && c <= '9') ? 28u + (uint32_t)(c - '0') : 38u;
     if (gi > 37u)
         return 0;
-    return (GM_FONT[gi][row] >> (3u - col)) & 1u;
+    return (GM_FONT[gi][row] >> (4u - col)) & 1u;
 }
 static int gm_word_px(int32_t px, int32_t py) { return gm_word_px_at(px, py, gm_word_x0, gm_word_y0); }
 
@@ -1243,7 +1245,7 @@ static const uint8_t GM_SCALES[GM_NSCALE][12] = {
 };
 static const uint8_t GM_SCALE_LEN[GM_NSCALE] = {5u, 5u, 7u, 7u, 6u, 6u, 7u, 7u, 7u, 7u, 7u, 5u, 7u, 7u, 5u, 5u, 12u};
 static const char *const GM_SCALE_WORD[GM_NSCALE] = {"PENTA", "JAPAN", "MINOR", "MAJOR", "BLUES", "TONE", "DORIAN",
-    "LYDIAN", "MIXO", "PHRYG", "MELODIC", "MINPENT", "HUNGAR", "PERSIA", "INSEN", "AUG", "CHROME"};   /* no W in any said word: the W glyph reads as H */
+    "LYDIAN", "MIXO", "PHRYG", "MELODIC", "MINPENT", "HUNGAR", "PERSIA", "INSEN", "AUG", "CHROME"};
 #define GM_PBASE 36u                                     /* MIDI note of key 0 in C (before the root offset) */
 /* root words for KNOB 4: pairs of MAJ/MIN per chromatic root from C */
 static const char *const GM_ROOT_WORD[24] = {
@@ -1594,7 +1596,7 @@ static void gm_composite(uint32_t y, uint32_t cx)
     int32_t wbx0 = gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0);
     int32_t wby1 = gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0);
     int word_col = gm_word_text && !gm_word_pending && gm_now < gm_word_until &&
-                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 2 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) + 1 &&
+                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 2 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)gm_word_w + 1 &&
                    (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 - 2 && (int32_t)(y * SXN) <= wby1 + 1;
     int ticker_cell = 0;
     uint16_t ticker565 = 0;
@@ -1891,7 +1893,7 @@ static void gm_paint(void)
     gm_scope_prev_lum = gm_scope_lum;
     if (gm_word_text && gm_now < gm_word_until) {         /* the word's rows and columns */
         int32_t lo = gm_word_y0 / (int32_t)SXN, hi = (gm_word_y0 + (int32_t)(5u * gm_word_scale) + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0) - 1) / (int32_t)SXN;
-        int32_t cx0 = (gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0)) / (int32_t)SXN, cx1 = (gm_word_x0 + (int32_t)(gm_word_len * 5u * gm_word_scale) - 1) / (int32_t)SXN;
+        int32_t cx0 = (gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0)) / (int32_t)SXN, cx1 = (gm_word_x0 + (int32_t)gm_word_w - 1) / (int32_t)SXN;
         if (lo < 0) lo = 0;
         if (hi >= (int32_t)GH) hi = (int32_t)GH - 1;
         if (cx0 < 0) cx0 = 0;
@@ -2741,6 +2743,15 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
     else
         trk[4].p[P_E2] = (int16_t)clamp(trk[4].p[P_E2] - 24, -64, 63);
     gm_env_apply();                                      /* an ENV override rides on the new family too */
+    if (!at_init && gm_ctl.freeze) {                       /* the preset load panicked track 4 (and may have switched its
+                                                            * engine): re-voice the frozen chord on the new family, at its
+                                                            * stepped volume, so changing PRESETS keeps what SAVE saved */
+        trk[4].p[P_LEVEL] = GM_HOLD_LVL[gm_ctl.hold_level];
+        for (i = 0; i < 27u; i++)
+            if (gm_hold_note[i])
+                gm_q_on(&trk[4], gm_hold_note[i], 80u);
+        gm_protect_refresh();
+    }
 }
 
 static void gm_knobs(void)

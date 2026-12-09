@@ -36,6 +36,10 @@ website, the installer and the browser version, and makes a GitHub release with 
   notes away under a hand on the same track).
 - SAVE steps the frozen chord's volume down each press: HIGH, MED, LOW, then GO lets it go. The steps
   are 6 dB apart and the level glides instead of jumping, so a quiet chord can sit under what you play next.
+- Changing PRESETS no longer loses the SAVE-frozen chord. The preset load used to panic the background
+  track; now the chord is re-voiced on the new family at its stepped volume.
+- The pixel words are one consistent five-wide font now. MED and LOW read as themselves instead of HED
+  and LOH, and long words shrink a little to fit.
 
 ## 5.34 · Elephant · December 9, 2026
 
