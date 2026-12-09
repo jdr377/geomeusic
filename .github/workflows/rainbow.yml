@@ -2,16 +2,14 @@
 #   firmware:  the FM-1 package (JieLi toolchain + three files of the AC79 SDK, cached after the first run)
 #   browser:   the same firmware compiled to WebAssembly (Felucca in the browser)
 #   publish:   the site: /webapp/installer/ flashes the FM-1, /webapp/try/ runs it in the browser
-# Other languages (LANGS, each a tools/lang/LL.py): each its own firmware package and browser build, published under
-# /LL/ with its own page (landing/LL/ where there is one, else web/make_lang_page.py makes it).
+# (Rainbow mode's ten language builds went with Rainbow mode: Paint Blobs' words are English pixel words.)
 # Two firmware packages: the public one (a plain "HI!" at power-up) goes on the site's installer; with the secrets
 # KID_NAME (a child's name) and PRIVATE_PATH (a long random word) set, a second one that greets them by name goes to a
 # private address on the same site: https://USER.github.io/REPO/PRIVATE_PATH/ (not listed anywhere, not indexed;
 # anyone who learns the address can open it, so it is not for posting).
 # The browser version needs nothing from JieLi, so it is published even if the firmware job fails. It is tested
 # first (web/emu/emu_test.mjs): a red test publishes nothing. Rainbow mode's checks (web/emu/kid_test.mjs) do not
-# run here: Paint Blobs takes every frame from boot, so Rainbow mode never runs on the unit, and three of its
-# audio checks were already red when this tree was imported.
+# run here: Paint Blobs takes every frame from boot.
 # installer-pin.txt: the number of an earlier run whose firmware the public installer serves instead of the newest build
 # (a rollback that discards nothing: every build stays, only the installer's package is the older one). Empty: the newest.
 # Setup: Actions enabled on the fork, and Settings > Pages > Source set to "GitHub Actions".
@@ -37,7 +35,6 @@ env:
   EMSDK_VERSION: 3.1.74
   BUILD_TAG: rb                           # added to the version with Rainbow mode's release (RELEASES.md), so ABOUT
                                           # shows this is our build and which one (v1.1.5-rb4)
-  LANGS: pt de fr es it nl sv no da ja    # Rainbow mode's other languages (tools/lang/LL.py)
 
 jobs:
   firmware:
@@ -115,16 +112,6 @@ jobs:
           mkdir -p out/public
           cp "build/felucca-$rel.fwsc" out/public/
 
-      - name: Build the other languages' firmware (a package each, tools/lang/LL.py)
-        run: |
-          export AC79_SDK="$HOME/ac79-sdk"
-          rel="${{ steps.ver.outputs.release }}"
-          for l in $LANGS; do
-            ./build.sh --release "$rel" --lang "$l"
-            mkdir -p "out/public-$l"
-            cp "build/felucca-$l-$rel.fwsc" "out/public-$l/"
-          done
-
       - name: Build the private firmware (only when KID_NAME and PRIVATE_PATH are both set)
         env:
           KID_NAME: ${{ secrets.KID_NAME }}
@@ -171,7 +158,7 @@ jobs:
           cc -Ifirmware/hal -o build/host/flash_id_test tests/flash_id_test.c
           build/host/flash_id_test
 
-      - name: Generated headers (fonts, icons, tables, samples), as build.py makes them
+      - name: Generated headers (fonts, keycaps, tables, palettes), as build.py makes them
         run: python3 -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()"
 
       - name: Restore Emscripten
@@ -202,28 +189,10 @@ jobs:
           node web/emu/emu_test.mjs build/emu/felucca.wasm
           mv build/emu build/emu-en
 
-      - name: Build the other languages' browser versions
-        run: |
-          ~/emsdk/emsdk activate "$EMSDK_VERSION" >/dev/null
-          . ~/emsdk/emsdk_env.sh >/dev/null
-          for l in $LANGS; do
-            KID_LANG=$l python3 -c "import sys; sys.path.insert(0, 'tools'); import build; build.generate()"
-            python3 tools/gen_kid_lang.py "$l" build/gen/kid_lang.c
-            EMU_PREVIEW=0 EMU_CFLAGS=-DKID_LANG=1 sh web/emu/build.sh
-            mkdir -p build/langs
-            mv build/emu "build/langs/$l"
-          done
-
       - uses: actions/upload-artifact@v4
         with:
           name: browser
           path: build/emu-en
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: browser-langs
-          path: build/langs
           if-no-files-found: error
 
   publish:
@@ -253,19 +222,6 @@ jobs:
         with:
           name: browser
           path: site/webapp/try
-
-      - name: Get the other languages' browser builds
-        uses: actions/download-artifact@v4
-        with:
-          name: browser-langs
-          path: langs
-
-      - name: Each language's browser version, under /LL/
-        run: |
-          for l in $LANGS; do
-            mkdir -p "site/$l/webapp/try"
-            cp -r "langs/$l/." "site/$l/webapp/try/"
-          done
 
       - name: Get the firmware
         if: needs.firmware.result == 'success'
@@ -310,17 +266,6 @@ jobs:
           fi
           if [ -f "$pub" ]; then
             python3 web/make_site.py "$pub" "$prel" site
-            for l in $LANGS; do                                                # (each language's installer: pinned
-              lpub=$(ls fw-pinned/public-$l/felucca-$l-*.fwsc 2>/dev/null | head -n 1)   #  too, when that run made one)
-              lrel="$prel"
-              if [ -z "$lpub" ]; then lpub=$(ls fw/public-$l/felucca-$l-*.fwsc 2>/dev/null | head -n 1); lrel="$rel"; fi
-              if [ -n "$lpub" ]; then
-                python3 web/make_site.py "$lpub" "$lrel" lang-site
-                rm -f lang-site/index.html                                     # (the language's own page is that)
-                cp -r lang-site/. "site/$l/"
-                rm -rf lang-site
-              fi
-            done
             if [ -f "fw/private/felucca-$rel.fwsc" ] && [ -n "$PRIVATE_PATH" ]; then
               python3 web/make_site.py "fw/private/felucca-$rel.fwsc" "$rel" private-site
               find private-site -name '*.html' -exec sed -i 's|<meta charset="utf-8">|<meta charset="utf-8"><meta name="robots" content="noindex">|' {} +
@@ -345,12 +290,8 @@ jobs:
           cp -r landing/. site/
           python3 tools/releases.py page site/whats-new                  # (What's new, from RELEASES.md)
           python3 tools/releases.py fill site/index.html                 # (the footer: this release and its friend)
-          for l in $LANGS; do                         # (a language with no page of its own in landing/ gets one made)
-            [ -f "landing/$l/index.html" ] || python3 web/make_lang_page.py "$l" "site/$l/index.html"
-          done
           repo="${{ github.repository }}"
           sed -i -e "s|@SITE@|${{ steps.pages.outputs.base_url }}|g" -e "s|@REPO@|$repo|g" site/index.html
-          for l in $LANGS; do sed -i -e "s|@SITE@|${{ steps.pages.outputs.base_url }}|g" "site/$l/index.html"; done
           find site -name '*.html' -exec sed -i "s|@REPO@|$repo|g" {} +   # (the installers' credits)
           if [ -z "$PIN" ]; then                      # (the note about a pinned installer is only there while it is pinned)
             perl -0pi -e 's/\s*<!--PIN-->.*?<!--\/PIN-->//s' site/index.html
@@ -384,20 +325,16 @@ jobs:
           if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
             echo "$title: its release is there"
             git fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag" || true
-            if ! git diff --quiet "$tag" HEAD -- firmware tools/gen_kid_art.py tools/lang 2>/dev/null; then
+            if ! git diff --quiet "$tag" HEAD -- firmware tools 2>/dev/null; then
               echo "::warning::The toy changed since $title. Add the next release to RELEASES.md: a fix is $n.1 (or the next after it), an update the next whole number."
             fi
           else
             rel="${{ needs.firmware.outputs.release }}"
             mkdir -p assets
             cp "fw/public/felucca-$rel.fwsc" "assets/rainbow-mode-$n.fwsc"
-            for l in $LANGS; do
-              p=$(ls fw/public-$l/felucca-$l-*.fwsc 2>/dev/null | head -n 1)
-              if [ -n "$p" ]; then cp "$p" "assets/rainbow-mode-$n-$l.fwsc"; fi
-            done
             site="${{ steps.pages.outputs.base_url }}"
             { python3 tools/releases.py notes
-              printf '\nPut it on an FM-1 with the installer at %s/webapp/installer/ (the files here are the same packages, one for each language), or try it in a browser at %s/webapp/try/.\n' "$site" "$site"
+              printf '\nPut it on an FM-1 with the installer at %s/webapp/installer/, or try it in a browser at %s/webapp/try/.\n' "$site" "$site"
             } > notes.md
             gh release create "$tag" assets/*.fwsc --repo "$repo" --target "${{ github.sha }}" --title "$title" \
               --notes-file notes.md --latest \

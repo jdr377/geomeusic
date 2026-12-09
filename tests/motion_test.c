@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * Real sequencer/project/UI sources: motion lifecycle and compact migration. */
-#define UI_TEST_NO_MAIN 1
-#include "ui_test.c"
+#include "uistub.c"
 
 static int motion_recording(void)
 {
@@ -58,12 +57,12 @@ static int motion_capacity(void)
 static int probability_playback(void)
 {
     int bad = 0; ui_power_on(); track_t *t = &trk[0];
-    step_t s = {{60, 64, 0, 0}, 2, ST_NOTE, 0, 90, 1u << DV_KICK, 0, 0};
+    step_t s = {{60, 64, 0, 0}, 2, ST_NOTE, 0, 90, 1u, 0, 0};   /* (the hit bit: inert without a drum engine) */
     bad += check("zero-initialized probability remains legacy 100 percent", step_chance(&s) == 100u);
     step_set_chance(&s, 0); seq_step(t, &s, div_samples(2), 0);
-    bad += check("zero percent suppresses the whole chord and drum hits", step_chance(&s) == 0u && !t->seq_n);
+    bad += check("zero percent suppresses the whole chord", step_chance(&s) == 0u && !t->seq_n);
     step_set_chance(&s, 100); seq_step(t, &s, div_samples(2), 0);
-    bad += check("100 percent plays all chord notes and drum hits", t->seq_n == 3u);
+    bad += check("100 percent plays both chord notes (hits play nothing now)", t->seq_n == 2u);
     seq_release(t); step_set_chance(&s, 50); uint32_t heard = 0;
     for (uint32_t i = 0; i < 1000u; i++) { seq_step(t, &s, div_samples(2), 0); heard += t->seq_n != 0; seq_release(t); }
     bad += check("chance is evaluated each repeat with one decision per step", heard > 350u && heard < 650u);
@@ -114,7 +113,7 @@ static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i, magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = 89;
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < PROJ_TRK; t++) {
         for (i = 0; i < 89u; i++) b[pos++] = (uint8_t)(q->t[t].p[i < 81u ? i : P_E0 + i - 81u] + 64);
         b[pos++] = q->t[t].engine; b[pos++] = q->t[t].preset;
         for (i = 0; i < NSTEP; i++) {
@@ -146,7 +145,7 @@ static int fun7_89(void)
     m.event[2] = (motion_event_t){6, 61, 20};                      /* FM OP1 ATK: 61 then and now */
     pack_fun7_89(&old, &before, &m);
     ok = proj_import(&after, &old, sizeof old);
-    for (k = 0; ok && k < NTRK; k++) {
+    for (k = 0; ok && k < PROJ_TRK; k++) {
         for (i = 0; i < 8u; i++) ok &= after.t[k].p[P_E0 + i] == before.t[k].p[P_E0 + i];
         for (i = 0; i < 81u; i++) ok &= after.t[k].p[i] == before.t[k].p[i];
         ok &= after.t[k].p[P_CHRD] == 0 && after.t[k].p[P_VOIC] == 0;
@@ -175,7 +174,7 @@ static int loads_and_song(void)
 {
     int bad = 0; ui_power_on(); track_t *t = &trk[0];
     int16_t v;
-    uint32_t e0 = t->eng_req, e1 = e0 == ENGI_DRUM ? ENGI_FM6 : ENGI_DRUM;
+    uint32_t e0 = t->eng_req, e1 = e0 == ENGI_FM6 ? 0u : ENGI_FM6;
     t->p[P_REV] = 21; motion_set_event(t, 0, P_REV, 100); t->step[0] = (step_t){{60}, 1, ST_NOTE, 0, 100};
     motion_set_lock(t, 1, P_E0, motion_base_value(t, P_E0));
     apply_preset_to(t, 1);
@@ -583,243 +582,10 @@ static int lock_project(void)
     seq_stop(); chain_config.count = 0; chain.armed = 0;
     return bad;
 }
-/* the UI: hold a step, turn a knob (ui_input.c lock_*) */
-static void lk_down(uint32_t k) { fm1_in.notes |= 1u << k; host_notes |= 1u << k; frame(); }
-static void lk_up(uint32_t k) { fm1_in.notes &= ~(1u << k); frame(); }
-static int lock_ui(void)
-{
-    int bad = 0, ok;
-    int16_t v;
-    track_t *t;
-    uint32_t k0, k4, kn;
-    ui_power_on();
-    song.sel = 3;                                        /* track 4: DRUM, the grid */
-    t = &trk[3];
-    track_defaults_steps(t);
-    t->p[P_SLEN] = 16;
-    go_home();
-    open_family(FAM_SEQ);
-    frame();
-    k0 = key_at(0, 0); k4 = key_at(0, 4);
-    grid_hit(t, 0, 0, 1);                                /* a KICK on step 1 */
-    bad += check("the grid on SEQ > STEP; the locks' knobs: HOME's (DRUM: E2..E5)", grid_on() && lock_id(0) == P_E1 &&
-        lock_id(3) == P_E4);
-    lk_down(k4);
-    bad += check("a step key down: its step held (an empty one gets its hit at once)", lock_held() == (1u << 4) &&
-        (t->step[4].hit & 1u));
-    turn(EN_K1, 3);
-    ok = motion_lock_get(t, 4, P_E1, &v) && v == motion_base_value(t, P_E1) + 3;
-    turn(EN_K1, 2);
-    bad += check("  KNOB 1 turned: step 5 gets a lock of E2 (TUNE), from the sound's own value", ok &&
-        motion_lock_get(t, 4, P_E1, &v) && v == motion_base_value(t, P_E1) + 5 && t->p[P_E1] == motion_base_value(t, P_E1));
-    lk_up(k4);
-    bad += check("  let go: the hit stays, the lock is there, the sound unchanged", (t->step[4].hit & 1u) &&
-        motion_lock_count(t) == 1u && !lock_held());
-    lk_down(k0);
-    turn(EN_K2, -4);
-    lk_up(k0);
-    bad += check("a key pressed on a hit and held for a lock: the hit stays", (t->step[0].hit & 1u) &&
-        motion_lock_get(t, 0, P_E2, &v));
-    tap_key(k0);
-    bad += check("  tapped alone: the hit goes (when let go), its lock stays", !(t->step[0].hit & 1u) &&
-        motion_lock_count(t) == 2u);
-    fm1_in.notes |= 1u << k0 | 1u << k4; host_notes |= 1u << k0 | 1u << k4; frame();
-    turn(EN_K4, 1);
-    fm1_in.notes = 0; frame();
-    bad += check("two step keys held: both get the lock", motion_lock_get(t, 0, P_E4, &v) && motion_lock_get(t, 4, P_E4, &v) &&
-        motion_lock_count(t) == 4u);
-    lk_down(k4);
-    press(B_EDIT);
-    lk_up(k4);
-    bad += check("a step held + [EDIT]: its locks go, the step and the others' locks stay", motion_lock_count(t) == 2u &&
-        !motion_lock_get(t, 4, P_E1, &v) && motion_lock_get(t, 0, P_E4, &v) && (t->step[4].hit & 1u) &&
-        str_eq(ui.msg, "LOCKS CLEARED"));
-    bad += check("the steps with a lock (the grid marks them): step 1", motion_lock_steps(3) == 1u);
-    open_family(FAM_FX);                                 /* the lock's knobs: the sound page shown last */
-    open_family(FAM_SEQ);
-    frame();
-    bad += check("from FX: the knobs lock DIST CHO DLY REV", lock_id(0) == P_DIST && lock_id(3) == P_REV);
-    lk_down(k4); turn(EN_K4, 5); lk_up(k4);
-    bad += check("  step 5 gets a REV lock", motion_lock_get(t, 4, P_REV, &v) && v == t->p[P_REV] + 5);
-    go_page(GR_MOTION);
-    frame();
-    bad += check("AUTOMATION: EVENT 0, LOCK 3", motion_count(t) - motion_lock_count(t) == 0u && motion_lock_count(t) == 3u);
-    /* the roll: the step being entered is the one held */
-    ui_power_on();
-    t = &trk[0];
-    track_defaults_steps(t);
-    go_home();
-    open_family(FAM_SEQ);
-    frame();
-    for (kn = 0; kn < 27u && kb_map(t, kn) > 127u; kn++)
-        ;
-    lk_down(kn);                                         /* (1.2, #133: not armed, a key only plays: no step held) */
-    ok = !ui.entry_open && !lock_held() && !t->step[0].n;
-    turn(EN_K3, 4);
-    lk_up(kn);
-    bad += check("the roll, not armed: a key held writes no step and holds none; KNOB 3 locks nothing",
-                 ok && !motion_lock_count(t) && !t->step[0].n && ui.cursor == 0u);
-    song.rec = 1;                                        /* armed, stopped: step recording */
-    lk_down(kn);
-    ok = ui.entry_open && lock_held() == 1u && t->step[0].n == 1u;
-    turn(EN_K3, 4);                                      /* ANALOG's HOME: E5 E6 ATK REL */
-    bad += check("the roll, armed (step recording): a note key held (the entry) is the step held; KNOB 3 locks ATK, TIME untouched", ok &&
-        motion_lock_get(t, 0, P_ATK, &v) && v == t->p[P_ATK] + 4 && t->step[0].time == ST_NOTE);
-    lk_up(kn);
-    bad += check("  let go: the note and the lock on step 1, the cursor on", ui.cursor == 1u && t->step[0].n == 1u &&
-        motion_lock_count(t) == 1u && motion_lock_steps(0) == 1u);
-    cursor_set(0);
-    press(B_EDIT);
-    bad += check("  [EDIT] alone clears the step and its locks", !t->step[0].n && !motion_lock_count(t));
-    song.playing = 1; chain.running = 1;
-    lk_down(kn); turn(EN_K3, 1); lk_up(kn);
-    bad += check("  a song playing: STOP TO EDIT, no lock", !motion_lock_count(t));
-    song.playing = 0; chain.running = 0; song.rec = 0;
-    return bad;
-}
-/* 1.1.5: lock edits by hand are one undo (SAVE held), redo too */
-static int lock_undo(void)
-{
-    int bad = 0;
-    int16_t v;
-    track_t *t;
-    uint32_t k4;
-    ui_power_on();
-    song.sel = 3;
-    t = &trk[3];
-    track_defaults_steps(t);
-    t->p[P_SLEN] = 16;
-    go_home();
-    open_family(FAM_SEQ);
-    frame();
-    k4 = key_at(0, 4);
-    lk_down(k4);
-    turn(EN_K1, 3);
-    turn(EN_K1, 2);
-    lk_up(k4);
-    bad += check("lock undo: a step held, KNOB 1 turned twice: one lock", motion_lock_get(t, 4, P_E1, &v) &&
-        v == motion_base_value(t, P_E1) + 5);
-    hold(B_SAVE);
-    bad += check("  SAVE held: the lock is gone (one undo for the whole turn), the step's hit stays",
-        !motion_lock_count(t) && (t->step[4].hit & 1u));
-    hold(B_SAVE);
-    bad += check("  held again (redo): the lock is back at its value", motion_lock_get(t, 4, P_E1, &v) &&
-        v == motion_base_value(t, P_E1) + 5);
-    frames(2000);
-    lk_down(k4);
-    press(B_EDIT);
-    lk_up(k4);
-    bad += check("  a step held + [EDIT] clears it", !motion_lock_count(t) && str_eq(ui.msg, "LOCKS CLEARED"));
-    hold(B_SAVE);
-    bad += check("  SAVE held brings it back", motion_lock_get(t, 4, P_E1, &v) && v == motion_base_value(t, P_E1) + 5);
-    frames(2000);
-    lk_down(k4);
-    press(B_EDIT);
-    lk_up(k4);
-    lk_down(k4);
-    press(B_EDIT);                                       /* (no lock there now: NO LOCKS, the undo copy kept) */
-    lk_up(k4);
-    hold(B_SAVE);
-    bad += check("  [EDIT] on a step without locks takes no undo copy (the clear before stays undoable)",
-        motion_lock_count(t) == 1u);
-    return bad;
-}
-/* 1.1.5: SEQ > AUTO LIST (ui_events.c) */
-static int auto_list(void)
-{
-    int bad = 0, ok;
-    int16_t v;
-    track_t *t;
-    uint32_t id0, id1, i;
-    uint8_t idx[MOTION_MAX];
-    ui_power_on();
-    song.sel = 0;
-    t = &trk[0];
-    track_defaults_steps(t);
-    t->p[P_SLEN] = 16;
-    go_home();
-    cursor_set(4);
-    go_page(GR_EVENTS);
-    frame();
-    id0 = ui.ev_id;
-    bad += check("AUTO LIST: empty, + ADD LOCK selected on the SEQ cursor's step, the first knob of the sound page",
-        cur_page()->graph == GR_EVENTS && ev_rows(idx) == 0u && ui.ev_step == 4u && id0 == lock_id(0) &&
-        str_eq(act_name(4), "ADD") && act_ready());
-    press(B_OCTUP);
-    bad += check("  OCT+: a lock on step 5 at the sound's own value, its row selected",
-        motion_lock_get(t, 4, id0, &v) && v == motion_base_value(t, id0) && ev_row(ev_rows(idx)) == 0u &&
-        str_eq(ui.msg, "LOCK ADDED") && motion_enabled(t));
-    turn(EN_K4, 3);
-    bad += check("  KNOB 4: its value", motion_lock_get(t, 4, id0, &v) && v == motion_base_value(t, id0) + 3);
-    turn(EN_K2, 2);
-    bad += check("  KNOB 2: its step (5 -> 7), the value kept", !motion_lock_get(t, 4, id0, &v) &&
-        motion_lock_get(t, 6, id0, &v) && v == motion_base_value(t, id0) + 3);
-    turn(EN_K3, 1);
-    id1 = MOTION_ID(&motion.event[0]);
-    bad += check("  KNOB 3: the next parameter, from the sound's own value", id1 > id0 && ev_id_ok(t, id1) &&
-        motion_lock_get(t, 6, id1, &v) && v == motion_base_value(t, id1) && motion_count(t) == 1u);
-    press(B_OCTUP);
-    bad += check("  OCT+ on the row: LOCK -> AUTO", motion_count(t) == 1u && !motion_lock_count(t) &&
-        str_eq(act_name(4), "LOCK"));
-    press(B_OCTUP);
-    ok = motion_lock_count(t) == 1u;
-    press(B_OCTUP);
-    bad += check("  and back (AUTO -> LOCK -> AUTO)", ok && !motion_lock_count(t));
-    turn(EN_K1, 1);
-    turn(EN_K2, -2);
-    bad += check("  KNOB 1: + ADD LOCK; KNOB 2 there: its step", ev_row(ev_rows(idx)) == 1u && ui.ev_step == 2u);
-    press(B_OCTUP);
-    bad += check("  OCT+: a second lock on step 3, first in the list (by step)", motion_count(t) == 2u &&
-        motion_lock_get(t, 2, ui.ev_id, &v) && ev_rows(idx) == 2u && ev_row(2u) == 0u &&
-        (motion.event[idx[0]].place & 63u) == 2u);
-    turn(EN_K1, 5);
-    press(B_OCTUP);
-    bad += check("  OCT+ on + ADD LOCK where one is: ALREADY LISTED, that row selected", motion_count(t) == 2u &&
-        str_eq(ui.msg, "ALREADY LISTED") && ev_row(2u) == 0u);
-    press(B_EDIT);
-    bad += check("  EDIT: the row's record goes", motion_count(t) == 1u && !motion_lock_get(t, 2, ui.ev_id, &v) &&
-        str_eq(ui.msg, "DELETED"));
-    hold(B_SAVE);
-    bad += check("  SAVE held: it is back", motion_count(t) == 2u);
-    hold(B_SAVE);
-    bad += check("  held again: gone again", motion_count(t) == 1u);
-    frames(2000);
-    turn(EN_K1, -5);
-    v = motion.event[0].value;
-    turn(EN_K4, 2); turn(EN_K4, 2); turn(EN_K4, 2);
-    ok = motion.event[0].value == v + 6;
-    hold(B_SAVE);
-    bad += check("  KNOB 4 turned on (three turns): one undo", ok && motion.event[0].value == v);
-    chain.running = 1;
-    turn(EN_K4, 1);
-    bad += check("  a song playing: STOP TO EDIT", motion.event[0].value == v && str_eq(ui.msg, "STOP TO EDIT"));
-    chain.running = 0;
-    for (i = 0; motion.count < MOTION_MAX; i++)          /* the 64 used (track 2) */
-        motion_set_event(&trk[1], i % NSTEP, i < NSTEP ? P_REV : P_DLY, 10);
-    turn(EN_K1, 5);
-    press(B_OCTUP);
-    bad += check("  the 64 used: OCT+ adds nothing, AUTOMATION FULL", motion_count(t) == 1u &&
-        str_eq(ui.msg, "AUTOMATION FULL") && !act_ready());
-    motion_clear(&trk[1]);
-    for (i = 0; i < P_COUNT; i++)                        /* names: an id each, none of DIGITAL's, lanes on DRUM only */
-        if (ev_id_ok(t, i) && ((i >= P_FM1_ATK && i <= P_FM4_LEVEL) || (i >= P_LN0 && i <= P_LN7) || !motion_param(i)))
-            break;
-    bad += check("  KNOB 3's list: what motion records and the sound has (no OP ENV, no DRUM lanes off DRUM)", i == P_COUNT &&
-        ev_id_ok(&trk[3], P_LN0));
-    {
-        char a[12], b[12];
-        ev_name(t, P_ED_FLT, a); ev_name(t, P_LD_FLT, b);
-        bad += check("  names: ENV FLT / LFO FLT", str_eq(a, "ENV FLT") && str_eq(b, "LFO FLT"));
-    }
-    ui_prefs |= PREF_LARGE;
-    bad += check("  MENU > LARGE: the list layout with labels in M (as the other lists)", large_kind() == LK_LABEL);
-    ui_prefs &= ~PREF_LARGE;
-    return bad;
-}
 int main(void)
 {
     int bad = motion_recording() + motion_capacity() + probability_playback() + compact_project() + fun7_89() + loads_and_song() + repeat_mode();
     bad += arp_new_modes();
-    bad += lock_playback() + lock_edit() + lock_project() + lock_ui() + lock_undo() + auto_list();
+    bad += lock_playback() + lock_edit() + lock_project();
     printf("%s\n", bad ? "MOTION TEST FAILED" : "motion/chance/compact storage tests passed"); return bad != 0;
 }

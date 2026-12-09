@@ -25,7 +25,6 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "../firmware/src/gfx.c"
 #include "../firmware/src/panel.c"
 #include "../firmware/src/ui.c"
-#include "../firmware/src/menu_items.c"
 static void panel_setup(void) {}
 
 static uint8_t nor[0x100000], flash_ok = 1;
@@ -65,8 +64,6 @@ static void ed_b(uint32_t n) { if (ed_repn < sizeof ed_rep) ed_rep[ed_repn++] = 
 static void ed_v(int32_t n) { ed_b((uint32_t)(n + 8192)); ed_b((uint32_t)(n + 8192) >> 7); }
 static int32_t ed_rv(const uint8_t *a) { return (int32_t)(a[0] | (uint32_t)a[1] << 7) - 8192; }
 static void ed_str(const char *s, uint32_t n) { (void)s; (void)n; }
-#include "../firmware/src/editor_preferences.c"
-#include "../firmware/src/editor_menu.c"
 
 static int check(const char *what, int ok)
 {
@@ -126,7 +123,7 @@ static void mig_setup(void)
     mig_rec(&b[0], 0, ENGI_FM6, FM6_NFACTORY + 2, 'A');
     mig_rec(&b[0], 1, ENGI_FM6, 1, 'B');
     mig_rec(&b[0], 2, ENGI_FM6, FM6_NFACTORY + 4, 'C');
-    mig_rec(&b[0], 3, ENGI_DRUM, FM6_NFACTORY + 2, 'D');
+    mig_rec(&b[0], 3, 0, FM6_NFACTORY + 2, 'D');   /* ANALOG: the bank migration leaves it alone */
     mig_rec(&b[1], 1, ENGI_FM6, FM6_NFACTORY + 0, 'E');
     st_save(OBJ_UPRESET0, &b[0], sizeof b[0]);
     st_save(OBJ_UPRESET0 + 1, &b[1], sizeof b[1]);
@@ -335,8 +332,7 @@ static int autosave_test(void)
     b0 = as_erases;
     as_power_on();
     ok = memcmp(st, trk[0].step, sizeof st) != 0 && song.g[G_BPM] != 97;
-    ok &= autosave_boot(1) == 1 && !memcmp(st, trk[0].step, sizeof st) && song.g[G_BPM] == 97 && str_eq(proj_name, "MY TUNE") &&
-          ui.msg_t && str_eq(ui.msg, "RESTORED");
+    ok &= autosave_boot(1) == 1 && !memcmp(st, trk[0].step, sizeof st) && song.g[G_BPM] == 97 && str_eq(proj_name, "MY TUNE");
     as_run(300000u);
     bad += check("autosave: power-on restores it (steps, tempo, name; RESTORED); no write after (unchanged)",
                  ok && !as.writes && as_erases == b0);
@@ -433,71 +429,6 @@ int main(void)
     up_rec_t r;
     reset();
     settings_init();
-    {
-        const uint8_t amber[] = {0, 2};
-        song.playing = 1;
-        bad += check("editor display change while playing is applied and reports deferred saving",
-                      ed_ui_set(amber, sizeof amber) == 4 && settings.palette == 2u && persist_pending == 1 && !erases);
-        song.playing = 0;
-        settings_poll();
-        bad += check("STOP commits the deferred palette setting",
-                      !persist_pending && erases == 1 && persist_saved.palette == palette_to_stored(2));
-        before = erases;
-        bad += check("repeating an unchanged editor preference succeeds without erasing",
-                      ed_ui_set(amber, sizeof amber) == 0 && erases == before);
-        erase_error = 1;
-        const uint8_t mono[] = {0, 0};
-        bad += check("editor reports failed saving while preserving the previous flash setting",
-                      ed_ui_set(mono, sizeof mono) == 3 && settings.palette == 0u && persist_pending == 2 &&
-                      persist_saved.palette == palette_to_stored(2));
-        erase_error = 0;
-        fm1_ms += 1000;
-        settings_poll();
-        bad += check("failed editor preference retries through the existing persistence path",
-                      !persist_pending && persist_saved.palette == palette_to_stored(0));
-        const uint8_t bold[] = {1, 1};
-        bad += check("the retired font weight is refused without a write", ed_ui_set(bold, sizeof bold) == 2);
-    }
-    {   /* MENU_SET (editor_menu.c): the same settings record, the same deferral, retry and idempotence */
-        const uint8_t leds_off[] = {4, 0, 64}, large_on[] = {2, 1, 64}, hold_06[] = {5, 3, 64}, eq_bass[] = {9, 2, 64};
-        persist_t q;
-        reset();
-        settings_init();
-        song.playing = 1;
-        ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_off, 3);
-        bad += check("MENU_SET while playing: applied, rc 4 (queued until STOP), no erase",
-                     ed_repn == 4 && ed_rep[0] == 4 && ed_rep[1] == 4 && settings_leds == LEDS_OFF && persist_pending == 1 && !erases);
-        song.playing = 0;
-        settings_poll();
-        bad += check("STOP commits the MENU setting (LEDS OFF in the settings record)",
-                     !persist_pending && erases == 1 && st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q &&
-                     leds_from_stored(q.zoom) == LEDS_OFF);
-        ed_repn = 0; ed_menu_handle(ED_MENU_SET, large_on, 3);
-        ok = ed_rep[0] == 0 && (ui_prefs & PREF_LARGE);
-        ed_repn = 0; ed_menu_handle(ED_MENU_SET, hold_06, 3);
-        ok &= ed_rep[0] == 0 && settings_hold == 3u;
-        ed_repn = 0; ed_menu_handle(ED_MENU_SET, eq_bass, 3);
-        ok &= ed_rep[0] == 0 && st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q && q.lowcut == 2u &&
-              hold_from_stored(q.bold) == 3u && (q.favorites.factory[15][30] & PREF_LARGE) && leds_from_stored(q.zoom) == LEDS_OFF;
-        bad += check("MENU_SET stopped: rc 0, saved at once (LARGE, HOLD, SPEAKER EQ), the others kept", ok);
-        before = erases;
-        ed_repn = 0; ed_menu_handle(ED_MENU_SET, hold_06, 3);
-        bad += check("repeating an unchanged MENU_SET: rc 0, no erase", ed_rep[0] == 0 && erases == before);
-        erase_error = 1;
-        ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_off, 3);   /* unchanged: still rc 0 (no write) */
-        ok = ed_rep[0] == 0;
-        {
-            const uint8_t leds_inv[] = {4, 3, 64};
-            ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_inv, 3);
-        }
-        ok &= ed_rep[0] == 3 && settings_leds == LEDS_INV && persist_pending == 2 && leds_from_stored(persist_saved.zoom) == LEDS_OFF;
-        bad += check("MENU_SET with a failing flash: applied, rc 3, the saved setting kept", ok);
-        erase_error = 0;
-        fm1_ms += 1000;
-        settings_poll();
-        bad += check("... and retried by the settings path", !persist_pending && leds_from_stored(persist_saved.zoom) == LEDS_INV);
-        settings_hold = HOLD_DEF; settings_leds = LEDS_DIM;
-    }
     reset();
     settings.palette = 3;
     settings.lowcut = 2;
@@ -551,18 +482,18 @@ int main(void)
     fail_after = 1;
     project_save(0);
     fail_after = -1;
-    bad += check("failed project save keeps RAM and old flash", !strcmp(ui.msg, "SAVE ERROR") &&
+    bad += check("failed project save keeps RAM and old flash",
                   !memcmp(&proj_slot[0], &old, sizeof old) && st_load(OBJ_PROJECT0, &got, sizeof got) == (int)sizeof got &&
                   !memcmp(&got, &old, sizeof got));
     project_save(0);
-    bad += check("successful project save publishes new RAM", !strcmp(ui.msg, "SAVED") &&
+    bad += check("successful project save publishes new RAM",
                   proj_import(&proj_scratch, &proj_slot[0], sizeof proj_slot[0]) &&
                   proj_scratch.t[0].step[0].note[0] == 72u && proj_ok(&proj_scratch));
     before = erases;
     transport_req = 1;
     project_save(1);
     bad += check("pending PLAY: project save leaves slot and flash", !project_used(1) && erases == before &&
-                  !strcmp(ui.msg, "STOP TO SAVE"));
+                  1);
     transport_req = 0;
     erase_error = 1;
     project_save(2);
@@ -580,16 +511,16 @@ int main(void)
         keep = proj_slot[0];
         fail_after = 1;
         bad += check("failed project rename: SAVE ERROR, the slot and flash as they were",
-                      project_rename(0, "DUB") == 2 && !strcmp(ui.msg, "SAVE ERROR") && !memcmp(&proj_slot[0], &keep, sizeof keep) &&
+                      project_rename(0, "DUB") == 2 && !memcmp(&proj_slot[0], &keep, sizeof keep) &&
                       st_load(OBJ_PROJECT0, &got, sizeof got) == (int)sizeof got && !memcmp(&got, &keep, sizeof got));
         fail_after = -1;
         before = erases;
         transport_req = 1;
         bad += check("pending PLAY: no rename, no erase", project_rename(0, "DUB") == 1 && erases == before &&
-                      !strcmp(ui.msg, "STOP TO SAVE"));
+                      1);
         transport_req = 0;
         bad += check("project rename: flash has the new name, the music as it was", project_rename(0, "DUB") == 0 &&
-                      !strcmp(ui.msg, "RENAMED") && (memset(proj_slot[0].raw, 0, 8), proj_fetch(0), project_name(0, n)) &&
+                      (memset(proj_slot[0].raw, 0, 8), proj_fetch(0), project_name(0, n)) &&
                       !strcmp(n, "DUB") && proj_scratch.t[0].step[0].note[0] == st0.note[0]);
     }
     {   /* FUN7 itself refuses a step outside its fields: a damaged slot is empty, the tracks stay */
@@ -599,9 +530,8 @@ int main(void)
         bad += check("damaged FUN7 slot (hash ok, n > 4) is refused", (memcpy(proj_slot[0].raw + PROJ_STORE_SIZE - 4,
                       &(uint32_t){proj_hash(proj_slot[0].raw, PROJ_STORE_SIZE - 4)}, 4), !project_used(0)));
         st_save(OBJ_PROJECT0, &proj_slot[0], sizeof proj_slot[0]);
-        ui.msg[0] = 0;
         project_load(0);
-        bad += check("loading it says EMPTY SLOT and keeps the steps", !strcmp(ui.msg, "EMPTY SLOT") &&
+        bad += check("loading an empty slot keeps the steps",
                       !memcmp(&trk[0].step[0], &keep, sizeof keep));
         proj_slot[0] = old;
         st_save(OBJ_PROJECT0, &proj_slot[0], sizeof proj_slot[0]);

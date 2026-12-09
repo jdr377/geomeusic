@@ -19,6 +19,12 @@ static const char *const E_NAME[NE] = {"SELECT", "ALGORITHM", "PRESETS", "KNOB 1
 #ifndef FM1_NENC
 #define FM1_NENC 7u
 #endif
+#ifndef FM1_NCOL                        /* (host tests without the HAL: the LED block below gets a zero key map) */
+#define FM1_NCOL 11u
+#endif
+#ifndef FM1_KEYMAP
+static const int8_t FM1_KEYMAP[6][FM1_NCOL];
+#endif
 #if BOARD_SMK37
 #define PANEL_MAGIC 0x504E5334u          /* "PNS4" (SMK-37 Pro): bump when PANEL_DEFAULT changes */
 #else

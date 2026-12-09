@@ -18,11 +18,7 @@
  * sequencer's step 0), BPM and the track's + the global SWING as the sequencer has them (seq.c
  * step_samples); sample exact. With the SLICER OFF and no ramp left, the signal is not touched. */
 #define SL_NPAT 16
-#if FELUCCA_SLICE
-#define SL_LEN 4096u                    /* recording, 22.05 kHz samples a track: 186 ms, 8 KB */
-#else
-#define SL_LEN 512u                     /* GEOMEUSIC: no SLICE engine; keep only perform.c's loop buffer */
-#endif
+#define SL_LEN 512u                     /* perform.c's loop buffer (the SLICE engine's 4096 is gone) */
 #define SL_RAMP_LOG2 7
 #define SL_RAMP (1 << SL_RAMP_LOG2)     /* 128 samples, 2.9 ms */
 #define SL_SLOPE (32768 / SL_RAMP)

@@ -61,23 +61,6 @@ static int steps_same(const step_t *n, const step8_t *o)
     return 1;
 }
 
-/* .. as a DRUM track of before the grid gets them (proj_grid: its lanes' notes as hits) */
-static int steps_grid_same(const step_t *n, const step8_t *o)
-{
-    uint32_t k;
-    for (k = 0; k < NSTEP; k++) {
-        step_t s;
-        memset(&s, 0, sizeof s);
-        memcpy(s.note, o[k].note, 4);
-        s.n = o[k].n; s.time = o[k].time; s.flags = o[k].flags; s.vel = o[k].vel;
-        step_to_grid(&s);
-        if (memcmp(n[k].note, s.note, 4) || n[k].n != s.n || n[k].time != s.time || n[k].flags != s.flags ||
-            n[k].vel != s.vel || n[k].hit != s.hit || n[k].acc != s.acc)
-            return 0;
-    }
-    return 1;
-}
-
 /* today's project q as format 4 stored it (8-byte steps; the hits dropped) */
 static void to_v4(project_v4_t *v, const project_t *q)
 {
@@ -89,7 +72,7 @@ static void to_v4(project_v4_t *v, const project_t *q)
     v->sel = q->sel;
     v->parts = q->parts;
     v->phys = q->phys;
-    for (t = 0; t < NTRK; t++) {
+    for (t = 0; t < PROJ_TRK; t++) {
         for (k = 0; k < 61u; k++) v->t[t].p[k] = q->t[t].p[k];
         for (k = 0; k < 8u; k++) v->t[t].p[61u + k] = q->t[t].p[P_E0 + k];
         v->t[t].engine = q->t[t].engine;
@@ -105,15 +88,18 @@ static void to_v4(project_v4_t *v, const project_t *q)
     v->sum = proj_hash(v, sizeof *v - 4u);
 }
 
-/* track t of the converted project has the old values where they belong; drum: track 4 was the drum part,
- * lvl / rev: its level and reverb send (the old globals) */
+/* track t of the converted project has the old values where they belong, its engine renumbered
+ * (eng_new_of: a dropped engine's preset becomes its first); the old drum track loads as stored */
 static int track_ok(const proj_trk_t *n, const proj_trk_v2_t *o, uint32_t t, int drum, int16_t lvl, int16_t rev)
 {
     uint32_t k;
-    int ok = (drum ? n->engine == ENGI_DRUM && n->preset == PROJ_DEF_KEEP && steps_grid_same(n->step, o->step)
-                   : n->engine == o->engine && n->preset == o->preset && steps_same(n->step, o->step));
+    int ok;
+    (void)drum; (void)lvl; (void)rev;
+    ok = n->engine == eng_new_of(o->engine) &&
+         n->preset == (eng_new_of(o->engine) != o->engine && o->preset < PROJ_DEF_KEEP ? 0u : o->preset) &&
+         steps_same(n->step, o->step);
     for (k = 0; k <= P_DETUNE; k++)
-        ok &= n->p[k] == (drum && k == P_LEVEL ? lvl : drum && k == P_REV ? rev : oldv(t, k));
+        ok &= n->p[k] == oldv(t, k);
     ok &= n->p[P_SLCR] == 0 && n->p[P_SLPAT] == TP[P_SLPAT].def && n->p[P_SLRATE] == TP[P_SLRATE].def &&
           n->p[P_SLDEPTH] == TP[P_SLDEPTH].def;
     for (k = P_M1SRC; k <= P_M4AMT; k++)
@@ -144,7 +130,9 @@ static void fill_v3_track(proj_trk_v3_t *d, uint32_t t)
 static int track_v3_ok(const proj_trk_t *n, const proj_trk_v3_t *o, uint32_t t)
 {
     uint32_t k;
-    int ok = n->engine == o->engine && n->preset == o->preset && steps_same(n->step, o->step);
+    int ok = n->engine == eng_new_of(o->engine) &&
+             n->preset == (eng_new_of(o->engine) != o->engine && o->preset < PROJ_DEF_KEEP ? 0u : o->preset) &&
+             steps_same(n->step, o->step);
     for (k = 0; k <= P_SLDEPTH; k++)
         ok &= n->p[k] == oldv3(t, k);           /* up to the SLICER: the same ids */
     for (k = P_M1SRC; k <= P_M4AMT; k++)
@@ -184,7 +172,7 @@ int main(void)
     for (i = 0; i < PROJ_NG_V2; i++)
         v2.g[i] = (int16_t)(500 + i);
     v2.sel = 2;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < PROJ_TRK; t++)
         fill_v2_track(&v2.t[t], t);
     v2.sum = proj_hash(&v2, sizeof v2 - 4u);
     bad += check("FUN2 image is 2552 bytes (as stored)", sizeof v2 == 2552u);
@@ -196,17 +184,15 @@ int main(void)
         ok &= q.g[i] == (i == G_RTYPE ? 0 : (int16_t)(500 + i));
     bad += check("FUN2 -> FUN6: globals (id 24, the old drum channel: ROOM) and selected track", ok);
     ok = 1;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < PROJ_TRK; t++)
         ok &= track_ok(&q.t[t], &v2.t[t], t, t == 3u, 127, 127);   /* (G_DRLVL / G_DRREV 525 / 526: 127) */
     bad += check("FUN2 -> FUN6: every parameter mapped, SLICER and matrix OFF (4 tracks)", ok);
 
-    bad += check("FUN2 -> FUN6: engine bytes kept (WHEEL 7, ANALOG 0, TRIO 6)",
-                 q.t[0].engine == 7 && q.t[1].engine == 0 && q.t[2].engine == 6 &&
-                 str_eq(ENGINES[7]->name, "WHEEL") && str_eq(ENGINES[6]->name, "TRIO") && NENGINES > 8);
-    bad += check("FUN2 -> FUN6: the drum track -> part 4, DRUM (its kit on load), steps kept (lanes as hits)",
-                 q.parts == NPART && q.t[3].engine == ENGI_DRUM && str_eq(ENGINES[ENGI_DRUM]->name, "DRUM") &&
-                 TRK_DEF[3][0] == ENGI_DRUM && q.t[3].preset == PROJ_DEF_KEEP &&
-                 steps_grid_same(q.t[3].step, v2.t[3].step));
+    bad += check("FUN2 -> FUN6: engine bytes renumbered (WHEEL/TRIO -> ANALOG, ANALOG kept)",
+                 q.t[0].engine == 0 && q.t[1].engine == 0 && q.t[2].engine == 0 && NENGINES == 2);
+    bad += check("FUN2 -> FUN6: the old drum track stays track 4 as stored (parts 0): steps kept, no hits",
+                 q.parts == 0 && q.t[3].engine == 0 && q.t[3].preset == v2.t[3].preset &&
+                 steps_same(q.t[3].step, v2.t[3].step));
 
     /* format 3 (1.0, four parts), as written before the modulation matrix */
     memset(&v3, 0, sizeof v3);
@@ -216,7 +202,7 @@ int main(void)
         v3.g[i] = (int16_t)(600 + i);
     v3.sel = 3;
     v3.parts = NPART;
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < PROJ_TRK; t++)
         fill_v3_track(&v3.t[t], t);
     v3.sum = proj_hash(&v3, sizeof v3 - 4u);
     bad += check("FUN3 image is 2584 bytes (as stored)", sizeof v3 == 2584u);
@@ -225,7 +211,7 @@ int main(void)
          q.parts == NPART;
     for (i = 0; i < G_COUNT; i++)
         ok &= q.g[i] == (i == G_RTYPE ? 0 : (int16_t)(600 + i));
-    for (t = 0; t < NTRK; t++)
+    for (t = 0; t < PROJ_TRK; t++)
         ok &= track_v3_ok(&q.t[t], &v3.t[t], t);
     bad += check("FUN3 -> FUN6: every parameter kept, the matrix OFF, steps, globals (24: ROOM)", ok);
 
@@ -238,26 +224,26 @@ int main(void)
     v3.g[G_DRREV] = 20;
     v3.sum = proj_hash(&v3, sizeof v3 - 4u);
     memcpy(&buf, &v3, sizeof v3);
-    ok = proj_import(&q2, &buf, (int)sizeof v3) && proj_ok(&q2) && q2.parts == NPART && q2.t[3].engine == ENGI_DRUM &&
-         q2.t[3].preset == PROJ_DEF_KEEP && q2.t[3].p[P_LEVEL] == 90 && q2.t[3].p[P_REV] == 20 &&
+    ok = proj_import(&q2, &buf, (int)sizeof v3) && proj_ok(&q2) && q2.parts == 0 && q2.t[3].engine == 0 &&
+         q2.t[3].preset == 0 && q2.t[3].p[P_LEVEL] == oldv3(0, P_LEVEL) && q2.t[3].p[P_REV] == oldv3(0, P_REV) &&
          q2.t[3].p[P_PAN] == oldv3(0, P_PAN) && q2.t[3].p[P_SLEN] == oldv3(0, P_SLEN) &&
          q2.t[3].p[P_SLCR] == oldv3(0, P_SLCR) && q2.t[3].p[P_M1SRC] == 0 &&
-         steps_grid_same(q2.t[3].step, v3.t[0].step) && !memcmp(&q2.t[0], &q.t[0], sizeof q.t[0]);
-    bad += check("FUN3 before 1.0: the drum track -> part 4 (LEVEL / REV from G_DRLVL / G_DRREV)", ok);
+         steps_same(q2.t[3].step, v3.t[0].step) && !memcmp(&q2.t[0], &q.t[0], sizeof q.t[0]);
+    bad += check("FUN3 before 1.0: the old drum track stays track 4 as stored (parts 0)", ok);
 
-    /* a FUN6 round trip: stored as is (a matrix slot set; an engine added since: SLICE, 8; a DRUM track with
-     * notes on its lanes stays so: only an older format is converted) */
+    /* a FUN6 round trip: a matrix slot set; dropped engines (8, and 10 the old DRUM) renumber to ANALOG;
+     * a step's notes and hits stay as stored */
     q.t[1].engine = 8;
     q.t[2].p[P_M2SRC] = 6;
     q.t[2].p[P_M2DST] = 11;
     q.t[2].p[P_M2AMT] = -17;
-    q.t[0].engine = ENGI_DRUM;
-    q.t[0].step[0] = (step_t){{36, 42, 0, 0}, 2, ST_NOTE, 0, 96, 1u << DV_SNARE, 1u << DV_SNARE};
+    q.t[0].engine = 10;
+    q.t[0].step[0] = (step_t){{36, 42, 0, 0}, 2, ST_NOTE, 0, 96, 2u, 2u};
     q.sum = proj_sum(&q);
     memcpy(&buf, &q, sizeof q);
-    bad += check("FUN6 -> FUN6: as stored (a matrix slot, engine 8, a DRUM step with notes and hits)",
-                 proj_import(&q2, &buf, (int)sizeof q) && !memcmp(&q, &q2, sizeof q) && q2.t[1].engine == 8 &&
-                 q2.t[2].p[P_M2AMT] == -17 && q2.t[0].step[0].n == 2u && q2.t[0].step[0].hit == 1u << DV_SNARE);
+    bad += check("FUN6 -> FUN6: engines renumbered (8 and DRUM -> ANALOG), matrix and step hits kept",
+                 proj_import(&q2, &buf, (int)sizeof q) && q2.t[1].engine == 0 && q2.t[0].engine == 0 &&
+                 q2.t[2].p[P_M2AMT] == -17 && q2.t[0].step[0].n == 2u && q2.t[0].step[0].hit == 2u);
     q.t[0].engine = 3;
     q.t[0].step[0] = q.t[0].step[1];
     q.sum = proj_sum(&q);
@@ -266,7 +252,7 @@ int main(void)
         project_v5_t old;
         memset(&old, 0, sizeof old);
         memcpy(old.g, q.g, sizeof old.g); old.sel = q.sel; old.parts = q.parts; old.phys = q.phys;
-        for (uint32_t k = 0; k < NTRK; k++) {
+        for (uint32_t k = 0; k < PROJ_TRK; k++) {
             for (uint32_t j = 0; j < 61u; j++) old.t[k].p[j] = q.t[k].p[j];
             for (uint32_t j = 0; j < 8u; j++) old.t[k].p[61u + j] = q.t[k].p[P_E0 + j];
             old.t[k].engine = q.t[k].engine; old.t[k].preset = q.t[k].preset;
@@ -275,9 +261,11 @@ int main(void)
         old.magic = PROJ_MAGIC_V5;
         old.size = sizeof old;
         old.sum = proj_hash(&old, sizeof old - 4u);
-        bad += check("FUN5 -> FUN6: sounds, grid and reserved lane bytes kept, no chain",
-            proj_import(&q2, &old, sizeof old) && !memcmp(q2.t, q.t, sizeof q.t) &&
-            !q2.chain.count && chain_valid(&q2.chain));
+        ok = proj_import(&q2, &old, sizeof old) && !q2.chain.count && chain_valid(&q2.chain);
+        for (uint32_t k = 0; ok && k < PROJ_TRK; k++)
+            ok &= q2.t[k].engine == eng_new_of(q.t[k].engine) && !memcmp(q2.t[k].p, q.t[k].p, sizeof q.t[k].p) &&
+                  !memcmp(q2.t[k].step, q.t[k].step, sizeof q.t[k].step);
+        bad += check("FUN5 -> FUN6: sounds, steps and reserved lane bytes kept (engines renumbered), no chain", ok);
         old.sum ^= 1u;
         bad += check("FUN5: damaged checksum refused", !proj_import(&q2, &old, sizeof old));
         q.chain.count = 2;
@@ -299,32 +287,31 @@ int main(void)
     memcpy(&buf, &v4, sizeof v4);
     ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.magic == PROJ_MAGIC && q2.sel == q.sel &&
          !memcmp(q2.g, q.g, sizeof q.g);
-    for (t = 0; t < NTRK; t++)
-        ok &= !memcmp(q2.t[t].p, q.t[t].p, sizeof q.t[t].p) && q2.t[t].engine == q.t[t].engine &&
+    for (t = 0; t < PROJ_TRK; t++)
+        ok &= !memcmp(q2.t[t].p, q.t[t].p, sizeof q.t[t].p) && q2.t[t].engine == eng_new_of(q.t[t].engine) &&
               steps_same(q2.t[t].step, v4.t[t].step);
     bad += check("FUN4 -> FUN6: parameters, engines, globals; steps as they were, no hits", ok);
-    {   /* track 2 a DRUM track: BEAT-like steps, a chord, a low tom 41, a crash 49, a step accent, a TIE */
+    {   /* track 2 in the old DRUM number: BEAT-like steps, a chord, a low tom 41, a crash 49, a step accent, a TIE */
         static const step8_t D[6] = {
             {{36, 0, 0, 0}, 1, ST_NOTE, SF_ACCENT, 96}, {{42, 38, 0, 0}, 2, ST_NOTE, 0, 100},
             {{41, 36, 0, 0}, 2, ST_NOTE, SF_ACCENT, 96}, {{49, 0, 0, 0}, 1, ST_NOTE, 0, 96},
             {{0, 0, 0, 0}, 0, ST_TIE, 0, 0}, {{38, 46, 0, 0}, 2, ST_REST, 0, 96},
         };
         const step_t *s = q2.t[1].step;
-        v4.t[1].engine = ENGI_DRUM;
+        v4.t[1].engine = 10;   /* the old DRUM number */
         for (i = 0; i < 6u; i++)
             v4.t[1].step[i] = D[i];
         v4.sum = proj_hash(&v4, sizeof v4 - 4u);
         memcpy(&buf, &v4, sizeof v4);
-        ok = proj_import(&q2, &buf, (int)sizeof v4) && q2.t[1].engine == ENGI_DRUM;
-        ok &= s[0].n == 0 && s[0].hit == 1u << DV_KICK && s[0].acc == 1u << DV_KICK && !(s[0].flags & SF_ACCENT) &&
+        ok = proj_import(&q2, &buf, (int)sizeof v4) && q2.t[1].engine == 0;
+        ok &= s[0].n == 1 && s[0].note[0] == 36 && !s[0].hit && (s[0].flags & SF_ACCENT) &&
               s[0].vel == 96 && s[0].time == ST_NOTE;
-        ok &= s[1].n == 0 && s[1].hit == ((1u << DV_HATC) | (1u << DV_SNARE)) && !s[1].acc && s[1].vel == 100;
-        ok &= s[2].n == 1 && s[2].note[0] == 41 && s[2].hit == 1u << DV_KICK && (s[2].flags & SF_ACCENT) &&
-              step_lanes(&s[2]) == ((1u << DV_KICK) | (1u << DV_TOM)) && step_accents(&s[2]) == step_lanes(&s[2]);
-        ok &= s[3].n == 1 && s[3].note[0] == 49 && !s[3].hit && step_lanes(&s[3]) == 1u << DV_BELL;
+        ok &= s[1].n == 2 && s[1].note[0] == 42 && s[1].note[1] == 38 && !s[1].hit && s[1].vel == 100;
+        ok &= s[2].n == 2 && s[2].note[0] == 41 && !s[2].hit && (s[2].flags & SF_ACCENT);
+        ok &= s[3].n == 1 && s[3].note[0] == 49 && !s[3].hit;
         ok &= s[4].time == ST_TIE && !s[4].hit && s[5].time == ST_REST && s[5].n == 2 && !s[5].hit;
-        ok &= steps_same(q2.t[0].step, v4.t[0].step);   /* (not DRUM: as it was) */
-        bad += check("FUN4 -> FUN6: a DRUM track's lane notes -> hits (accents too), a low tom / crash kept", ok);
+        ok &= steps_same(q2.t[0].step, v4.t[0].step);
+        bad += check("FUN4 -> FUN6: a dropped-engine track's steps as stored, no hits", ok);
     }
     v3.t[0].p[7]++;
     memcpy(&buf, &v3, sizeof v3);
@@ -355,26 +342,24 @@ int main(void)
     memcpy(&buf, &v1, sizeof v1);
     ok = proj_import(&q, &buf, (int)sizeof v1) && proj_ok(&q) && track_ok(&q.t[0], &v1.t, 0, 0, 0, 0) && q.g[5] == 705 &&
          q.parts == NPART;
-    for (t = 1; t < NTRK; t++)
+    for (t = 1; t < PROJ_TRK; t++)
         ok &= q.t[t].preset == PROJ_DEF_SOUND && q.t[t].engine == trk_def_engine(t) && q.t[t].p[P_SLCR] == 0 && q.t[t].p[P_LEVEL] == TP[P_LEVEL].def &&
               q.t[t].p[P_E0] == ENGINES[trk_def_engine(t)]->edit[0].def && q.t[t].step[0].time == ST_REST;
     bad += check("FUN1 -> FUN6: track 1 mapped, tracks 2..4 defaults", ok);
 
-    /* PHYS MODEL DRUM (a FUN4 with phys 1) -> the DRUM engine; the old DRUM KIT preset becomes DRUM's */
+    /* PHYS tracks (engine 9) in older formats -> ANALOG: values and steps kept, preset its first */
     {
-        static const int16_t OLD_KIT[8] = {4, 64, 70, 64, 64, 100, 0, 0};   /* PHYS DRUM KIT before 1.0 */
         static const int16_t E0[8] = {4, 70, 80, 60, 50, 110, 100, 70}, E1[8] = {2, 10, 20, 30, 40, 50, 60, 70};
-        const preset_t *dk = &ENGINES[ENGI_DRUM]->presets[0];
-        q.t[0].engine = ENGI_PHYS;                      /* MODEL DRUM, PERC 70 (CYM), KICK 100 (ROUND) */
+        q.t[0].engine = 9;                      /* the old PHYS number (MODEL DRUM values) */
         q.t[0].preset = 9;
-        q.t[1].engine = ENGI_PHYS;                      /* MEMB (2: DUST only before phys 1) */
-        q.t[2].engine = ENGI_PHYS;
-        q.t[3].engine = ENGI_PHYS;
+        q.t[1].engine = 9;                      /* MEMB */
+        q.t[2].engine = 9;
+        q.t[3].engine = 9;
         for (i = 0; i < 8u; i++) {
             q.t[0].p[P_E0 + i] = E0[i];
             q.t[1].p[P_E0 + i] = E1[i];
-            q.t[2].p[P_E0 + i] = OLD_KIT[i];
-            q.t[3].p[P_E0 + i] = (int16_t)(i ? 30 : PM_SYMP);
+            q.t[2].p[P_E0 + i] = E1[i];
+            q.t[3].p[P_E0 + i] = (int16_t)(i ? 30 : 5);
         }
         q.phys = 1;
         for (i = 1; i < NSTEP; i++)                     /* (the other steps rests) */
@@ -383,32 +368,24 @@ int main(void)
         q.sum = proj_sum(&q);
         to_v4(&v4, &q);
         memcpy(&buf, &v4, sizeof v4);
-        ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.phys == PROJ_PHYS &&
-             q2.t[0].engine == ENGI_DRUM && q2.t[0].preset == 0 && str_eq(ENGINES[ENGI_DRUM]->name, "DRUM") &&
-             q2.t[0].p[P_E0] == 2 && q2.t[0].p[P_E6] == 1 && q2.t[0].p[P_E7] == 0;
-        for (i = 1; i < 6u; i++)
-            ok &= q2.t[0].p[P_E0 + i] == E0[i];         /* TUNE TONE DECY SNAP ACC in place */
-        ok &= q2.t[1].engine == ENGI_PHYS && !memcmp(q2.t[1].p, q.t[1].p, sizeof q.t[1].p);
-        ok &= q2.t[3].engine == ENGI_PHYS && !memcmp(q2.t[3].p, q.t[3].p, sizeof q.t[3].p);
-        ok &= q2.t[2].engine == ENGI_DRUM;              /* the old DRUM KIT: DRUM's DRUM KIT */
+        ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.phys == 1 &&
+             q2.t[0].engine == 0 && q2.t[0].preset == 0 && q2.t[1].engine == 0 && q2.t[2].engine == 0 && q2.t[3].engine == 0;
         for (i = 0; i < 8u; i++)
-            ok &= q2.t[2].p[P_E0 + i] == dk->e[i];
-        ok &= !memcmp(&q2.t[0].step[1], &q.t[0].step[1], sizeof q.t[0].step - sizeof(step_t)) &&
+            ok &= q2.t[0].p[P_E0 + i] == E0[i] && q2.t[1].p[P_E0 + i] == E1[i];
+        ok &= !memcmp(q2.t[0].step, q.t[0].step, sizeof q.t[0].step) &&
               q2.t[0].p[P_LEVEL] == q.t[0].p[P_LEVEL];
-        ok &= q2.t[0].step[0].n == 0 && q2.t[0].step[0].hit == ((1u << DV_KICK) | (1u << DV_HATC));   /* the grid */
-        ok &= !memcmp(q2.t[1].step, q.t[1].step, sizeof q.t[1].step);   /* (PHYS: as they were) */
-        bad += check("FUN4 phys 1: PHYS MODEL DRUM -> DRUM engine (its lane notes as hits), MEMB kept", ok);
+        bad += check("FUN4 phys 1: PHYS tracks -> ANALOG (values and steps kept)", ok);
         memcpy(&buf, &q2, sizeof q2);
         bad += check("FUN6 after it: imported again, as it is", proj_import(&q, &buf, (int)sizeof q2) &&
                                                                 !memcmp(&q, &q2, sizeof q));
-        q.phys = 0;                                     /* before 1.0: MODEL 2 was DUST */
-        q.t[1].engine = ENGI_PHYS;
+        q.phys = 0;                                     /* before 1.0: no DUST conversion any more */
+        q.t[1].engine = 9;
         q.sum = proj_sum(&q);
         to_v4(&v4, &q);
         memcpy(&buf, &v4, sizeof v4);
-        ok = proj_import(&q2, &buf, (int)sizeof v4) && q2.phys == PROJ_PHYS && q2.t[1].engine == ENGI_PHYS &&
-             q2.t[1].p[P_E0] == PM_MODAL && q2.t[1].p[P_E6] == 64;
-        bad += check("FUN4 phys 0: PHYS DUST -> MODAL bowed", ok);
+        ok = proj_import(&q2, &buf, (int)sizeof v4) && q2.phys == 0 && q2.t[1].engine == 0 &&
+             q2.t[1].p[P_E0] == 2 && q2.t[1].p[P_E6] == 60;
+        bad += check("FUN4 phys 0: PHYS tracks -> ANALOG, values kept", ok);
     }
 
     {   /* the FUN7 name: the reserved tail's last 12 bytes, covered by the hash; zero = no name */
@@ -459,7 +436,7 @@ int main(void)
         memset(&a, 0, sizeof a);
         a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
         chain_defaults(&a.chain);
-        for (k = 0; k < NTRK; k++) {
+        for (k = 0; k < PROJ_TRK; k++) {
             memcpy(a.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED);
             a.t[k].engine = ENGI_FM6;
             a.t[k].p[P_E7] = (int16_t)(k * 2u);
@@ -467,7 +444,7 @@ int main(void)
         memcpy(a.name, "FM SONG", 7);
         a.sum = proj_sum(&a);
         ok = proj_pack(&st, &a) && ((uint32_t *)st.raw)[0] == 0x46554E39u && proj_import(&c, &st, sizeof st);
-        for (k = 0; k < NTRK; k++)
+        for (k = 0; k < PROJ_TRK; k++)
             ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6 &&
                   !memcmp(st.raw + PROJ_FM6_OFF + k * FM6_PACKED, FM6_FACTORY[k * 2u], FM6_PACKED);
         bad += check("FUN9: the four FM6 patches round trip (bytes at PROJ_FM6_OFF)", ok && !memcmp(c.name, "FM SONG", 7));
@@ -479,7 +456,7 @@ int main(void)
             static uint8_t v8[3584];
             uint32_t pos = 68u, pos9 = 68u, j;
             project_t e = a;
-            e.t[3].engine = ENGI_DRUM; e.t[3].p[P_E3] = 30;
+            e.t[3].engine = 10; e.t[3].p[P_E3] = 30;   /* the old DRUM number */
             e.motion.count = 2; e.motion.on = 8;
             e.motion.event[0] = (motion_event_t){3u << 6 | 2u, P_E3, 99};
             e.motion.event[1] = (motion_event_t){3u << 6 | 4u, P_REV, 50};
@@ -501,7 +478,7 @@ int main(void)
             memset(v8, 0, sizeof v8);
             memcpy(v8, st.raw, 68);
             v8[66] = 91;
-            for (k = 0; k < NTRK; k++) {
+            for (k = 0; k < PROJ_TRK; k++) {
                 for (j = 0; j < 91u; j++) v8[pos++] = st.raw[pos9 + (j < 83u ? j : j + 8u)];
                 pos9 += P_COUNT;
                 memcpy(v8 + pos, st.raw + pos9, 2u + NSTEP * 9u);
@@ -517,17 +494,16 @@ int main(void)
             sum = proj_hash(v8, 3580u);
             memcpy(v8 + 3580u, &sum, 4);
             ok = ok && proj_import(&c, v8, sizeof v8);
-            for (k = 0; ok && k < NTRK; k++) {
+            for (k = 0; ok && k < PROJ_TRK; k++) {
                 for (j = P_LN0; j <= P_LN7; j++) ok &= c.t[k].p[j] == 127;
                 ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED);
             }
             bad += check("FUN8 of 1.0.x (91 parameters): lane levels 100 %, E0..E7 at P_E0, patches and name kept", ok &&
-                         c.t[3].engine == ENGI_DRUM && c.t[3].p[P_E3] == 30 && c.t[2].p[P_E7] == 4 &&
+                         c.t[3].engine == 0 && c.t[3].p[P_E3] == 30 && c.t[2].p[P_E7] == 4 &&
                          !memcmp(c.name, "FM SONG", 7));
-            bad += check("  its motion: E3 (86 then) at P_E3, REV kept", c.motion.count == 3u &&
-                         c.motion.event[0].param == P_E3 && c.motion.event[0].value == 99 && c.motion.event[1].param == P_REV);
-            bad += check("  a lock on its E5 (88 then): at P_E5, still a lock", c.motion.event[2].param == (P_E5 | MOTION_LOCK) &&
-                         c.motion.event[2].value == -3);
+            bad += check("  its motion: E3 (86 then) goes with the renumbered track, REV kept", c.motion.count == 1u &&
+                         c.motion.event[0].param == P_REV && c.motion.event[0].value == 50);
+            bad += check("  a lock on its E5 (88 then): goes with it too", c.motion.count == 1u);
             bad += check("  one byte short: refused", !proj_import(&c, v8, sizeof v8 - 1u));
             memset(&slot, 0xA5, sizeof slot);
             memcpy(slot.raw, v8, sizeof v8);
@@ -542,7 +518,7 @@ int main(void)
         sum = proj_hash(v7, PROJ_STORE_V7 - 4u);
         memcpy(v7 + PROJ_STORE_V7 - 4u, &sum, 4);
         ok = proj_import(&c, v7, sizeof v7);
-        for (k = 0; k < NTRK; k++)
+        for (k = 0; k < PROJ_TRK; k++)
             init &= !memcmp(c.fm6[k], FM6_INIT, FM6_PACKED);
         bad += check("FUN7 -> FUN9: the music and name kept, every track the init patch",
                      ok && init && c.t[2].engine == ENGI_FM6 && c.t[2].p[P_E7] == 4 && !memcmp(c.name, "FM SONG", 7));
@@ -581,34 +557,30 @@ int main(void)
                      c.t[0].step[3].hit == 0x05u && c.t[0].step[3].acc == 0x05u);
     }
 
-#if !FELUCCA_FM4
-    {   /* DIGITAL tracks (engine 1, retired: src/fm4_convert.c) in FUN8 / FUN7 / FUN4 / FUN1 projects load as FM6 with
-         * the converted patch as the track's own; their motion on the EDIT or OP ENV values goes, the rest stays */
+    {   /* old DIGITAL tracks (engine 1) in FUN8 / FUN7 / FUN4 / FUN1 projects -> FM6 (1 is FM6's number now):
+         * values clamped to FM6's ranges, the stored patch (or the init one pre-FUN8); their motion on the
+         * EDIT or OP ENV values goes, the rest stays */
         project_t a, c, d;
         static project_store_t st;
         static uint8_t v7[PROJ_STORE_V7];
         static project_v4_t w4;
         static project_v1_t w1;
-        uint8_t v[FP_SIZE + 1u], pk[FM6_PACKED];
-        int16_t p[P_COUNT];
+        int16_t p[P_COUNT], want[P_COUNT];
         uint32_t i, sum;
         memset(&a, 0, sizeof a);
         a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
         chain_defaults(&a.chain);
-        for (t = 0; t < NTRK; t++) {
+        for (t = 0; t < PROJ_TRK; t++) {
             for (i = 0; i < P_COUNT; i++)
-                a.t[t].p[i] = param_desc_of(t == 1u ? ENGI_DIGITAL : 0u, i)->def;
-            a.t[t].engine = t == 1u ? ENGI_DIGITAL : 0u;
+                a.t[t].p[i] = param_desc_of(t == 1u ? ENGI_FM6 : 0u, i)->def;
+            a.t[t].engine = t == 1u ? 1u : 0u;   /* track 2: the old DIGITAL number, now FM6's */
             a.t[t].preset = t == 1u ? 5u : 0u;
             memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
         }
-        fm4_preset_values(a.t[1].p, 5);                 /* DIGITAL PAD, an OP ENV edit on op 2 */
-        a.t[1].p[P_FM2_ATK] = 30;
-        a.t[1].p[P_FM2_LEVEL] = 100;
-        a.t[1].p[P_LEVEL] = 90;
+        a.t[1].p[P_E0] = 2; a.t[1].p[P_FM2_ATK] = 30; a.t[1].p[P_FM2_LEVEL] = 100; a.t[1].p[P_LEVEL] = 90;
         memcpy(p, a.t[1].p, sizeof p);
-        fm4_convert(p, v);
-        fm6_pack(v, pk);
+        for (i = 0; i < P_COUNT; i++)
+            want[i] = (int16_t)param_fit(param_desc_of(ENGI_FM6, i), p[i]);
         a.motion.count = 5;
         a.motion.event[0] = (motion_event_t){1u << 6 | 3u, P_E4, 20};          /* track 2: INDEX */
         a.motion.event[1] = (motion_event_t){1u << 6 | 4u, P_FM1_LEVEL, 50};   /* track 2: OP LEVEL */
@@ -616,13 +588,13 @@ int main(void)
         a.motion.event[3] = (motion_event_t){0u << 6 | 3u, P_E4, 70};          /* track 1 (ANALOG): stays */
         a.motion.event[4] = (motion_event_t){1u << 6 | 9u, P_E7, 0};           /* track 2: E7 */
         a.sum = proj_sum(&a);
-#define FM4_OK(c) ((c).t[1].engine == ENGI_FM6 && (c).t[1].preset == 4u && !memcmp((c).fm6[1], pk, FM6_PACKED) && \
-                   !memcmp((c).t[1].p, p, sizeof p) && (c).t[0].engine == 0u && !memcmp((c).fm6[0], FM6_INIT, FM6_PACKED))
+#define DIG_OK(c) ((c).t[1].engine == ENGI_FM6 && (c).t[1].preset == 5u && !memcmp((c).fm6[1], FM6_INIT, FM6_PACKED) && \
+                   !memcmp((c).t[1].p, want, sizeof want) && (c).t[0].engine == 0u && !memcmp((c).fm6[0], FM6_INIT, FM6_PACKED))
         ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
-        bad += check("FUN8 with a DIGITAL track: FM6, the converted patch its own, PTCH / preset FM6 PAD", ok && FM4_OK(c));
-        bad += check("  its motion on INDEX / OP LEVEL / E7 goes; a send's and the other track's stay",
-                     c.motion.count == 2u && c.motion.event[0].param == P_CHOR && c.motion.event[1].place == 3u &&
-                     c.motion.event[1].param == P_E4 && motion_valid(&c.motion) && proj_ok(&c));
+        bad += check("FUN8 with an old DIGITAL-numbered track: FM6 (the number is FM6's now), values kept", ok && DIG_OK(c));
+        bad += check("  its motion all stays (a current-format store: no conversion)",
+                     c.motion.count == 5u && c.motion.event[0].param == P_E4 && c.motion.event[2].param == P_CHOR &&
+                     motion_valid(&c.motion) && proj_ok(&c));
         bad += check("  imported again: as it is (FM6 now)", proj_import(&d, &c, sizeof c) && !memcmp(&d, &c, sizeof d));
         memcpy(v7, st.raw, PROJ_STORE_V7 - 16u);       /* the same as FUN7 (as the FUN8 block above) */
         memset(v7 + PROJ_FM6_OFF, 0, PROJ_STORE_V7 - 16u - PROJ_FM6_OFF);
@@ -631,8 +603,8 @@ int main(void)
         ((uint32_t *)v7)[1] = PROJ_STORE_V7;
         sum = proj_hash(v7, PROJ_STORE_V7 - 4u);
         memcpy(v7 + PROJ_STORE_V7 - 4u, &sum, 4);
-        bad += check("FUN7 with a DIGITAL track: the same", proj_import(&c, v7, sizeof v7) && FM4_OK(c) &&
-                     c.motion.count == 2u);
+        bad += check("FUN7 with an old DIGITAL-numbered track: the same", proj_import(&c, v7, sizeof v7) && DIG_OK(c) &&
+                     c.motion.count == 5u);
         memset(&a.motion, 0, sizeof a.motion);
         a.sum = proj_sum(&a);
         to_v4(&w4, &a);
@@ -640,10 +612,10 @@ int main(void)
         memcpy(p, a.t[1].p, sizeof p);                  /* (FUN4 had no OP ENV values: they load as defaults) */
         for (i = P_FM1_ATK; i <= P_FM4_LEVEL; i++)
             p[i] = TP[i].def;
-        fm4_convert(p, v);
-        fm6_pack(v, pk);
-        ok = proj_import(&c, &buf, (int)sizeof w4) && FM4_OK(c);
-        bad += check("FUN4 with a DIGITAL track (no OP ENV then: their defaults): FM6, converted", ok);
+        for (i = 0; i < P_COUNT; i++)
+            want[i] = (int16_t)param_fit(param_desc_of(ENGI_FM6, i), p[i]);
+        ok = proj_import(&c, &buf, (int)sizeof w4) && DIG_OK(c);
+        bad += check("FUN4 with an old DIGITAL track (no OP ENV then: their defaults): FM6, clamped", ok);
         memset(&w1, 0, sizeof w1);
         w1.magic = PROJ_MAGIC_V1;
         w1.size = sizeof w1;
@@ -652,65 +624,58 @@ int main(void)
         for (i = 0; i < PROJ_NP_V2 - 8u; i++)
             w1.t.p[i] = TP[i].def;
         for (i = 0; i < 8u; i++)
-            w1.t.p[PROJ_NP_V2 - 8u + i] = DIGITAL_PRESETS[1].e[i];   /* BELL */
-        w1.t.engine = ENGI_DIGITAL;
+            w1.t.p[PROJ_NP_V2 - 8u + i] = (int16_t)(10 * (i + 1));   /* BELL-ish values */
+        w1.t.engine = 1u;                               /* the old DIGITAL number */
         w1.t.preset = 1;
         w1.sum = proj_hash(&w1, sizeof w1 - 4u);
         memcpy(&buf, &w1, sizeof w1);
         ok = proj_import(&c, &buf, (int)sizeof w1) && c.t[0].engine == ENGI_FM6 && c.t[0].preset == 1u &&
              c.t[1].engine == ENGI_FM6 && c.t[1].preset == PROJ_DEF_SOUND;   /* (track 2: the power-on FM6 PAD) */
-        bad += check("FUN1 with DIGITAL: track 1 FM6 (BELL), track 2 the power-on sound (FM6 now)", ok);
-#undef FM4_OK
+        bad += check("FUN1 with DIGITAL: track 1 FM6, track 2 the power-on sound (FM6)", ok);
+#undef DIG_OK
     }
-#endif
-    {   /* SAMPLE tracks of SET 4 (PERC, the GM kit, retired after 1.0.2) in FUN8 / FUN4 projects load as DRUM with its
-         * default kit: the E values the kit's, the rest of the sound, the steps and the preset byte's meaning kept; their
-         * motion on the EDIT values goes, the rest stays; another SAMPLE set stays SAMPLE. Idempotent */
+    {   /* tracks of the dropped engines (old SAMPLE 4 among them) in FUN8 / FUN4 projects load as ANALOG:
+         * values, steps and motion kept (except on the EDIT values); the preset byte goes to its first */
         project_t a, c, d;
         static project_store_t st;
         static project_v4_t w4;
-        static const int16_t KIT[8] = DRUM_KIT_E;
         uint32_t i;
         memset(&a, 0, sizeof a);
         a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
         chain_defaults(&a.chain);
-        for (t = 0; t < NTRK; t++) {
+        for (t = 0; t < PROJ_TRK; t++) {
             for (i = 0; i < P_COUNT; i++)
-                a.t[t].p[i] = param_desc_of(ENGI_SAMPLE, i)->def;
-            a.t[t].engine = ENGI_SAMPLE;
+                a.t[t].p[i] = param_desc_of(0u, i)->def;
+            a.t[t].engine = 4u;                  /* the old SAMPLE number */
             memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
         }
-        a.t[2].p[P_E0] = SMP_SET_PERC;                  /* track 3: a saved PERC sound (SET 4, no loop) */
-        a.t[2].p[P_E3] = 0;
+        a.t[2].p[P_E0] = 4;                      /* track 3: a saved PERC sound (SET 4) */
         a.t[2].p[P_LEVEL] = 77; a.t[2].p[P_REV] = 41; a.t[2].p[P_PAN] = -9;
         a.t[2].preset = 4;
         a.t[2].step[0] = (step_t){{36, 42, 0, 0}, 2, ST_NOTE, SF_ACCENT, 100, 0, 0};
         a.t[2].step[4] = (step_t){{38, 49, 0, 0}, 2, ST_NOTE, 0, 90, 0, 0};
-        a.t[0].p[P_E0] = 2;                             /* track 1: FLUTE stays */
+        a.t[0].p[P_E0] = 2;                      /* track 1: a melodic set's E0, kept as a value */
         a.motion.count = 3;
         a.motion.event[0] = (motion_event_t){2u << 6 | 3u, P_E4, 20};          /* track 3: CUT: goes */
         a.motion.event[1] = (motion_event_t){2u << 6 | 5u, P_REV, 60};         /* track 3: a send: stays */
         a.motion.event[2] = (motion_event_t){0u << 6 | 3u, P_E4, 70};          /* track 1: stays */
         a.sum = proj_sum(&a);
-#define PERC_OK(c) ((c).t[2].engine == ENGI_DRUM && (c).t[2].preset == 0u && !memcmp(&(c).t[2].p[P_E0], KIT, sizeof KIT) && \
-                    !memcmp((c).t[2].p, a.t[2].p, P_E0 * sizeof(int16_t)) && \
+#define OLD_OK(c) ((c).t[2].engine == 0u && (c).t[2].preset == 0u && !memcmp((c).t[2].p, a.t[2].p, sizeof a.t[2].p) && \
                     !memcmp((c).t[2].step, a.t[2].step, sizeof a.t[2].step) && \
-                    (c).t[0].engine == ENGI_SAMPLE && (c).t[0].p[P_E0] == 2 && (c).t[1].engine == ENGI_SAMPLE)
+                    (c).t[0].engine == 0u && (c).t[0].p[P_E0] == 2 && (c).t[1].engine == 0u)
         ok = proj_pack(&st, &a) && proj_import(&c, &st, sizeof st);
-        bad += check("FUN8 with a SAMPLE PERC track: DRUM's kit, the rest of the sound and the steps kept", ok && PERC_OK(c) &&
-                     str_eq(ENGINES[ENGI_DRUM]->presets[0].name, "DRUM KIT") &&
-                     !memcmp(ENGINES[ENGI_DRUM]->presets[0].e, (int8_t[8])DRUM_KIT_E, 8));
+        bad += check("FUN8 with a dropped-engine track: ANALOG, values and steps kept", ok && OLD_OK(c));
         bad += check("  its motion on CUT goes; a send's and the other track's stay",
                      c.motion.count == 2u && c.motion.event[0].param == P_REV && c.motion.event[1].place == 3u &&
                      motion_valid(&c.motion) && proj_ok(&c));
-        bad += check("  imported again: as it is (DRUM now)", proj_import(&d, &c, sizeof c) && !memcmp(&d, &c, sizeof d));
+        bad += check("  imported again: as it is (ANALOG now)", proj_import(&d, &c, sizeof c) && !memcmp(&d, &c, sizeof d));
         memset(&a.motion, 0, sizeof a.motion);
         a.sum = proj_sum(&a);
         to_v4(&w4, &a);
         memcpy(&buf, &w4, sizeof w4);
-        ok = proj_import(&c, &buf, (int)sizeof w4) && PERC_OK(c);
-        bad += check("FUN4 with a SAMPLE PERC track: DRUM's kit, the same", ok);
-#undef PERC_OK
+        ok = proj_import(&c, &buf, (int)sizeof w4) && OLD_OK(c);
+        bad += check("FUN4 with a dropped-engine track: ANALOG, the same", ok);
+#undef OLD_OK
     }
     printf("%s\n", bad ? "PROJECT FORMAT TEST FAILED" : "project format test passed");
     return bad != 0;

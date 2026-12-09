@@ -68,6 +68,7 @@ static struct {
 } ui;
 
 static void ui_message(const char *s) { (void)s; }   /* the screen has no message area any more */
+static void ui_say(const char *a, const char *b) { (void)a; (void)b; }
 
 /* select track i (the editor): its sound, pages and pattern from now on (the screen state went with the screen) */
 static void track_select(uint32_t i)
@@ -345,3 +346,78 @@ static void track_defaults(track_t *t)
     track_defaults_steps(t);
 }
 
+/* SAVE held: what the loads changed (undo.what) and the copy change places, so held again = the loads
+ * again. The sound: engine, preset and its parameters (not param_kept); the pattern: the steps and LEN
+ * DIV SWING GATE. The mix (LEVEL PAN MUTE) stays: no load changes it */
+static void undo_swap(void)
+{
+    track_t *t;
+    uint32_t i;
+    char b[4] = {'T', 0, 0, 0};
+    if (!undo.trk) {
+        ui_message("NOTHING TO UNDO");
+        return;
+    }
+    t = &trk[(undo.trk - 1u) % NTRK];
+    motion_restore(t);
+    motion_store_t current_motion;
+    motion_snapshot_track(t, &current_motion);
+    if (motion_replace_track(t, &undo.motion_backup) != 0) {
+        ui_message("AUTOMATION FULL");
+        return;
+    }
+    undo.motion_backup = current_motion;
+    fm1_irq_off();                                /* the audio ISR must not see half a sound */
+    if (undo.what & UNDO_SOUND) {
+        uint8_t e = t->eng_req, pr = t->preset, u = t->user;
+        panic_req |= (uint8_t)(1u << trk_index(t));
+        t->eng_req = undo.eng;
+        t->preset = undo.preset;
+        t->user = undo.user;
+        undo.eng = e;
+        undo.preset = pr;
+        undo.user = u;
+        for (i = 0; i < P_COUNT; i++)
+            if (!param_kept(i)) {
+                int16_t v = t->p[i];
+                t->p[i] = undo.p[i];
+                undo.p[i] = v;
+            }
+    }
+    if (undo.what & UNDO_PAT) {
+        uint32_t ps = pat_sig[trk_index(t)];
+        uint8_t pn = pat_last[trk_index(t)];
+        pat_sig[trk_index(t)] = undo.pat;
+        undo.pat = ps;
+        pat_last[trk_index(t)] = undo.patn;
+        undo.patn = pn;
+        for (i = P_SLEN; i <= P_SGATE; i++) {
+            int16_t v = t->p[i];
+            t->p[i] = undo.p[i];
+            undo.p[i] = v;
+        }
+        for (i = 0; i < NSTEP; i++) {
+            step_t s = t->step[i];
+            t->step[i] = undo.step[i];
+            undo.step[i] = s;
+        }
+    }
+    fm1_irq_on();
+    if (undo.what & UNDO_SOUND) {                 /* FM6: the track's patch as it was (edited, a project's, a
+                                                   * converted DIGITAL sound), not a factory one */
+        uint32_t tr = trk_index(t);
+        uint8_t v[FP_SIZE + 1u], sl = fm6_slot[tr];
+        memcpy(v, fm6_patch[tr], FP_SIZE);
+        fm6_set_patch(tr, undo.fm6);
+        fm6_slot[tr] = undo.fm6_slot;             /* (fm6_poll: the patch stays) */
+        fm6_own_ok &= (uint8_t)~(1u << tr);
+        memcpy(undo.fm6, v, FP_SIZE);
+        undo.fm6_slot = sl;
+    }
+    undo.keep = 0;                                /* the next load copies the track as it is now */
+    if (t == TSEL)
+        sync_reload = 1;
+    b[1] = (char)('1' + trk_index(t));
+    ui_say("UNDO/REDO ", b);
+    ui.force = 1;
+}

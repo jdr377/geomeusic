@@ -171,7 +171,7 @@ static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
         ;
     k = 3u + n;                                  /* after the name's 0 */
     end = k + 2u * P_COUNT + 32u;
-    if (a[0] >= UP_SLOTS || a[1] >= NENGINES || 2u + n >= na || !up_name_ok(a + 2, n) ||
+    if (a[0] >= UP_SLOTS || a[1] > ENG_OLD_MAX || 2u + n >= na || !up_name_ok(a + 2, n) ||   /* an old engine number: kept, renumbered at load */
         (na != end && (na != end + 17u || a[end] > 1u)))
         return 1;
     up_rec_t staged, *target = r;

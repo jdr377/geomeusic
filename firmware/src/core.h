@@ -13,13 +13,7 @@
 #define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
-#ifndef FELUCCA_SLICE
-#define FELUCCA_SLICE 0          /* GEOMEUSIC: no SLICE engine; frees 40 KB of POOL for the 120x120 renderer */
-#endif
-#ifndef FELUCCA_FM4
-#define FELUCCA_FM4 0            /* the DIGITAL engine (eng_digital.c, four-operator FM): kept in the tree, not built
-                                  * by default; replaced by FM6, its sounds convert (fm4_convert.c) */
-#endif
+/* FELUCCA_SLICE and FELUCCA_FM4 are gone with their engines (no other build flags remain for them). */
 #define NENGINES 2u              /* ANALOG and FM6: GEOMEUSIC has no other engines (engines.c ENGINES[]) */
 #define ENGI_FM6 1u
 #define NENG_SHOWN NENGINES      /* the engines one can pick: PRESETS, the EDIT layer, the editor,

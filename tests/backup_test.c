@@ -42,21 +42,6 @@ enum { ED_BACKUP_LIST = 65, ED_BACKUP_GET, ED_BACKUP_PUT };
 static uint8_t rep[4096];
 static uint32_t rep_n;
 static void ed_b(uint32_t v) { if (rep_n < sizeof rep) rep[rep_n++] = (uint8_t)(v & 127u); }
-static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)
-{
-    uint32_t n = 0;
-    while (na && n < max) {
-        uint32_t m = *a++, j;
-        na--;
-        uint32_t k = na > 7u ? 7u : na;
-        if (!k || n + k > max || (m >> k))
-            return 0;
-        for (j = 0; j < k; j++, na--)
-            out[n++] = (uint8_t)(*a++ | ((m >> j) & 1u) << 7);
-    }
-    return na ? 0u : n;
-}
-static uint8_t ed_smp_buf[512] __attribute__((aligned(4)));
 static void fm1_wdt_feed(void) {}
 static int ed_flash_stop(void) { return transport_busy(); }
 #include "../firmware/src/editor_backup.c"
@@ -177,8 +162,8 @@ int main(void)
 
     reset();
     trk[0].step[0] = (step_t){{60}, 1, ST_NOTE, 0, 96, 0, 0};
-    bad += check("LIST captures the runtime: 13 objects (id 8 empty, id 9 the FM6 patches), runtime 3648 B (FUN9)",
-                 list(0, &len, &crc) == 0 && rep[2] == 13u && len == sizeof(project_store_t) && len == 3648u &&
+    bad += check("LIST captures the runtime: 10 objects (id 8 empty, id 9 the FM6 patches), runtime 3648 B (FUN9)",
+                 list(0, &len, &crc) == 0 && rep[2] == 10u && len == sizeof(project_store_t) && len == 3648u &&
                  crc == st_crc32(ED_BK_RAW, len));
     bad += check("an empty project slot lists as length 0", list(2, &len, &crc) == 0 && len == 0);
     bad += check("GET of the runtime copy", get(0, 0, 64) == 0);
@@ -329,9 +314,9 @@ int main(void)
         static const int16_t SL[5] = {FM6_NFACTORY + 2, 1, FM6_NFACTORY + 4, FM6_NFACTORY + 2, FM6_NFACTORY + 2};
         memset(&ub, 0, sizeof ub);
         ub.magic = UP_BANK_MAGIC; ub.rsize = sizeof(up_rec_t); ub.nslot = UP_PER_BANK;
-        for (uint32_t k = 0; k < 5u; k++) {             /* slots 1..5: B3, F2, B5 (empty), B3 on DRUM, B3 */
+        for (uint32_t k = 0; k < 5u; k++) {             /* slots 1..5: B3, F2, B5 (empty), B3 on ANALOG, B3 */
             up_rec_t *r = &ub.r[k];
-            uint32_t e = k == 3u ? ENGI_DRUM : ENGI_FM6;
+            uint32_t e = k == 3u ? 0u : ENGI_FM6;
             r->used = UP_USED; r->ver = UP_VER; r->engine = (uint8_t)e; r->np = P_COUNT;
             r->name[0] = (char)('A' + k);
             for (uint32_t i = 0; i < P_COUNT; i++) up_set_value(r, i, param_desc_of(e, i)->def);

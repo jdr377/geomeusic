@@ -2,8 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The firmware editor handler, USB framing and UART recovery against RAM flash.
  * Build with the generated tables and the same flags as hostsim.c. */
-static unsigned char host_samples[3][0x14000];
-#define SMP_USER_XIP(k) host_samples[k]
+static unsigned char host_samples[3][0x14000];   /* (was the sample slots' RAM; kept as scratch) */
 #define FELUCCA_OTA 1
 #define FELUCCA_FLASH 0
 #define FELUCCA_VERSION "TEST"
@@ -42,7 +41,6 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "../firmware/src/gfx.c"
 #include "../firmware/src/panel.c"
 #include "../firmware/src/ui.c"
-#include "../firmware/src/menu_items.c"
 static void panel_setup(void) {}
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
@@ -50,7 +48,6 @@ static void panel_setup(void) {}
 static uint32_t flash_ok = 1;
 static void audio_silence(void) {}
 static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
-static uint8_t *host_flash_ptr(uint32_t off) { return &host_samples[0][0] + off - SMP_USER_BASE; }
 static int fl_erase4k(uint32_t off, uint32_t *took)
 {
     memset(host_flash_ptr(off), 0xFF, 4096); *took = 0; host_erases++; return 0;
@@ -78,7 +75,7 @@ static void reset(void)
     memset(&ed_w, 0, sizeof ed_w); memset(&ui, 0, sizeof ui);
     memset(&favorites, 0, sizeof favorites); memset(&settings, 0, sizeof settings); settings_init();
     memset(proj_slot, 0, sizeof proj_slot); memset(up_bank, 0, sizeof up_bank);
-    memset(&um, 0, sizeof um); memset(usr_nz, 0, sizeof usr_nz);
+    memset(&um, 0, sizeof um);
     host_progress = 1; host_erases = host_writes = host_wire_n = 0;
     transport_req = panic_req = 0; sx_ready = sx_collect = sx_busy = 0;
     so_r = so_w = mi_r = mi_w = 0; midi_in_overflow = 0; usb.config = 1;
@@ -150,7 +147,7 @@ static int preferences(void)
     bad += check("INFO explicitly tags display capabilities after SONG without changing command 33",
         ED_SONG == 33 && ED_UI_STATE == 34 && ED_FAV_SET == 38 &&
         host_wire[n - 31] == CHAIN_ROWS && host_wire[n - 30] == 0x55 &&
-        host_wire[n - 29] == 1 && host_wire[n - 28] == 9 &&
+        host_wire[n - 29] == 1 && host_wire[n - 28] == 0 &&
         host_wire[n - 27] == 0x4d && host_wire[n - 26] == 1 &&
         host_wire[n - 25] == MOTION_MAX && host_wire[n - 24] == 1 &&
         host_wire[n - 23] == 0x42 && host_wire[n - 22] == 1 && host_wire[n - 21] == 3 &&
@@ -158,33 +155,9 @@ static int preferences(void)
         host_wire[n - 17] == 0 &&                        /* (no bank since 1.0.3) */
         host_wire[n - 16] == 0x53 && host_wire[n - 15] == 1 && host_wire[n - 14] == 3 &&
         host_wire[n - 13] == 0x50 && host_wire[n - 12] == 1 && host_wire[n - 11] == 3 &&   /* FM6 v2: no bank, preset patches */
-        host_wire[n - 10] == 0x4E && host_wire[n - 9] == 1 && host_wire[n - 8] == 18 &&   /* MENU settings: 18 items (1.2) */
+        host_wire[n - 10] == 0x4E && host_wire[n - 9] == 1 && host_wire[n - 8] == 0 &&   /* MENU settings: gone, 0 items */
         host_wire[n - 7] == 0x52 && host_wire[n - 6] == 1 && host_wire[n - 5] == 4 &&   /* RATCH */
         host_wire[n - 4] == 0x4C && host_wire[n - 3] == 1 && host_wire[n - 2] == 1);   /* 1.1 parameter locks */
-    request(ED_UI_SET, a, 2);
-    bad += check("UI_SET updates the actual palette and reports RAM-only saving",
-        host_wire[5] == 3 && settings.palette == 7 && T_BG == UI_PALETTES[7].bg);
-    a[1] = NPALETTES; request(ED_UI_SET, a, 2);
-    bad += check("out-of-range palette leaves the display unchanged", host_wire[5] == 1 && settings.palette == 7);
-    a[0] = 1; a[1] = 1; request(ED_UI_SET, a, 2);
-    bad += check("the retired font weight is not supported (rc 2), UI_STATE says 127",
-        host_wire[5] == 2 && host_wire[8] == 9 && host_wire[10] == 127);
-    a[0] = 2; request(ED_UI_SET, a, 2);
-    bad += check("unsupported preference is reported without applying it", host_wire[5] == 2);
-    a[0] = ENGI_DRUM; a[1] = 0; a[2] = 64; a[3] = 1;
-    request(ED_FAV_SET, a, 4);
-    bad += check("FAV_SET marks DRUM as a normal engine", host_wire[5] == 3 && favorite_has(ENGI_DRUM, 0));
-    request(ED_FAV_GET, a, 4);
-    bad += check("FAV_GET reads the bounded favorite range", host_wire[5] == 0 && host_wire[10] == 1);
-    a[0] = NENGINES; a[1] = 31; request(ED_FAV_SET, a, 4);
-    bad += check("empty user slot cannot be starred", host_wire[5] == 1 && !favorite_has(NENGINES, 31));
-    up_store(31, "Saved"); request(ED_FAV_SET, a, 4);
-    bad += check("saved user slot can be starred without changing its sound", host_wire[5] == 3 && favorite_has(NENGINES, 31));
-    a[3] = 32; request(ED_FAV_GET, a, 4);
-    bad += check("favorite range cannot cross the end of user slots", host_wire[5] == 1);
-    request(ED_FAV_SET, a, 3);
-    bad += check("short favorite writes return an error without reading absent bytes", host_wire[5] == 1);
-    bad += check("UI_STATE rejects unexpected request bytes", request(ED_UI_STATE, a, 1) == 0);
     a[0] = 0; request(ED_SONG, a, 1);
     bad += check("SONG still responds through its original command", host_wire_n > 6 && host_wire[4] == 33 && host_wire[5] == 0);
     return bad;
@@ -316,54 +289,6 @@ static int steps(void)
     return bad;
 }
 
-static int samples(void)
-{
-    uint8_t a[640] = {0}, data[257], short_group[] = {0, 0, 4, 0, 1};
-    uint32_t n, i;
-    int bad = 0;
-    smp_user_hdr_t h;
-    reset(); memset(host_samples, 0, sizeof host_samples);
-    for (i = 0; i < sizeof data; i++) data[i] = (uint8_t)(i * 37u);
-    song.playing = 1; host_progress = 0;
-    bad += check("sample erase waits for STOP and refuses a stalled audio ISR",
-                 request(ED_SMP_BEGIN, a, 1) == 8u && host_wire[6] != 0 && !host_erases && song.playing);
-    host_progress = 1;
-    bad += check("sample erase stops transport before touching flash",
-                 request(ED_SMP_BEGIN, a, 1) == 8u && !host_wire[6] && host_erases == 1 && !song.playing);
-    a[0] = 0; a[1] = 0; a[2] = 4; a[3] = 0;
-    n = pack7(data, 257, a + 4) + 4u;
-    bad += check("257 decoded sample bytes are rejected without a truncated write",
-                 request(ED_SMP_WRITE, a, n) == 11u && host_wire[9] == 1 && !host_writes);
-    bad += check("a dangling packed-data mask is rejected",
-                 request(ED_SMP_WRITE, short_group, sizeof short_group) == 11u && host_wire[9] == 1 && !host_writes);
-    n = pack7(data, 256, a + 4) + 4u;
-    transport_req = 1;
-    bad += check("sample writes cancel a pending PLAY before flash access",
-                 request(ED_SMP_WRITE, a, n) == 11u && !host_wire[9] && transport_req != 1u && host_writes == 1);
-    memset(&h, 0, sizeof h); h.magic = SMP_USER_MAGIC; h.version = 1; h.nz = 1;
-    h.data_len = 256; h.crc = st_crc32(data, 256); h.zone[0].n = 512; h.zone[0].le = 511;
-    h.zone[0].rate = 65536; h.zone[0].hi = 127;
-    a[0] = 0; n = pack7((const uint8_t *)&h, sizeof h, a + 1) + 1u;
-    a[n] = 0; a[n + 1u] = 0;
-    bad += check("an oversized sample header is rejected without programming flash",
-                 request(ED_SMP_END, a, n + 2u) == 8u && host_wire[6] == 1 && host_writes == 1);
-    bad += check("complete sample header and CRC publish a valid slot",
-                 request(ED_SMP_END, a, n) == 8u && !host_wire[6] && usr_nz[0] == 1 && host_writes == 2);
-    bad += check("repeated END of the same published header does not rewrite live zones",
-                 request(ED_SMP_END, a, n) == 8u && !host_wire[6] && host_writes == 2);
-    h.zone[0].rate = 131072;
-    n = pack7((const uint8_t *)&h, sizeof h, a + 1) + 1u;
-    bad += check("END cannot change published sample zones without BEGIN",
-                 request(ED_SMP_END, a, n) == 8u && host_wire[6] == 2 && host_writes == 2 &&
-                 usr_zone[0][0].rate == 65536u);
-    song.playing = 1; host_progress = 0; a[0] = 0; a[1] = 0;
-    bad += check("user-preset STORE does not mutate RAM when audio cannot stop",
-                 request(ED_UP_STORE, a, 2) == 8u && host_wire[6] == 2 && !up_used(0));
-    bad += check("user-preset ERASE reports failure when audio cannot stop",
-                 request(ED_UP_ERASE, a, 1) == 8u && host_wire[6] == 2);
-    return bad;
-}
-
 static int song_protocol(void)
 {
     uint8_t a[] = {1, 1, 0, 2};
@@ -492,14 +417,14 @@ static int fm6_patches(void)
     a[0] = ED_FM6_USER; a[1] = 5;
     request(ED_FM6_GET, a, 2);
     bad += check("  .. a rename keeps it", host_wire[7] == 0 && !memcmp(host_wire + 8 + 118, "EDITOR    ", 10));
-    trk[0].eng_req = ENGI_DRUM;
+    trk[0].eng_req = 0;                      /* ANALOG: not an FM6 sound */
     song.sel = 0;
     up_store(6, "KIT");
     a[0] = ED_FM6_USER; a[1] = 6; memcpy(a + 2, pk, FM6_PACKED);
     request(ED_FM6_GET, a, 2);
     i = host_wire[7];
     request(ED_FM6_PUT, a, sizeof a);
-    bad += check("a DRUM user preset has no patch: GET rc 2, PUT rc 1", i == 2u && host_wire[7] == 1u);
+    bad += check("an ANALOG user preset has no patch: GET rc 2, PUT rc 1", i == 2u && host_wire[7] == 1u);
     a[1] = 9;                                            /* an empty slot */
     request(ED_FM6_PUT, a, sizeof a);
     i = host_wire[7];
@@ -510,7 +435,7 @@ static int fm6_patches(void)
     a[1] = 5;
     request(ED_FM6_GET, a, 2);
     bad += check("an erased preset's patch is gone (GET rc 2)", host_wire[7] == 2u);
-    a[0] = ED_FM6_TRACK; a[1] = 4;
+    a[0] = ED_FM6_TRACK; a[1] = 5;   /* past the last part (5 are there now) */
     request(ED_FM6_PUT, a, sizeof a);
     i = host_wire[7];
     request(ED_FM6_PUT, a, 20);
@@ -626,7 +551,7 @@ static int live_sync(void)
     bad += check("PRESET of other engines: no push at all", !other && ed_w.eng == ed_eng(TSEL));
     a[0] = 1; a[1] = G_ENGSEL; a[2] = (8192 + 5) & 127; a[3] = (8192 + 5) >> 7;
     request(ED_SET, a, 4);
-    bad += check("SET of G_ENGSEL: no RELOAD", ed_eng(TSEL) == 5u && !sync_pass());
+    bad += check("SET of G_ENGSEL: no RELOAD, clamped to FM6", ed_eng(TSEL) == ENGI_FM6 && !sync_pass());
     sync_reload = 1;                                     /* a load on the device, not pushed yet */
     a[0] = 0; a[1] = 1;
     request(ED_PRESET, a, 2);
@@ -724,264 +649,11 @@ static int usb_burst(void)
     return bad;
 }
 
-/* ---- MENU_DESC / MENU_SET (72, 73): the menu's settings over the editor ---- */
-typedef struct { uint32_t index, id, kind, nnames, tab, rest; int32_t value, min, max; char name[16], names[12][12], tabname[16]; } menu_item_t;
-static uint32_t menu_desc(uint32_t index, menu_item_t *it)   /* the reply's payload length; it parsed */
-{
-    uint8_t a[1] = {(uint8_t)index};
-    uint32_t n = request(ED_MENU_DESC, a, 1), p = 14, k;
-    memset(it, 0, sizeof *it);
-    if (n < 8u || host_wire[4] != ED_MENU_DESC || host_wire[n - 1] != 0xF7) return 0;
-    it->index = host_wire[5]; it->id = host_wire[6];
-    if (n < 15u) return n - 6u;
-    it->kind = host_wire[7];
-    it->value = ed_rv(host_wire + 8); it->min = ed_rv(host_wire + 10); it->max = ed_rv(host_wire + 12);
-    for (k = 0; p < n - 1u && host_wire[p] && k < 15u; ) it->name[k++] = (char)host_wire[p++];
-    p++;
-    while (p < n - 1u && it->nnames < 12u && (int32_t)it->nnames < it->max - it->min + 1) {   /* (kind 0: max - min + 1) */
-        for (k = 0; p < n - 1u && host_wire[p] && k < 11u; ) it->names[it->nnames][k++] = (char)host_wire[p++];
-        p++; it->nnames++;
-    }
-    it->tab = 127;                                          /* 1.0.5: then the row's tab, index and name */
-    if (p < n - 1u) {
-        it->tab = host_wire[p++];
-        for (k = 0; p < n - 1u && host_wire[p] && k < 15u; ) it->tabname[k++] = (char)host_wire[p++];
-        p++;
-    }
-    it->rest = p < n - 1u ? n - 1u - p : 0u;                /* (bytes left over: none) */
-    return n - 6u;
-}
-static uint32_t menu_set(uint32_t id, int32_t v)            /* -> rc; host_wire[6], [7..8]: id, value */
-{
-    uint8_t a[3] = {(uint8_t)id, (uint8_t)((v + 8192) & 127), (uint8_t)(((v + 8192) >> 7) & 127)};
-    uint32_t n = request(ED_MENU_SET, a, 3);
-    return n == 10u && host_wire[4] == ED_MENU_SET ? host_wire[5] : 99u;
-}
-static int menu_protocol(void)
-{
-    static const char *const WANT[18][2] = {
-        {"COLOR", 0}, {"STYLE", "FLAT,LINE"}, {"LARGE", "OFF,ON"}, {"ANIM", "ON,OFF"}, {"LEDS", "OFF,DIM LO,DIM HI,INV"},
-        {"HOLD", "0.3 s,0.4 s,0.5 s,0.6 s"}, {"KNOB ACCEL", "OFF,ON"}, {"FX LATCH", "OFF,ON"}, {"BPM LOCK", "OFF,ON"},
-        {"SPEAKER EQ", "FLAT,LOWCUT,BASS+"}, {"USB LEVEL", "MASTER,FIXED"}, {"USB SERIAL", "ON,OFF"},
-        {"CLICK", "OFF,REC,ON"}, {"CLICK LEVEL", "LOW,MID,HIGH"}, {"COUNT-IN", "OFF,1 BAR,2 BARS"},   /* (1.1: appended) */
-        {"RESTORE LAST", "ON,OFF"}, {"SCALE LEDS", "OFF,ON"},                                        /* (1.2) */
-        {"SCREEN OFF", "NEVER,5 MIN,15 MIN,30 MIN,60 MIN"}};
-    static const int32_t DEF[18] = {-1, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3};   /* (COLOR: the default palette) */
-    static const uint8_t TAB[18] = {0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 2, 2, 2, 3, 1, 0};      /* DISPLAY CONTROL AUDIO SYSTEM */
-    static const char *const TABN[4] = {"DISPLAY", "CONTROL", "AUDIO", "SYSTEM"};
-    int bad = 0, ok = 1;
-    uint32_t i, k, n;
-    menu_item_t it;
-    char joined[96];
-    const char *json = getenv("MENU_JSON");
-    FILE *jf = json ? fopen(json, "w") : 0;
-    reset();
-    if (jf) fprintf(jf, "[");
-    for (i = 0; i < 18u; i++) {
-        n = menu_desc(i, &it);
-        joined[0] = 0;
-        for (k = 0; k < it.nnames; k++) { if (k) strcat(joined, ","); strcat(joined, it.names[k]); }
-        ok &= n > 10u && it.index == i && it.id == i && it.kind == 0 && it.min == 0 &&
-              it.max + 1 == (int32_t)it.nnames && !strcmp(it.name, WANT[i][0]) &&
-              (WANT[i][1] ? !strcmp(joined, WANT[i][1]) : it.nnames == NPALETTES) &&
-              it.value == (DEF[i] < 0 ? (int32_t)settings.palette : DEF[i]) &&
-              it.tab == TAB[i] && !strcmp(it.tabname, TABN[TAB[i]]) && !it.rest;
-        if (i == 0)
-            for (k = 0; k < NPALETTES; k++) ok &= !strcmp(it.names[k], UI_PALETTES[k].name);
-        if (!ok) { printf("  MENU_DESC %u: %s [%s] value %d max %d tab %u %s\n", i, it.name, joined, it.value, it.max, it.tab, it.tabname); break; }
-        if (jf) {
-            fprintf(jf, "%s\n {\"id\":%u,\"kind\":%u,\"min\":%d,\"max\":%d,\"value\":%d,\"name\":\"%s\",\"names\":[", i ? "," : "",
-                    it.id, it.kind, it.min, it.max, it.value, it.name);
-            for (k = 0; k < it.nnames; k++) fprintf(jf, "%s\"%s\"", k ? "," : "", it.names[k]);
-            fprintf(jf, "],\"tab\":%u,\"tabName\":\"%s\"}", it.tab, it.tabname);
-        }
-    }
-    if (jf) { fprintf(jf, "]\n"); fclose(jf); }
-    bad += check("MENU_DESC: 18 items (1.0.4's 12 in the menu's order, then 1.1's CLICK, CLICK LEVEL, COUNT-IN, 1.2's RESTORE LAST, SCALE LEDS, SCREEN OFF), ids 0..17, names, defaults", ok);
-    bad += check("MENU_DESC (1.0.5): after the names each item's tab, index and name (DISPLAY CONTROL AUDIO SYSTEM)", ok);
-    {   /* an older editor reads the names and stops: the tab is past them, nothing it reads moved */
-        uint32_t m = menu_desc(4, &it), p = 14, q;
-        for (q = 0; q < 1u + it.nnames; q++) { while (host_wire[p]) p++; p++; }   /* name, the names */
-        ok = m > 10u && host_wire[p] == 0 && !strcmp((const char *)host_wire + p + 1, "DISPLAY") &&
-             p + 1u + 8u == m + 6u - 1u;
-        bad += check("MENU_DESC: the tab comes after every byte of the 1.0.4 reply (older editors ignore it)", ok);
-    }
-    ok = 1;
-    for (i = 0; i < 18u; i++) {
-        menu_desc(i, &it);
-        ok &= strcmp(it.name, "CALIBRATION") && strcmp(it.name, "ABOUT");
-    }
-    n = menu_desc(18, &it);
-    ok &= n == 2u && it.index == 18 && it.id == 127;
-    n = menu_desc(127, &it);
-    bad += check("MENU_DESC: no CALIBRATION / ABOUT; an index past the list answers index, 127 (no item)",
-                 ok && n == 2u && it.index == 127 && it.id == 127);
-    {
-        uint8_t a[3] = {0, 0, 0};
-        ok = request(ED_MENU_DESC, a, 0) == 0 && request(ED_MENU_DESC, a, 2) == 0 && request(ED_MENU_SET, a, 2) == 0 &&
-             request(ED_MENU_SET, a, 1) == 0;
-        bad += check("MENU_DESC / MENU_SET with the wrong length: no reply", ok);
-    }
-
-    /* MENU_SET: each setting, applied as the menu applies it; RAM only here (no flash: rc 3) */
-    reset();
-    ui.force = 0;
-    ok = menu_set(0, 2) == 3 && host_wire[6] == 0 && ed_rv(host_wire + 7) == 2 && settings.palette == 2u &&
-         T_BG == UI_PALETTES[2].bg && ui.force;
-    ok &= menu_set(1, 1) == 3 && ui_style == ST_LINE;
-    ok &= menu_set(2, 1) == 3 && (ui_prefs & PREF_LARGE);
-    ok &= menu_set(3, 1) == 3 && (ui_prefs & PREF_ANIM_OFF);
-    ok &= menu_set(4, 0) == 3 && settings_leds == LEDS_OFF && menu_set(4, 1) == 3 && settings_leds == LEDS_DIM_LO;
-    ok &= menu_set(5, 3) == 3 && settings_hold == 3u;
-    ok &= menu_set(6, 1) == 3 && (ui_prefs & PREF_ACCEL);
-    ok &= menu_set(7, 1) == 3 && (ui_prefs & PREF_LATCH);
-    ok &= menu_set(8, 1) == 3 && (ui_prefs & PREF_BPM_LOCK);
-    ok &= menu_set(9, 2) == 3 && settings.lowcut == 2u && fx_lowcut == 2u;
-    ok &= menu_set(10, 1) == 3 && (ui_prefs & PREF_USB_FIXED) && fx_usb_fixed;
-    ok &= menu_set(12, 1) == 3 && click_mode == CLICK_REC && menu_set(12, 2) == 3 && click_mode == CLICK_ON;
-    ok &= menu_set(13, 0) == 3 && click_lvl == 0u;
-    ok &= menu_set(14, 2) == 3 && cin_bars == 2u;
-    ok &= menu_set(15, 1) == 3 && (ui_prefs & PREF_RESTORE_OFF);
-    ok &= menu_set(16, 1) == 3 && (ui_rec_prefs & 0x40u) && click_mode == CLICK_ON && cin_bars == 2u;   /* (its own bit) */
-    ok &= menu_set(17, 0) == 3 && scr_get() == 0u && menu_set(17, 9) == 3 && scr_get() == 4u &&   /* (clamped) */
-          menu_set(17, 2) == 3 && scr_get() == 2u && ui_scr == 1u;
-    for (i = 0; i < 18u; i++) {                         /* MENU_DESC reads them back */
-        static const int32_t SET[18] = {2, 1, 1, 1, 1, 3, 1, 1, 1, 2, 1, 0, 2, 0, 2, 1, 1, 2};
-        menu_desc(i, &it);
-        ok &= it.value == SET[i];
-    }
-    bad += check("MENU_SET: every setting applied as the menu does (palette, EQ, USB LEVEL, CLICK, COUNT-IN at once, RESTORE LAST, SCALE LEDS, SCREEN OFF), read back", ok);
-    ok = menu_set(3, 0) == 3 && !(ui_prefs & PREF_ANIM_OFF) && (ui_prefs & PREF_LARGE) && menu_set(10, 0) == 3 &&
-         !fx_usb_fixed && menu_set(1, 0) == 3 && ui_style == ST_FLAT;
-    bad += check("MENU_SET: a flag back to its default leaves the other flags", ok);
-
-    /* clamping: the reply carries the device's value */
-    ok = menu_set(0, 50) == 3 && ed_rv(host_wire + 7) == (int32_t)NPALETTES - 1 && settings.palette == NPALETTES - 1u;
-    ok &= menu_set(0, -5) == 3 && ed_rv(host_wire + 7) == 0 && settings.palette == 0u;
-    ok &= menu_set(4, 99) == 3 && ed_rv(host_wire + 7) == 3 && settings_leds == LEDS_INV;
-    ok &= menu_set(5, 8191) == 3 && ed_rv(host_wire + 7) == 3 && settings_hold == 3u;
-    ok &= menu_set(2, 7) == 3 && ed_rv(host_wire + 7) == 1 && (ui_prefs & PREF_LARGE);
-    ok &= menu_set(14, 9) == 3 && ed_rv(host_wire + 7) == 2 && cin_bars == 2u;
-    ok &= menu_set(12, -1) == 3 && ed_rv(host_wire + 7) == 0 && click_mode == CLICK_OFF;
-    bad += check("MENU_SET: out-of-range values clamped, the reply says the value the device took", ok);
-
-    /* an id nobody has */
-    {
-        static uint8_t fav0[sizeof favorites], set0[sizeof settings];
-        uint8_t hold0 = settings_hold, leds0 = settings_leds;
-        memcpy(fav0, &favorites, sizeof favorites); memcpy(set0, &settings, sizeof settings);
-        ok = menu_set(18, 1) == 1 && host_wire[6] == 18 && ed_rv(host_wire + 7) == 1;
-        ok &= menu_set(126, -3) == 1 && host_wire[6] == 126 && ed_rv(host_wire + 7) == -3;
-        ok &= menu_set(127, 0) == 1 && host_wire[6] == 127;
-        ok &= !memcmp(fav0, &favorites, sizeof favorites) && !memcmp(set0, &settings, sizeof settings) &&
-              hold0 == settings_hold && leds0 == settings_leds;
-        bad += check("MENU_SET: an unknown id answers rc 1, id and value echoed, nothing changed", ok);
-    }
-
-    /* the MENU page shown: the editor's change redraws it */
-    ui.menu = 1; ui.force = 0;
-    menu_set(7, 0);
-    bad += check("MENU_SET while the MENU page is shown: the page redraws (ui.force)", ui.force && ui.menu == 1);
-    ui.menu = 0;
-
-    /* USB SERIAL: the reply first, the re-enumeration 200 ms later (usb_serial_apply, called every frame). (usb.up
-     * stays 0 here: the host has no USB registers; usb.config 0 = the device off the bus, enumerated afresh) */
-    {
-        uint32_t t0;
-        reset();
-        usb_cdc_on = 1;
-        usb_serial_apply();
-        ok = usb_cdc_on && usb.config;
-        ok &= menu_set(11, 1) == 3 && host_wire[6] == 11 && ed_rv(host_wire + 7) == 1 && (ui_prefs & PREF_SERIAL_OFF);
-        t0 = fm1_ms;
-        usb_serial_apply();
-        ok &= usb_cdc_on && usb.config;                 /* the reply has left; USB as it was */
-        fm1_ms = t0 + 150u; usb_serial_apply();
-        ok &= usb_cdc_on && usb.config;
-        fm1_ms = t0 + 201u; usb_serial_apply();
-        ok &= !usb_cdc_on && !usb.config;               /* off the bus: usb_retry attaches again without the console */
-        bad += check("MENU_SET USB SERIAL OFF: reply first, applied ~200 ms later (the device re-enumerates)", ok);
-        usb.config = 1;
-        ok = menu_set(11, 0) == 3 && !(ui_prefs & PREF_SERIAL_OFF);
-        t0 = fm1_ms;
-        ui.menu = 1;                                    /* the MENU shown: applied when it closes, as the menu's own */
-        fm1_ms = t0 + 500u;                             /* (ui_input calls usb_serial_apply only with the menu closed) */
-        ok &= !usb_cdc_on && usb.config;
-        ui.menu = 0; usb_serial_apply();
-        ok &= usb_cdc_on && !usb.config;
-        usb.config = 1;
-        ok &= menu_set(11, 0) == 3;                     /* unchanged: no re-enumeration */
-        fm1_ms += 300u; usb_serial_apply();
-        ok &= usb_cdc_on && usb.config;
-        bad += check("MENU_SET USB SERIAL ON: applied later (with the MENU open: when it closes); unchanged: no drop", ok);
-    }
-    reset();
-    return bad;
-}
-
-/* DRUM KIT 1..3 (HAND CYM H+CYM until 1.0.4, retired): DESC names them as the kit they play (66 10 77), a SET of
- * one lands on that kit (the reply says so), a user preset sent with one loads as that kit */
-static int drum_kit_retired(void)
-{
-    static const uint8_t MAP[4] = {0, 6, 5, 8};
-    static uint8_t a[16 + 2u * P_COUNT + 32u];
-    int16_t got[P_COUNT];
-    uint32_t r, i, k = 0, ok = 1;
-    int bad = 0;
-    reset();
-    a[0] = 1; a[1] = G_ENGSEL; a[2] = (8192 + ENGI_DRUM) & 127; a[3] = (8192 + ENGI_DRUM) >> 7;
-    request(ED_SET, a, 4);
-    a[0] = 0; a[1] = P_E0;
-    request(ED_DESC, a, 2);
-    {   /* scope, id, fmt, min, max, def (v14 each), "KIT", "", then the 9 names */
-        const char *n = (const char *)host_wire + 5 + 3 + 6;
-        static const char *const WANT[9] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77"};
-        n += strlen(n) + 1; n += strlen(n) + 1;
-        for (i = 0; i < 9u; i++, n += strlen(n) + 1)
-            ok &= !strcmp(n, WANT[i]);
-    }
-    bad += check("DESC of DRUM KIT: STD 66 10 77 80 10 66 55 77 (1..3 as the kits they play)", ok);
-    for (r = 1, ok = ed_eng(TSEL) == ENGI_DRUM; r < 4u; r++) {
-        uint32_t u = r + 8192u;
-        a[0] = 0; a[1] = P_E0; a[2] = u & 127u; a[3] = u >> 7;
-        request(ED_SET, a, 4);
-        ok &= TSEL->p[P_E0] == MAP[r] && (int32_t)(host_wire[7] | host_wire[8] << 7) - 8192 == MAP[r];
-    }
-    bad += check("SET of DRUM KIT 1..3 lands on 66 10 77 (and replies it)", ok);
-    a[k++] = 5; a[k++] = ENGI_DRUM;                        /* slot U06, DRUM, KIT 3 (H+CYM) */
-    memcpy(a + k, "OLDKIT", 6); k += 6; a[k++] = 0;
-    for (i = 0; i < P_COUNT; i++) {
-        uint32_t u = (uint32_t)((i == P_E0 ? 3 : param_desc_of(ENGI_DRUM, i)->def) + 8192);
-        a[k++] = u & 127u; a[k++] = (u >> 7) & 127u;
-    }
-    for (i = 0; i < 16u; i++) { a[k++] = 0; a[k++] = 0; }
-    request(ED_UP_PUT, a, k);
-    up_values(up_rec(5), got);
-    bad += check("a user preset of DRUM KIT 3 (H+CYM) loads as 77", up_used(5) && got[P_E0] == 8);
-    {   /* a project whose DRUM tracks hold KIT 0..3: loaded (and bounded, as from flash) as STD 66 10 77 */
-        static project_t p;
-        for (r = 0; r < NTRK; r++) {
-            set_engine_of(&trk[r], ENGI_DRUM); apply_preset_to(&trk[r], 0);
-            trk[r].engine = trk[r].eng_req;
-        }
-        project_capture(&p);
-        for (r = 0; r < NTRK; r++) p.t[r].p[P_E0] = (int16_t)r;
-        p.sum = proj_sum(&p);
-        ok = !project_restore_runtime(&p);
-        for (r = 0; r < NTRK; r++) ok &= trk[r].p[P_E0] == MAP[r];
-        for (r = 0; r < NTRK; r++) p.t[r].p[P_E0] = (int16_t)r;
-        proj_bound(&p);
-        for (r = 0; r < NTRK; r++) ok &= p.t[r].p[P_E0] == MAP[r];
-        bad += check("a project of DRUM KIT 1..3 loads as 66 10 77 (STD stays)", ok);
-    }
-    return bad;
-}
-
-#ifndef EDITOR_TEST_NO_MAIN                              /* (robust_test.c, fuzz_*.c: this file is their base) */
+#ifndef EDITOR_TEST_NO_MAIN
 int main(void)
 {
-    int bad = preferences() + motion_locks() + framing() + uart_recovery() + steps() + samples() + song_protocol() + malformed_saves() +
-              fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst() + menu_protocol() + drum_kit_retired();
+    int bad = preferences() + motion_locks() + framing() + uart_recovery() + steps() + song_protocol() + malformed_saves() +
+              fm6_patches() + user_preset_roundtrip() + live_sync() + usb_burst();
     printf("%s\n", bad ? "EDITOR TEST FAILED" : "editor test passed");
     return bad != 0;
 }

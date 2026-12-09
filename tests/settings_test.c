@@ -6,9 +6,7 @@
 #define __attribute__(x)
 #define NENGINES 9u
 #define UP_SLOTS 32u
-#define ENGI_SAMPLE 4u                           /* (core.h: SAMPLE, DRUM, the retired PERC set) */
-#define ENGI_DRUM 10u
-#define SMP_SET_PERC 4u
+#define ENGI_FM6 1u
 static uint8_t fx_lowcut;
 static void fm1_led_key(unsigned k, int on) { (void)k; (void)on; }
 static int fm1_enc_take(unsigned k) { (void)k; return 0; }
@@ -54,22 +52,22 @@ int main(void)
         p = original; assert(settings_import(&p, sizeof p) == 1); settings_init();
     }
 #ifdef FELUCCA_FAVORITES
-    assert(favorite_has(8, 0) && favorite_has(NENGINES, 31) && favorites.filter);
-    {   /* SAMPLE's PERC starred (preset 4, retired): DRUM's kit (preset 0) instead; SAMPLE's others kept; twice the same */
+    assert(!favorite_has(8, 0) && favorite_has(NENGINES, 31) && favorites.filter);   /* row 8 (a dropped engine) cleared on import */
+    {   /* the old FM6 row (12) merges into FM6's row (1); a dropped engine's row (8) clears; twice the same */
         persist_t q = original;
-        q.favorites.factory[ENGI_SAMPLE][0] = 1u << SMP_SET_PERC | 1u << 2;
-        assert(settings_import(&q, sizeof q) == 1 && favorites.factory[ENGI_SAMPLE][0] == 1u << 2 &&
-               favorites.factory[ENGI_DRUM][0] == 1u);
+        q.favorites.factory[12][0] = 1u << 1;
+        q.favorites.factory[8][0] = 1u;
+        assert(settings_import(&q, sizeof q) == 1 && favorites.factory[ENGI_FM6][0] == 1u << 1 &&
+               favorites.factory[12][0] == 0 && favorites.factory[8][0] == 0);
         settings_export(&q);
-        assert(settings_import(&q, sizeof q) == 1 && favorites.factory[ENGI_SAMPLE][0] == 1u << 2 &&
-               favorites.factory[ENGI_DRUM][0] == 1u);
+        assert(settings_import(&q, sizeof q) == 1 && favorites.factory[ENGI_FM6][0] == 1u << 1);
         p = original; assert(settings_import(&p, sizeof p) == 1);
     }
 #endif
     settings.lowcut = 0;
     settings_export(&p);
     assert(!p.lowcut && p.bold == 1 && p.favorites.user == (1u << 31));   /* bold: kept as saved */
-    assert(p.favorites.factory[8][0] == 1 && p.favorites.filter == 1);
+    assert(p.favorites.factory[8][0] == 0 && p.favorites.filter == 1);   /* the dropped row cleared on import */
     assert(p.panel.enc[0] == 3); /* saving one feature preserves the other */
     p = original; p.magic = 0x50455233u;
     assert(settings_import(&p, sizeof p - sizeof p.favorites) == 2);

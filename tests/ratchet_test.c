@@ -13,8 +13,7 @@
  *              out of one.
  * The editor protocol (STEP_SET / TRACK_STEP, INFO 52 01 04) is in tests/editor_test.c. Built and run by
  * tests/run_tests.sh. */
-#define UI_TEST_NO_MAIN 1
-#include "ui_test.c"
+#include "uistub.c"
 
 /* track 1 alone, a one-step loop: step 0 NOTE 60 (flags), RATCH hits, GATE 64, no swing; the transport started */
 static track_t *one_step(uint32_t hits, uint32_t flags)
@@ -90,21 +89,6 @@ static int play(void)
     seq_start();
     run(t, step_len(t, 0) / CTL + step_len(t, 1) / CTL - 1u, 0, 0, 0);
     bad += check("  nor ties out: a TIE after a ratcheted step holds nothing", !t->seq_n);
-
-    t = one_step(4, 0);                               /* the DRUM grid: hits of BD (accented) and CH */
-    set_engine_of(t, ENGI_DRUM);
-    t->engine = t->eng_req;
-    t->step[0] = (step_t){{0}, 0, ST_NOTE, 0, 100, 1u << DV_KICK | 1u << DV_HATC, 1u << DV_KICK};
-    step_set_ratchet(&t->step[0], 3);
-    seq_start();
-    n = run(t, passes(t, 1), 0, 0, 0);
-    ok = 0;
-    for (h = 0; h < NVOICE; h++)
-        ok |= t->v[h].note == DRUM_LANE_NOTE[DV_KICK] && t->v[h].vel == 127u;
-    bad += check("  DRUM grid: BD + CH at x3, 6 hits, BD accented", n == 6u && ok);
-    step_set_chance(&t->step[0], 0);
-    seq_start();
-    bad += check("  chance 0: no part plays", run(t, passes(t, 2), 0, 0, 0) == 0u);
 
     t = one_step(4, 0);                               /* chance: one roll for all four parts */
     step_set_chance(&t->step[0], 50);
@@ -254,113 +238,12 @@ static int presets(void)
     memset(&r, 0, sizeof r);
     bad += check("  UP_PUT keeps a pattern's ratchet", !up_parse(a, n, &r, &slot) && r.flags[2] == 2u << SF_RATCH_SH &&
                  r.flags[5] == (SF_ACCENT | 3u << SF_RATCH_SH));
-    set_engine_of(t, ENGI_DRUM);                     /* a drum grid record: no room, x1 */
-    t->engine = t->eng_req;
-    track_defaults_steps(t);
-    t->step[0] = (step_t){{0}, 0, ST_NOTE, 0, 100, 1u << DV_KICK};
-    step_set_ratchet(&t->step[0], 2);
-    up_store(4, "GRID");
-    up_pat_load(t, 4);
-    bad += check("  a DRUM grid record loads its hits x1", up_grid(up_rec(4)) && t->step[0].hit == 1u << DV_KICK &&
-                 step_ratchet(&t->step[0]) == 1u);
-    return bad;
-}
-
-/* pixels of colour c in card slot k (the cards' row) */
-static uint32_t card_px(uint32_t k, uint16_t c)
-{
-    uint32_t n = 0;
-    int32_t x, y;
-    for (y = Y_LABEL; y < Y_LABEL + CARD_H; y++)
-        for (x = CARD_X(k); x < CARD_X(k) + CARD_W; x++)
-            n += swap16(host_screen[y * 240 + x]) == c;
-    return n;
-}
-/* the slide line's pixels (TEXT) in the gap after step column i of the piano roll, between rows lo and hi */
-static uint32_t pr_slide_px(uint32_t i, int32_t lo, int32_t hi)
-{
-    uint32_t n = 0;
-    int32_t x, y, x0 = PR_X0 + (int32_t)i * PR_CW;
-    for (y = Y_GRAPH + pr_row_y(hi); y <= Y_GRAPH + pr_row_y(lo) + PR_RH; y++)
-        for (x = x0 + 11; x <= x0 + 13; x += 2)          /* (x0 + 12 the step line, x0 + 14 the next bars) */
-            n += swap16(host_screen[y * 240 + x]) == T_TEXT;
-    return n;
-}
-
-static int screens(void)
-{
-    int bad = 0, ok;
-    track_t *t;
-    uint32_t x, y;
-    ui_power_on();
-    t = TSEL;
-    go_page(GR_CHANCE);
-    ui.cursor = 0;
-    turn(EN_K3, 2);
-    ok = step_ratchet(&t->step[0]) == 3u && step_ratchet(&t->step[1]) == 1u;
-    turn(EN_K3, 100);
-    ok &= step_ratchet(&t->step[0]) == 4u;
-    turn(EN_K3, -100);
-    bad += check("SEQ > CHANCE KNOB 3: RATCH of the cursor step, x1..x4", ok && step_ratchet(&t->step[0]) == 1u &&
-                 step_chance(&t->step[0]) == 100u);
-    {                                                /* RATCH dimmed where it does nothing: REST, TIE, empty */
-        uint32_t dim[4], thm[4], k;
-        static const step_t kind[4] = {
-            {{60}, 1, ST_NOTE, 0, 100}, {{0}, 0, ST_REST, 0, 0}, {{0}, 0, ST_TIE, 0, 0}, {{0}, 0, ST_NOTE, 0, 0}};
-        for (k = 0; k < 4u; k++) {
-            t->step[0] = kind[k];
-            step_set_ratchet(&t->step[0], 2);
-            memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-            dim[k] = card_px(2, T_DIM); thm[k] = card_px(2, T_THEME);
-        }
-        t->step[0] = kind[3]; t->step[0].hit = 1u;   /* a NOTE step of lane hits only: it plays */
-        step_set_ratchet(&t->step[0], 2);
-        memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-        ok = card_px(2, T_DIM) == dim[0] && card_px(2, T_THEME) == thm[0];
-        for (k = 1; k < 4u; k++)
-            ok &= dim[k] > dim[0] && thm[k] < thm[0];
-        bad += check("  RATCH shows dimmed on a REST, a TIE or an empty step (a note or a hit: not)", ok);
-        t->step[0] = (step_t){{0}, 0, ST_REST, 0, 0};
-    }
-    ui_power_on();                                   /* the piano roll: x2 in two bars, the middle column empty */
-    t = TSEL;
-    track_defaults_steps(t);
-    t->p[P_SLEN] = 16;
-    t->step[1] = (step_t){{60}, 1, ST_NOTE, 0, 100};
-    t->step[3] = t->step[1];
-    step_set_ratchet(&t->step[1], 2);
-    go_page(GR_ROLL); ui.cursor = 8; ui.bank = 0;
-    memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-    y = Y_GRAPH + (uint32_t)pr_row_y(60) + 2u;
-    x = PR_X0 + 1u * PR_CW;
-    ok = pr_is_bar(x + 3u, y) && pr_is_bar(x + 9u, y) && !pr_is_bar(x + 6u, y);
-    x = PR_X0 + 3u * PR_CW;
-    bad += check("  the piano roll draws an x2 step in two parts (x1 whole)", ok && pr_is_bar(x + 6u, y));
-    t->step[4] = (step_t){{64}, 1, ST_NOTE, 0, 100};   /* SLIDE into a note: the line, but not from x2 */
-    t->step[3].flags = SF_SLIDE;
-    t->step[1].flags |= SF_SLIDE;                     /* (x2 kept) */
-    t->step[2] = t->step[4];
-    memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-    bad += check("  a slide line from an x1 SLIDE step, none from an x2 one", pr_slide_px(3, 60, 64) > 0u &&
-                 pr_slide_px(1, 60, 64) == 0u);
-    t->step[1].flags &= (uint8_t)~SF_SLIDE; t->step[3].flags = 0;
-    t->step[2] = t->step[4] = (step_t){{0}, 0, ST_REST, 0, 0};
-    set_engine_of(t, ENGI_DRUM);                     /* the grid: x3 in three bars */
-    t->engine = t->eng_req;
-    t->step[1] = (step_t){{0}, 0, ST_NOTE, 0, 100, 1u};
-    step_set_ratchet(&t->step[1], 3);
-    ui.lane = 1;
-    memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-    y = Y_GRAPH + 6u + 4u + 6u;                      /* lane 0's hits: y 12 .. 21 of the panel */
-    x = 40u + 12u;
-    bad += check("  the DRUM grid draws an x3 hit in three parts", pr_is_bar(x, y) && !pr_is_bar(x + 2u, y) &&
-                 pr_is_bar(x + 3u, y) && !pr_is_bar(x + 5u, y) && pr_is_bar(x + 6u, y));
     return bad;
 }
 
 int main(void)
 {
-    int bad = play() + projects() + presets() + screens();
+    int bad = play() + projects() + presets();
     printf("%s\n", bad ? "RATCHET TEST FAILED" : "ratchet tests passed");
     return bad != 0;
 }

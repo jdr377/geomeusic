@@ -84,13 +84,12 @@ int main(void)
     }
     n = put_frame(a, 32, 0, "X", 0);
     bad += check("UP_PUT slot 32 -> args", up_parse(a, n, &r, &slot) == 1);
-    n = put_frame(a, 0, NENGINES, "X", 0);
+    n = put_frame(a, 0, ENG_OLD_MAX + 1u, "X", 0);
     bad += check("UP_PUT bad engine -> args", up_parse(a, n, &r, &slot) == 1);
-    n = put_frame(a, 3, ENGI_DIGITAL, "OLD FM", 0);   /* (DIGITAL, retired: a record keeps it, its load converts) */
-    bad += check("UP_PUT engine 1 (DIGITAL): kept as it is", up_parse(a, n, &r, &slot) == 0 && slot == 3u &&
-                                                        r.engine == ENGI_DIGITAL && up_valid(&r));
-    up_migrate(&r);
-    bad += check("  a bank read keeps it engine 1 (its values DIGITAL's)", r.engine == ENGI_DIGITAL && up_value(&r, P_E4) ==
+    n = put_frame(a, 3, 1, "OLD FM", 0);   /* (the old DIGITAL number, now FM6's: a record keeps it as stored) */
+    bad += check("UP_PUT engine 1: kept as it is", up_parse(a, n, &r, &slot) == 0 && slot == 3u &&
+                                                        r.engine == 1u && up_valid(&r));
+    bad += check("  a bank read keeps it engine 1 (its values as stored)", r.engine == 1u && up_value(&r, P_E4) ==
                                                                        (int16_t)P_E4);
     n = put_frame(a, 0, 0, "", 0);
     bad += check("UP_PUT empty name -> args", up_parse(a, n, &r, &slot) == 1);
@@ -142,7 +141,7 @@ int main(void)
     /* a drum grid by UP_PUT: kind 1, then bit 7 of each step's hits (bit 0) and accents (bit 1) */
     {
         uint8_t g[640];
-        uint32_t k, m = put_frame(g, 9, ENGI_DRUM, "My Beat", 0), at = m - 32u;
+        uint32_t k, m = put_frame(g, 9, 0, "My Beat", 0), at = m - 32u;
         for (k = 0; k < 16u; k++) {
             g[at + 2u * k] = (uint8_t)(k % 4u ? 0x08u : 0x09u);    /* HAT CL, the kick on the beats */
             g[at + 2u * k + 1u] = (uint8_t)(k == 0u ? 0x7Fu : 0u);  /* step 1: every lane's accent (one too many) */
@@ -153,7 +152,7 @@ int main(void)
         ok = up_parse(g, m, &got, &slot) == 0 && slot == 9u && got.ver == UP_VER_GRID && up_valid(&got) &&
              got.note[0] == 0x09u && got.flags[0] == 0x09u && got.note[1] == 0x08u && !got.flags[1] &&
              got.note[2] == 0x88u && got.flags[2] == 0x80u && got.note[5] == 0x08u && !got.flags[5] &&
-             got.engine == ENGI_DRUM && !up_pat_empty(&got);
+             got.engine == 0u && !up_pat_empty(&got);
         bad += check("UP_PUT kind 1: a grid record, accents only on hits", ok);
         g[m - 17u] = 0;                                     /* kind 0: the notes and flags as before */
         ok = up_parse(g, m, &got, &slot) == 0 && got.ver == UP_VER && got.note[2] == 0x08u && got.flags[0] == 4u;   /* (flags 0x7F: a tie) */
@@ -179,14 +178,15 @@ int main(void)
         bad += check("a grid record: bank round trip", up_used(20) && !memcmp(up_rec(20), &got, sizeof got));
     }
 
-    /* PHYS MODEL DRUM (before 1.0) -> the DRUM engine: from flash (a record of an older layout too), by UP_PUT */
+    /* a dropped engine's record (old PHYS, 9, among them): kept as stored in the bank and by UP_PUT;
+     * the renumber happens at load (up_load eng_new_of), not in storage */
     {
-        static const int16_t OLD[8] = {4, 70, 80, 60, 50, 110, 100, 70}, NEW[8] = {2, 70, 80, 60, 50, 110, 1, 0};
+        static const int16_t OLD[8] = {4, 70, 80, 60, 50, 110, 100, 70};
         up_rec_t d = r, m = r, o = r;
         uint32_t k;
-        d.engine = ENGI_PHYS;
-        m.engine = ENGI_PHYS;                               /* MEMB: stays PHYS */
-        o.engine = ENGI_PHYS;
+        d.engine = 9;                               /* the old PHYS number (MODEL DRUM values) */
+        m.engine = 9;                               /* MEMB values */
+        o.engine = 9;
         o.np = P_COUNT - 2u;                                /* an older layout: E0 at np - 8 */
         for (k = 0; k < 8u; k++) {
             up_set_value(&d, P_E0 + k, OLD[k]);
@@ -199,36 +199,35 @@ int main(void)
         st_save(OBJ_UPRESET0 + 1, &up_bank[1], sizeof up_bank[1]);
         memset(up_bank, 0, sizeof up_bank);
         up_bank_check(1, st_load(OBJ_UPRESET0 + 1, &up_bank[1], sizeof up_bank[1]));
-        ok = up_used(16) && up_rec(16)->engine == ENGI_DRUM && up_used(17) && up_rec(17)->engine == ENGI_PHYS &&
-             !memcmp(up_rec(17)->p, m.p, sizeof m.p) && up_used(18) && up_rec(18)->engine == ENGI_DRUM &&
+        ok = up_used(16) && up_rec(16)->engine == 9u && up_used(17) && up_rec(17)->engine == 9u &&
+             !memcmp(up_rec(17)->p, m.p, sizeof m.p) && up_used(18) && up_rec(18)->engine == 9u &&
              up_rec(16)->ver == UP_VER;
         for (k = 0; k < 8u; k++)
-            ok &= up_value(up_rec(16), P_E0 + k) == NEW[k] && up_value(up_rec(18), o.np - 8u + k) == NEW[k];
-        bad += check("bank load: PHYS DRUM -> DRUM engine, MEMB kept", ok);
-        n = put_frame(a, 3, ENGI_PHYS, "Old kit", 0);
+            ok &= up_value(up_rec(16), P_E0 + k) == OLD[k] && up_value(up_rec(18), o.np - 8u + k) == OLD[k];
+        bad += check("bank load: a dropped engine's records kept as stored", ok);
+        n = put_frame(a, 3, 9, "Old kit", 0);
         for (k = 0; k < 8u; k++) {                          /* E0..E7 of the frame: OLD */
             uint32_t at = 3u + 7u + 1u + 2u * (P_E0 + k), u = (uint32_t)(OLD[k] + 8192);
             a[at - 1u] = u & 127u;
             a[at] = (u >> 7) & 127u;
         }
-        ok = up_parse(a, n, &got, &slot) == 0 && got.engine == ENGI_DRUM;
+        ok = up_parse(a, n, &got, &slot) == 0 && got.engine == 9u;
         for (k = 0; k < 8u; k++)
-            ok &= up_value(&got, P_E0 + k) == NEW[k];
-        bad += check("UP_PUT of PHYS DRUM -> DRUM engine", ok);
+            ok &= up_value(&got, P_E0 + k) == OLD[k];
+        bad += check("UP_PUT of a dropped engine: kept as stored", ok);
     }
 
-    /* SAMPLE SET 4 (PERC, the GM kit, retired after 1.0.2) -> the DRUM engine with its default kit: from flash (an
-     * older layout too), by UP_PUT; the rest of the sound and the pattern as stored; another SET stays SAMPLE */
+    /* a SAMPLE record (engine 4, SET 4 among its values): kept as stored in the bank and by UP_PUT;
+     * it loads as ANALOG (up_load renumbers), its values clamped there */
     {
-        static const int16_t KIT[8] = DRUM_KIT_E;
         up_rec_t d = r, m = r, o = r, before;
         uint32_t k;
-        d.engine = m.engine = o.engine = ENGI_SAMPLE;
+        d.engine = m.engine = o.engine = 4u;   /* the old SAMPLE number */
         o.np = P_COUNT - 2u;                                /* an older layout: E0 at np - 8 */
         for (k = 0; k < 8u; k++) {
-            up_set_value(&d, P_E0 + k, (int16_t)(k ? 30 + k : SMP_SET_PERC));
-            up_set_value(&m, P_E0 + k, (int16_t)(k ? 30 + k : 2));   /* FLUTE: stays SAMPLE */
-            up_set_value(&o, o.np - 8u + k, (int16_t)(k ? 30 + k : SMP_SET_PERC));
+            up_set_value(&d, P_E0 + k, (int16_t)(k ? 30 + k : 4));   /* SET 4 (once PERC) */
+            up_set_value(&m, P_E0 + k, (int16_t)(k ? 30 + k : 2));   /* FLUTE */
+            up_set_value(&o, o.np - 8u + k, (int16_t)(k ? 30 + k : 4));
         }
         *up_rec(19) = d;
         *up_rec(20) = m;
@@ -236,27 +235,25 @@ int main(void)
         st_save(OBJ_UPRESET0 + 1, &up_bank[1], sizeof up_bank[1]);
         memset(up_bank, 0, sizeof up_bank);
         up_bank_check(1, st_load(OBJ_UPRESET0 + 1, &up_bank[1], sizeof up_bank[1]));
-        ok = up_used(19) && up_rec(19)->engine == ENGI_DRUM && up_used(20) && up_rec(20)->engine == ENGI_SAMPLE &&
-             !memcmp(up_rec(20)->p, m.p, sizeof m.p) && up_used(21) && up_rec(21)->engine == ENGI_DRUM &&
+        ok = up_used(19) && up_rec(19)->engine == 4u && up_used(20) && up_rec(20)->engine == 4u &&
+             !memcmp(up_rec(20)->p, m.p, sizeof m.p) && up_used(21) && up_rec(21)->engine == 4u &&
              !memcmp(up_rec(19)->note, d.note, sizeof d.note) && !memcmp(up_rec(19)->flags, d.flags, sizeof d.flags);
         for (k = 0; k < 8u; k++)
-            ok &= up_value(up_rec(19), P_E0 + k) == KIT[k] && up_value(up_rec(21), o.np - 8u + k) == KIT[k];
+            ok &= up_value(up_rec(19), P_E0 + k) == up_value(&d, P_E0 + k) &&
+                  up_value(up_rec(21), o.np - 8u + k) == up_value(&o, o.np - 8u + k);
         for (k = 0; k < P_E0; k++)
             ok &= up_value(up_rec(19), k) == up_value(&d, k);
-        bad += check("bank load: SAMPLE PERC -> DRUM kit, FLUTE kept", ok);
+        bad += check("bank load: a SAMPLE record kept as stored", ok);
         before = *up_rec(19);
-        up_migrate(up_rec(19));
-        bad += check("  migrated again: as it is", !memcmp(up_rec(19), &before, sizeof before));
-        n = put_frame(a, 3, ENGI_SAMPLE, "Old perc", 0);
+        bad += check("  bank check again: as it is", !memcmp(up_rec(19), &before, sizeof before));
+        n = put_frame(a, 3, 4, "Old perc", 0);
         {
-            uint32_t at = 3u + 8u + 1u + 2u * P_E0, u = (uint32_t)(SMP_SET_PERC + 8192);   /* E0 of the frame: SET 4 */
+            uint32_t at = 3u + 8u + 1u + 2u * P_E0, u = (uint32_t)(4 + 8192);   /* E0 of the frame: SET 4 */
             a[at - 1u] = u & 127u;
             a[at] = (u >> 7) & 127u;
         }
-        ok = up_parse(a, n, &got, &slot) == 0 && got.engine == ENGI_DRUM;
-        for (k = 0; k < 8u; k++)
-            ok &= up_value(&got, P_E0 + k) == KIT[k];
-        bad += check("UP_PUT of SAMPLE PERC -> DRUM kit", ok);
+        ok = up_parse(a, n, &got, &slot) == 0 && got.engine == 4u && up_value(&got, P_E0) == 4;
+        bad += check("UP_PUT of a SAMPLE record: kept as stored", ok);
     }
 
     /* map by count: a record from a build with 2 parameters fewer */

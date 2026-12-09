@@ -148,20 +148,8 @@ static void lcd_init(void) {}
 
 #include "../../firmware/src/gfx.c"
 #include "../../firmware/src/panel.c"
-#include "../../firmware/src/ui.c"
-#include "../../firmware/src/menu_items.c"
-#include "../../firmware/src/icons.c"
-#include "../../firmware/src/ui_graph.c"
-#include "../../firmware/src/ui_draw.c"
-#include "../../firmware/src/ui_menu.c"
-#include "../../firmware/src/ui_input.c"
-#include "../../firmware/src/ui_layer.c"
-#if KID_LANG                            /* (EMU_CFLAGS=-DKID_LANG=1: build/gen/kid_lang.c, tools/gen_kid_lang.py) */
-#include "kid_lang.c"
-#else
-#include "../../firmware/src/kid.c"
-#endif
-#include "../../firmware/src/geomode.c"   /* GEOMEUSIC Paint Blobs (as felucca.c: after kid.c, before storage) */
+#include "../../firmware/src/ui.c"        /* slim track core (the Felucca screen is gone) */
+#include "../../firmware/src/geomode.c"   /* GEOMEUSIC Paint Blobs: the only screen (as felucca.c) */
 
 /* ------------------------------------------------------------ the flash --- */
 static uint32_t web_flash_writes;
@@ -254,28 +242,21 @@ static void web_power_on(void)
     settings_init();
     usb_serial_apply();
     lcd_init();
-    if (geomode_on)
-        geomode_splash();                 /* main.c: paint pots, no words */
-    else
-        draw_splash();                    /* main.c: the splash (ui_draw.c) */
+    geomode_splash();                     /* main.c: paint pots, no words */
     memset(&felucca_dbg, 0, sizeof felucca_dbg);
     felucca_dbg.magic = DBG_MAGIC;
     fm1_input_init();
     fm1_adc_init();
     panel_init();
     felucca_init();
-    if (geomode_on)
-        geomode_init();                   /* main.c: the five layers and their sounds (main.c runs it flat out: on the unit geomode_on is 1) */
+    geomode_init();                       /* main.c: the five layers and their sounds */
     master_boot();                        /* main.c (#137): the pot's level from the first block */
     kb_boot_hold = 1;                     /* main.c (#137): the keys silent under the splash */
     audio_init();
     boot_leds();                          /* main.c: the power-on LED sweep, from the scan's start */
-    autosave_boot(boot_clean);            /* main.c: the last session's music (1.2, project.c) */
     web_boot_ms = fm1_ms + 430u;         /* main.c: 30 + 400 ms before the first frame */
     web_booted = 1;
 }
-
-static uint32_t web_boost = 4096;         /* kid_test.mjs: a gain applied after Rainbow mode's cap (4096 = none) */
 
 /* one pass of main.c fm1_main's loop (what the browser has: no USB, editor, UBOOT, console) */
 static void web_frame(void)
@@ -284,21 +265,9 @@ static void web_frame(void)
     if (b > 0)
         song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
     master_poll();
-    kid_master();
-    if (geomode_on)
-        geomode_master();                 /* main.c: hardware-default master/limiter (no cap) */
-    if (web_boost != 4096u)                    /* (a test: the level raised after the cap, as an effect might) */
-        song.master_q12 = (uint32_t)(((uint64_t)song.master_q12 * web_boost) >> 12);
+    geomode_master();                     /* main.c: hardware-default master/limiter (no cap) */
     felucca_dbg.ui_frames++;
-    if (geomode_frame())                  /* main.c: GEOMEUSIC takes every frame while it is on; the UI is dormant */
-        return;
-    if (kid_frame())
-        return;
-    ui_input();
-    settings_poll();
-    autosave_poll();
-    ui_leds();
-    ui_draw();
+    geomode_frame();                      /* main.c: Paint Blobs takes every frame */
 }
 
 /* output ring, stereo float, filled by web_ms, drained by web_render */
@@ -329,14 +298,12 @@ static void web_ms(void)
     if (web_boot_ms) {                                    /* main.c: the splash goes, the loop starts */
         web_boot_ms = 0;
         kb_boot_hold = 0;
-        lcd_fill(0, 0, 240, 240, geomode_on ? geomode_paper() : T_BG);   /* main.c: the sheet the toy paints on */
+        lcd_fill(0, 0, 240, 240, geomode_paper());   /* main.c: the sheet the toy paints on */
         web_last_frame = fm1_ms - 15u;
     }
-    if (fm1_ms - web_last_frame >= 15u) {                /* main.c: a frame, then ui_input until 15 ms are over */
+    if (fm1_ms - web_last_frame >= 15u) {                /* main.c: a frame (geomode reads the edges itself) */
         web_last_frame = fm1_ms;
         web_frame();
-    } else if (!KID_ON() && !GEO_ON()) {
-        ui_input();                                       /* main.c's wait loop */
     }
 }
 
@@ -399,12 +366,6 @@ EXPORT void web_enc(uint32_t role, int32_t n)
     if (role < NE)
         web_enc_steps[panel.enc[role] % 7u] += n * panel.dir[role];
 }
-EXPORT uint32_t web_kid_box(void)       /* (kid_test.mjs: the friend on the screen: its top, height, width and jiggle) */
-{
-    const kid_inst_t *in = &kf.in[0];
-    return (uint32_t)(uint8_t)in->y | (uint32_t)(uint8_t)in->h << 8 | (uint32_t)(uint8_t)in->w << 16 | (uint32_t)(uint8_t)in->wig << 24;
-}
-EXPORT uint32_t web_kid_face(void) { return kf.blink | (uint32_t)kf.mouth << 8 | (uint32_t)kf.glow << 16; }   /* (kid_test.mjs: a blink, the mouth, a glow) */
 EXPORT void web_batt(uint32_t v) { web_batt_adc = v; song.batt_raw = (int32_t)v; }   /* (kid_test.mjs: the battery, at once) */
 EXPORT void web_usb_power(uint32_t on) { usb.config = on ? 1u : 0u; usb.suspended = 0; }   /* (kid_test.mjs: on USB power) */
 EXPORT void web_master(uint32_t v) { web_master_adc = v > 1023u ? 1023u : v; }
@@ -465,11 +426,11 @@ EXPORT uint8_t *web_anim_levels(void)
 }
 
 /* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the tracks (as hostsim's
- * renders set them): T1 FM6 PAD, T2 PHYS DRONE STRING (SYMP), T3 GRAIN CLOUD PAD, 4-note chords on all 16
- * steps, held; T4 DRUM, kick snare and hats. PLAY is the page's (or the test's) to press */
+ * renders set them): T1 FM6 PAD, T2 ANALOG ACID, T3 ANALOG PLUCK, 4-note chords on all 16 steps, held;
+ * T4 the kick/snare/hat notes as tones. Starts the transport itself (PLAY is the rain now). */
 EXPORT void web_test_heavy(void)
 {
-    static const uint8_t ENG[3][2] = {{12, 4}, {ENGI_PHYS, 7}, {8, 0}};
+    static const uint8_t ENG[3][2] = {{ENGI_FM6, 4}, {0, 4}, {0, 8}};
     static const uint8_t CH[4][4] = {{48, 55, 60, 64}, {45, 52, 57, 60}, {41, 48, 53, 57}, {43, 50, 55, 59}};
     uint32_t p, i;
     for (p = 0; p < 3u; p++) {
@@ -496,41 +457,13 @@ EXPORT void web_test_heavy(void)
         put_step(&trk[3], i, k, n, ST_NOTE, 0);
     }
     ui.force = 1;
+    transport_req = 1;                    /* PLAY's old job: the sequencer runs the steps from the next block */
 }
-
-EXPORT uint32_t web_test_user_preset(uint32_t i) { return (uint32_t)up_used(i); }
 
 EXPORT uint16_t *web_screen(void) { return web_fb; }
 EXPORT uint32_t web_screen_draws(void) { return web_draws; }
 EXPORT uint32_t web_now_ms(void) { return fm1_ms; }
-EXPORT uint32_t web_playing(void) { return song.playing; }
 EXPORT int32_t web_lim_t(void) { return lim_t; }
-EXPORT uint32_t web_kid_guess(void) { return kid.g_target; }
-EXPORT uint32_t web_kid_copy_len(void) { return kid.m_len; }                      /* (kid_test.mjs: COPY ME's pattern) */
-EXPORT uint32_t web_kid_copy_key(uint32_t i) { return kid.m_seq[i & 7u]; }
-EXPORT uint32_t web_kid_copy_state(void) { return kid.m_state; }                  /* 0 pause, 1 the friend plays, 2 your turn */
-EXPORT uint32_t web_kid_stars(void) { return kid_stars(); }                         /* (kid_test.mjs: the STARS) */
-EXPORT void web_kid_stars_set(uint32_t n) { kid_stars_set(n); }
-EXPORT void web_kid_set_param(uint32_t i, int32_t v) { if (i < P_COUNT) trk[0].p[i] = (int16_t)v; }   /* (tools: trying a sound's knobs) */
-EXPORT uint32_t web_p_idx(uint32_t w) { static const uint8_t T[] = {P_E0, P_ATK, P_DEC, P_SUS, P_REL, P_DIST, P_CHOR, P_DLY, P_REV, P_LD_PIT, P_GLIDE}; return w < sizeof T ? T[w] : 0u; }   /* (tools) */
-EXPORT void web_kid_set_level(uint32_t v) { trk[0].p[P_LEVEL] = (int16_t)v; }          /* (tools: leveling a friend) */
-EXPORT uint32_t web_kid_scene(void) { return kid.scene; }
-EXPORT uint32_t web_kid_beat(void) { return kid.beat; }
-EXPORT uint32_t web_kid_wat(void) { return (uint32_t)kw_at(); }
-EXPORT uint32_t web_kid_wlen(void) { return kw_len(); }                               /* (kid_test.mjs: WRITE's loop, in columns) */
-EXPORT uint32_t web_kid_wnote(uint32_t c, uint32_t j) { return kw.note[c % KW_COLS][j & 1u]; }
-EXPORT uint32_t web_kid_wbeat(void) { return kw.beat; }                             /* (kid_test.mjs: WRITE's beat) */
-EXPORT void web_kid_win(void) { kid_win(0); }                                         /* (kid_test.mjs: a game won) */
-EXPORT uint32_t web_kid_hat(void) { return KID_HAT; }
-EXPORT uint32_t web_kid_txt(uint32_t i) { return kf.txt && i < str_len(kf.txt) ? (uint32_t)(uint8_t)kf.txt[i] : 0u; }   /* (kid_test.mjs: the band's word) */
-EXPORT uint32_t web_kid_song_key(uint32_t song, uint32_t i) { return kid_song_key(song, i); }   /* (kid_test.mjs: FOLLOW's songs, in any language) */
-EXPORT uint32_t web_kid_card(void) { return kf.card ? 1u + kid.mode : 0u; }   /* (kid_test.mjs: ALGORITHM's card, mode + 1) */
-EXPORT uint32_t web_kid_knobs(void) { return kid.echo | (uint32_t)kid.wiggle << 8 | (uint32_t)kid.night << 16; }   /* (kid_test.mjs: KNOB 3, 4, 2) */
-EXPORT uint32_t web_kid_cheer(void) { return kid.cheer_n | ((uint32_t)kid.cheer_on << 8); }   /* (kid_test.mjs: the cheer's notes left, and sounding) */
-EXPORT uint32_t web_kid_friend(void) { return kid.fr; }
-EXPORT void web_kid_friend_set(uint32_t f) { if (f < KID_N) kid_friend(f); }   /* (tools/video: straight to a friend) */
-EXPORT uint32_t web_kb_chord(uint32_t k, uint32_t i)    /* (kid_test.mjs: the notes key k started, 0 none) */
-{ return k < 27u && i < kb_chn[k] ? kb_chord[k][i] : 0u; }
 EXPORT uint32_t web_voices(uint32_t t)                  /* (kid_test.mjs: a track's sounding voices) */
 {
     uint32_t i, n = 0;
@@ -557,25 +490,9 @@ EXPORT uint32_t web_gate_count(uint32_t t)            /* (kid_test.mjs: how many
     }
     return n;
 }
-EXPORT uint32_t web_kid_drum(void) { return drum_track(&trk[0]) ? 1u : 0u; }   /* (kid_test.mjs: a drum friend, its keys drums) */
 EXPORT uint32_t web_step(uint32_t t, uint32_t c)        /* (kid_test.mjs: a step's first note, its drum hits << 8) */
 {
     const step_t *s = &trk[t % NTRK].step[c % NSTEP];
     return (s->n ? s->note[0] : 0u) | (uint32_t)s->hit << 8;
 }   /* (kid_test.mjs: GUESS's note, as a key) */
-EXPORT void web_boost_q12(uint32_t v) { web_boost = v; }
-EXPORT uint32_t web_master_q12(void) { return song.master_q12; }
-EXPORT void web_kid(uint32_t on)               /* Rainbow mode off (the tests: the full Felucca from boot) */
-{
-    if (!on && KID_ON()) {
-        if (kid.ready)
-            kid_leave();
-        else
-            kid.on = 0;
-    }
-}
-EXPORT void web_geomode(uint32_t on)           /* Paint Blobs off, as web_kid: call it before web_boot and geomode_init never re-voices the tracks (the tests above are not the toy's) */
-{
-    geomode_on = on ? 1u : 0u;
-}
 EXPORT uint32_t web_sample_rate(void) { return FS; }

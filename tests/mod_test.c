@@ -312,25 +312,25 @@ static void test_math(void)
     check("every per-block value restored", t->p[P_DIST] == 64 && t->p[P_CHOR] == 64 && t->p[P_LRATE] == 100 && t->p[P_LD_PIT] == 0);
 
     /* an engine parameter: its descriptor's range */
-    e_trio = eng_by_name("TRIO");
-    k_pw = edit_by_label(e_trio, "PW", 7);
+    e_trio = eng_by_name("FM6");
+    k_pw = edit_by_label(e_trio, "MLVL", 2);
     fresh(e_trio, 0);
     lfo_at(t, 32767);
-    t->p[P_E0 + k_pw] = 100;
-    slot(t, 0, MS_LFO, MD_E1 + (int32_t)k_pw, 40);
+    t->p[P_E0 + k_pw] = 40;
+    slot(t, 0, MS_LFO, MD_E1 + (int32_t)k_pw, 63);
     mod_begin(t);
-    check("LFO -> TRIO PW: clamped to its range (0..127)", t->p[P_E0 + k_pw] == 127);
+    check("LFO -> FM6 MLVL: clamped to its range (-64..63)", t->p[P_E0 + k_pw] == 63);
     mod_end(t);
-    t->p[P_E0 + 1] = 0;                            /* INT2: -24..24 */
-    slot(t, 0, MS_MODW, MD_E1 + 1, -32);
+    t->p[P_E0 + 4] = 0;                            /* MEG: -64..63 (a different engine value than MLVL) */
+    slot(t, 0, MS_MODW, MD_E1 + 4, -32);
     t->mw = 127;
     mod_begin(t);
-    check("MODW -> E2 -32: half its range down (TRIO INT2 -24..24: -24)",
-          t->p[P_E0 + 1] == (((((127 * 258) * -32) >> 6) * (ENGINES[e_trio]->edit[1].max - ENGINES[e_trio]->edit[1].min)) >> 15) &&
-          t->p[P_E0 + 1] < -10);
+    check("MODW -> MEG -32: half its range down (-63)",
+          t->p[P_E0 + 4] == (((((127 * 258) * -32) >> 6) * (ENGINES[e_trio]->edit[4].max - ENGINES[e_trio]->edit[4].min)) >> 15) &&
+          t->p[P_E0 + 4] < -10);
     mod_end(t);
-    check("the engine parameters restored", t->p[P_E0 + k_pw] == 100 && t->p[P_E0 + 1] == 0);
-    check("DST names: E1..E8 by the engine's labels", str_eq(mod_dst_name(t, MD_E1 + (int32_t)k_pw), "PW") &&
+    check("the engine parameters restored", t->p[P_E0 + k_pw] == 40 && t->p[P_E0 + 4] == 0);
+    check("DST names: E1..E8 by the engine's labels", str_eq(mod_dst_name(t, MD_E1 + (int32_t)k_pw), "MLVL") &&
                                                           str_eq(mod_dst_name(t, MD_CUT), "CUT"));
 
     /* per-voice sources on a per-block destination: the latest note-on */
@@ -578,15 +578,15 @@ static int demos(const char *dir)
         fclose(f);
         n++;
     }
-    /* LFO -> TRIO PW: TRIO ARP LEAD's pulse width swept by a triangle LFO */
-    e = eng_by_name("TRIO");
-    fresh(e, preset_by_name(e, "ARP LEAD"));
+    /* LFO -> FM6 MLVL: the tine EP's level macro swept by a triangle LFO */
+    e = eng_by_name("FM6");
+    fresh(e, 0);
     t->p[P_LRATE] = 45;
     t->p[P_LWAVE] = 1;
     t->p[P_AMODE] = 0;
     t->p[P_VOICE] = V_POLY;
     slot(t, 0, MS_LFO, MD_E1 + (int32_t)edit_by_label(e, "PW", 7), 40);
-    if ((f = demo_open(dir, "lfo_trio_pw", 5u * FS / CTL * CTL))) {
+    if ((f = demo_open(dir, "lfo_fm6_mlvl", 5u * FS / CTL * CTL))) {
         trk_note_on(t, 57, 100);
         demo_blocks(f, 4u * FS / CTL);
         trk_note_off(t, 57);
@@ -594,12 +594,12 @@ static int demos(const char *dir)
         fclose(f);
         n++;
     }
-    /* AT -> WHEEL DRV: an organ chord, channel aftertouch pushes the drive up and down */
-    e = eng_by_name("WHEEL");
+    /* AT -> ANALOG DRV: a chord, channel aftertouch pushes the drive up and down */
+    e = 0;
     fresh(e, 0);
     slot(t, 0, MS_AT, MD_E1 + (int32_t)edit_by_label(e, "DRV", 6), 63);
     slot(t, 1, MS_AT, MD_CUT, 20);
-    if ((f = demo_open(dir, "at_wheel_drv", 6u * FS / CTL * CTL))) {
+    if ((f = demo_open(dir, "at_analog_drv", 6u * FS / CTL * CTL))) {
         trk_note_on(t, 48, 100);
         trk_note_on(t, 55, 100);
         trk_note_on(t, 64, 100);

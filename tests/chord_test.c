@@ -7,8 +7,7 @@
  * chord into one step, the ARP gets the chord as held notes, QNT WHITE maps the key first, a kit (the DRUM engine,
  * SAMPLE PERC) ignores CHRD, MIDI OUT of the keys, and OFF plays exactly as before.
  * Run by tests/run_tests.sh (needs build/gen from one firmware build). */
-#define UI_TEST_NO_MAIN 1
-#include "ui_test.c"
+#include "uistub.c"
 
 static int gate_note(const track_t *t, uint32_t note)
 {
@@ -293,34 +292,10 @@ static int midi_in(void)
     return bad;
 }
 
-static int kits(void)
-{
-    int bad = 0;
-    track_t *d = &trk[3];
-    uint8_t out[CHORD_MAX];
-    reset();
-    song.sel = 3;                                                  /* the DRUM track */
-    d->p[P_CHRD] = CH_DIA7;
-    key_down(K_C4);
-    bad += check("DRUM: CHRD ignored (one hit per key)", chord_build(d, 36, out) == 1u && out[0] == 36 &&
-                 kb_chn[K_C4] == 1u && mo_w == 1u);
-    key_up(K_C4);
-    midi(0x93, 38, 100);
-    bad += check("  MIDI IN on the DRUM track: one hit, no chord kept", !mchord[0].id);
-    midi(0x83, 38, 0);
-    song.sel = 0;
-    trk[0].eng_req = trk[0].engine = ENGI_SAMPLE;                   /* SAMPLE: no set is a kit (PERC, retired, */
-    trk[0].p[P_CHRD] = CH_DIA3;                                     /* loads as DRUM; its SET 4 is a PIANO alias) */
-    trk[0].p[P_E0] = SMP_SET_PERC;
-    bad += check("SAMPLE SET 4 (once PERC): chords, no kit", !chord_kit(&trk[0]) && chord_build(&trk[0], 60, out) == 3u);
-    trk[0].p[P_E0] = 0;
-    bad += check("SAMPLE with a melodic set: chords", !chord_kit(&trk[0]) && chord_build(&trk[0], 60, out) == 3u);
-    return bad;
-}
 
 int main(void)
 {
-    int bad = theory() + shapes_voicings() + keys() + arp_rec() + midi_in() + kits();
+    int bad = theory() + shapes_voicings() + keys() + arp_rec() + midi_in();
     printf("%s\n", bad ? "CHORD TEST FAILED" : "chord keys test passed");
     return bad != 0;
 }

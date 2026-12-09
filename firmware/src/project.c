@@ -244,7 +244,7 @@ static void proj_trk_from_v2(proj_trk_t *d, const proj_trk_v2_t *s)
  * EDIT values (and the DIGITAL op envelopes) go: those meanings do not carry over. Runs once, in
  * proj_import (1 is FM6 now, so a second run could not tell a converted FM6 track from a DIGITAL one).
  * The stored record keeps what it holds until it is saved again. */
-static void proj_renumber(project_t *q)
+static void proj_renumber(project_t *q, uint32_t digital1)
 {
     uint32_t k, i, n, hit = 0;
     for (k = 0; k < PROJ_TRK; k++) {
@@ -255,7 +255,9 @@ static void proj_renumber(project_t *q)
         }
         if (d->engine == 0u)                    /* ANALOG: unchanged */
             continue;
-        if (d->engine == 1u) {                  /* old DIGITAL: FM6 from here (1 is FM6's number now) */
+        if (d->engine == 1u && !digital1)       /* FM6 in a current-format store (1 is FM6's number now) */
+            continue;
+        if (d->engine == 1u) {                  /* old DIGITAL (pre-FUN7 formats only): FM6, clamped below */
             for (i = 0; i < P_COUNT; i++)
                 d->p[i] = (int16_t)clamp(d->p[i], param_desc_of(ENGI_FM6, i)->min, param_desc_of(ENGI_FM6, i)->max);
         } else {                                /* a dropped engine: ANALOG's first preset */
@@ -396,7 +398,10 @@ static int proj_import(project_t *q, const void *b, int n)
     for (t = 0; t < PROJ_TRK; t++)
         if (q->t[t].engine > ENG_OLD_MAX)
             return 0;
-    proj_renumber(q);
+    {   /* engine 1 is DIGITAL only in formats before FUN7 (in FUN7+ it is FM6, as the packer wrote it) */
+        uint32_t magic = n >= 4 ? ((const uint32_t *)b)[0] : 0;
+        proj_renumber(q, !(magic == PROJ_MAGIC || magic == PROJ_MAGIC_V8 || magic == PROJ_MAGIC_V7));
+    }
     return proj_engines_ok(q);
 }
 static int proj_import_any(project_t *q, const void *b, int n)
@@ -856,9 +861,6 @@ static void project_load(uint32_t slot)
 /* settings + learned panel table: one flash object. The flash copy wins at
  * boot (the .noinit copies are garbage after a power-off). */
 #include "settings_persist.c"
-#if FELUCCA_FLASH && FELUCCA_SLICE
-#include "slice_store.c"                          /* SLICE's MAN slices, kept in the user slots */
-#endif
 #if FELUCCA_FLASH
 static persist_t persist_saved;
 static uint8_t persist_pending;                 /* 1 requested, 2 waiting after a flash error */
@@ -877,9 +879,6 @@ static void persist_boot(void)                    /* before settings_init / pane
     fl_plain_window_init();                        /* flash above 0x93000 (SMK 0x9D000) reads as plaintext through XIP
                                                     * (user sample sets are played from there) */
     st_owner_check();                              /* SMK: never parse another ported firmware's store (storage.c) */
-#if FELUCCA_SLICE
-    slc_store_boot();                              /* (the scans read each slot's stored slices) */
-#endif
     {
         int n = st_load(OBJ_SETTINGS, &p, sizeof p);
         if (settings_import(&p, n))
@@ -946,9 +945,6 @@ static void settings_poll(void)
 {
 #if FELUCCA_FLASH
     persist_t p;
-#if FELUCCA_SLICE
-    slc_store_poll();                              /* SLICE's slices edited on the SLICES page */
-#endif
     if (!persist_pending || !flash_ok || transport_busy() ||
         (persist_pending == 2u && (uint32_t)(fm1_ms - persist_retry_ms) < 1000u))
         return;
