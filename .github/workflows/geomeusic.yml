@@ -2,7 +2,7 @@
 #   firmware:  the FM-1 package (JieLi toolchain + three files of the AC79 SDK, cached after the first run)
 #   browser:   the same firmware compiled to WebAssembly (GEOMEUSIC in the browser)
 #   publish:   the site: /webapp/installer/ flashes the FM-1, /webapp/try/ runs it in the browser
-# (Rainbow mode's ten language builds went with Rainbow mode: Paint Blobs speaks in Accelerando glyphs.)
+# (Paint Blobs speaks in Accelerando glyphs.)
 # Two firmware packages: the public one (a plain "HI!" at power-up) goes on the site's installer; with the secrets
 # KID_NAME (a child's name) and PRIVATE_PATH (a long random word) set, a second one that greets them by name goes to a
 # private address on the same site: https://USER.github.io/REPO/PRIVATE_PATH/ (not listed anywhere, not indexed;
@@ -283,7 +283,6 @@ jobs:
                                                                  # Buy Me a Coffee ...); none, no tip card
         run: |
           cp -r landing/. site/
-          python3 tools/releases.py page site/whats-new                  # (What's new, from RELEASES.md)
           python3 tools/releases.py fill site/index.html                 # (the footer: this release and its friend)
           repo="${{ github.repository }}"
           sed -i -e "s|@SITE@|${{ steps.pages.outputs.base_url }}|g" -e "s|@REPO@|$repo|g" site/index.html

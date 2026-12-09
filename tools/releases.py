@@ -7,7 +7,6 @@ installer and the workflow.
   releases.py current [FIELD]       the newest release: number (5.35), name, date, tag (geomeusic-5.35), title
   releases.py header OUT.h          for kid.c: RAINBOW_RELEASE "4" and RAINBOW_FRIEND KID_PIC_DISCO_MOTH
   releases.py notes [NUMBER]        a release's notes as Markdown (its GitHub release)
-  releases.py page OUT_DIR          the website's What's new page (OUT_DIR/index.html, and each friend's picture)
   releases.py fill FILE...          @RELEASE@, @RELEASE_NAME@ and @RELEASE_DATE@ in the site's pages
   releases.py label VERSION         a firmware version (v5.35) as the installer says it: GEOMEUSIC 5.35 · Elephant
 
@@ -134,83 +133,6 @@ def label(rels, version):
         return f"GEOMEUSIC {m[1]}" 
 
 
-def page(rels, out):
-    """What's new: every release, newest first, each with its friend's picture"""
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    pics = {}
-    try:
-        sys.path.insert(0, str(ROOT / "tools"))
-        import gen_kid_art as g
-        art = dict(g.FRIENDS)
-        for r in rels:
-            key = RETIRED.get(r["name"].upper(), r["name"].upper())
-            if "." not in r["number"] and key in art:
-                fn = re.sub(r"[^a-z0-9]+", "-", r["name"].lower()).strip("-") + ".png"
-                art[key]().im.convert("RGBA").save(out / fn)
-                pics[r["name"]] = fn
-    except ImportError:                                      # (no PIL: the page, without the pictures)
-        pass
-    cols = ["--red", "--orange", "--yellow", "--green", "--blue", "--purple"]
-    cards = []
-    for i, r in enumerate(rels):
-        f = fields(r)
-        now = RETIRED.get(r["name"].upper())
-        img = (f'<img src="{pics[r["name"]]}" width="96" height="96" alt="{html.escape(r["name"])}">'
-               if r["name"] in pics else "")
-        lis = "".join(f"<li>{html.escape(n)}</li>" for n in r["notes"])
-        kind = "a fix" if "." in r["number"] else ""
-        cards.append(f'<section class="rel" style="--c: var({cols[i % 6]})" id="{f["tag"]}">{img}<div>'
-                     f'<h2><span>{r["number"]}</span> {html.escape(r["name"])}</h2>'
-                     f'<p class="date">{f["date"]}{" · " + kind if kind else ""}'
-                     f'{" · now the " + html.escape(now.title()) if now else ""}</p><ul>{lis}</ul></div></section>')
-    doc = f"""<!doctype html>
-<!-- Made by tools/releases.py from RELEASES.md. -->
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What's new in GEOMEUSIC</title>
-<meta name="description" content="Every GEOMEUSIC release, each named after one of its friends.">
-<style>
-  :root {{ --bg: #241830; --panel: #2f2040; --panel-2: #3a2850; --ink: #fff; --soft: #d6c4ec; --dim: #9c86bb;
-          --red: #ec3440; --orange: #ff8c1e; --yellow: #ffd82e; --green: #50c85a; --blue: #3880f4; --purple: #9658e2;
-          --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif; color-scheme: dark; }}
-  * {{ box-sizing: border-box; }}
-  html, body {{ background: var(--bg); }}
-  body {{ margin: 0; color: var(--ink); font: 18px/1.55 var(--font); }}
-  a {{ color: var(--yellow); }}
-  .stripe {{ height: 10px; background: linear-gradient(90deg, var(--red) 0 16.66%, var(--orange) 0 33.33%, var(--yellow) 0 50%,
-            var(--green) 0 66.66%, var(--blue) 0 83.33%, var(--purple) 0); }}
-  main {{ width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px 56px; }}
-  h1 {{ font-size: clamp(2.2rem, 8vw, 3.4rem); line-height: 1.05; margin: 36px 0 10px; }}
-  .lede {{ color: var(--soft); margin: 0 0 28px; }}
-  .rel {{ display: flex; gap: 18px; align-items: flex-start; background: var(--panel); border-radius: 18px; padding: 18px;
-         margin: 0 0 16px; box-shadow: inset 4px 0 0 var(--c); }}
-  .rel img {{ flex: none; width: 96px; height: 96px; image-rendering: pixelated; background: var(--panel-2); border-radius: 14px; }}
-  .rel h2 {{ margin: 0; font-size: 1.5rem; line-height: 1.2; }}
-  .rel h2 span {{ color: var(--c); }}
-  .date {{ margin: 2px 0 8px; color: var(--dim); font-size: .95rem; }}
-  .rel ul {{ margin: 0; padding-left: 20px; color: var(--soft); }}
-  .rel li {{ margin: 0 0 6px; }}
-  @media (max-width: 520px) {{ .rel {{ flex-direction: column; }} }}
-</style>
-</head>
-<body>
-<div class="stripe"></div>
-<main>
-<h1>What's new</h1>
-<p class="lede">Every release of GEOMEUSIC gets a number and a friend, a letter further along the alphabet each time.
-On the FM-1, hold HOME to see which one you have. <a href="../">Back to GEOMEUSIC</a></p>
-{chr(10).join(cards)}
-</main>
-</body>
-</html>
-"""
-    (out / "index.html").write_text(doc, encoding="utf-8")
-    return len(pics)
-
-
 def fill(rels, files):
     f = fields(rels[0])
     for p in files:
@@ -245,9 +167,6 @@ def main(argv):
         Path(args[0]).write_text(header(rels[0]), encoding="utf-8")
     elif cmd == "notes":
         sys.stdout.write(notes_md(by_number(rels, args[0]) if args else rels[0]))
-    elif cmd == "page":
-        n = page(rels, args[0])
-        print(f"what's new: {len(rels)} releases, {n} pictures -> {args[0]}/index.html")
     elif cmd == "fill":
         fill(rels, args)
     elif cmd == "label":
