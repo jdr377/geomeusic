@@ -7,29 +7,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GEOMEUSIC</title>
 <style>
-  :root { --bg: #fff; --fg: #000; --dim: #777; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #000; --fg: #fff; --dim: #888; }
+  /* the sheet: same plum and paint pots as the landing page and the toy's schemes */
+  :root { --bg: #241830; --fg: #fff; --dim: #9c86bb; --panel: #2f2040; --acc: #ffd82e; --acc-ink: #241830;
+          --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif; color-scheme: dark; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) { --bg: #f3eafd; --fg: #241830; --dim: #6f558c; --panel: #e6d7f8; color-scheme: light; }
   }
-  :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
-  main { max-width: 520px; margin: 0 auto; padding: 48px 16px; }
-  h1 { font-size: 24px; font-weight: 600; margin: 0 0 24px; }
-  .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; color: var(--dim); }
+  :root[data-theme="light"] { --bg: #f3eafd; --fg: #241830; --dim: #6f558c; --panel: #e6d7f8; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font); }
+  body::before { content: ""; display: block; height: 10px;
+                 background: linear-gradient(90deg, #ec3440 0 16.66%, #ff8c1e 0 33.33%, #ffd82e 0 50%, #50c85a 0 66.66%, #3880f4 0 83.33%, #9658e2 0); }
+  main { max-width: 560px; margin: 0 auto; padding: 40px 16px 56px; }
+  h1 { font-size: 34px; font-weight: 800; letter-spacing: -.01em; margin: 0 0 20px; }
+  h1 span:nth-child(1) { color: #ec3440; } h1 span:nth-child(2) { color: #ff8c1e; }
+  h1 span:nth-child(3) { color: #ffd82e; } h1 span:nth-child(4) { color: #50c85a; }
+  h1 span:nth-child(5) { color: #3880f4; } h1 span:nth-child(6) { color: #9658e2; }
+  h1 span:nth-child(7) { color: #ec3440; } h1 span:nth-child(8) { color: #ffd82e; }
+  h1 span:nth-child(9) { color: #3880f4; }
+  .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; }
   p { margin: 0 0 16px; }
-  button { font: inherit; background: var(--fg); color: var(--bg); border: 0; padding: 8px 20px; cursor: pointer; }
+  button { font: inherit; font-weight: 700; background: var(--acc); color: var(--acc-ink); border: 0; border-radius: 12px; padding: 10px 22px; cursor: pointer; }
   button:disabled { opacity: .3; cursor: default; }
   #status { margin-top: 16px; min-height: 1.6em; }
   .small { color: var(--dim); font-size: 13px; }
-  progress { width: 100%; height: 4px; margin-top: 16px; }
+  progress { width: 100%; height: 8px; margin-top: 16px; accent-color: #ffd82e; }
   pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
+  details { background: var(--panel); border-radius: 14px; padding: 4px 16px; }
+  summary { cursor: pointer; padding: 10px 0; }
 </style>
 </head>
 <body>
 <main>
   <button class="lang" id="lang"></button>
-  <h1>GEOMEUSIC</h1>
+  <h1><span>G</span><span>E</span><span>O</span><span>M</span><span>U</span><span>S</span><span>I</span><span>C</span></h1>
   <p data-t="intro"></p>
   <p data-t="warn"></p>
   <p class="small" data-t="direct"></p>
@@ -78,21 +89,11 @@
   <p id="status"></p>
   <pre id="log"></pre>
   <p><a href="../editor/" style="color:inherit" data-t="editor"></a></p>
-  <p class="small">Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a>, with its CrispyZebra waveforms, drum voices, Sample Pack and Fukiai icons (MIT).<br>
-    Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1). Samples: Versilian Studios VSCO-2 Community Edition and VCSL (CC0 1.0).<br>
-    FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0). The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="../../firmware/LICENSING.md" style="color:inherit">Licences</a>: <a href="../../firmware/LICENSE" style="color:inherit">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt" style="color:inherit">Apache-2.0</a>, <a href="../../firmware/LICENSES/" style="color:inherit">all</a>.<br>
-    Rainbow mode, the toy for little hands in this fork: <a href="https://github.com/@REPO@" target="_blank" rel="noopener" style="color:inherit">github.com/@REPO@</a>.
-    With ideas from the r/MVaveFM1 community: u/veecheech (the T-Rex, Skeleton, Rancher, Rodeo, Vacuum and Space Hero, and STRUM),
-    u/theskyisfalling1 (note values on the staff), u/lastapoc (WRITE, after Mario Paint), u/nutty_cartoon (chord names,
-    GUESS and FOLLOW), u/ReallyLongLake (the switch that swaps out the look-alikes), u/Yablan (CHORDS, lofi chord lessons), u/litomanu (the acid friends),
-    u/Competitive_Tank_150 (Do Re Mi note names, and the Portuguese version), u/Quaglek's daughter (the Peacock), u/jrej (a picture for each
-    song in FOLLOW, and SEQ lit there) and @eyeball226 on YouTube (full chords in CHORDS).
-    Thank you! All of them: <a href="https://github.com/@REPO@/blob/main/CREDITS.md" target="_blank" rel="noopener" style="color:inherit">CREDITS.md</a>.<br>
-    The check before installing, the Open firmware message, the port picker and the m-bootloader step follow
-    <a href="https://github.com/charlesvestal/fm1-base" target="_blank" rel="noopener" style="color:inherit">fm1-base</a>'s installer by Charles Vestal (MPL-2.0).
-    m-bootloader by Julius Vitkauskas (MIT).<br>
+  <p class="small">GEOMEUSIC: Paint Blobs, built on Felucca's sound engine and hardware layer by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a> (GPL-3.0). FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0). The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1). On-screen glyphs: from <a href="https://github.com/gillverd/accelerando-8192" target="_blank" rel="noopener" style="color:inherit">Accelerando-8192</a>. <a href="../../firmware/LICENSING.md" style="color:inherit">Licences</a>: <a href="../../firmware/LICENSE" style="color:inherit">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt" style="color:inherit">Apache-2.0</a>, <a href="../../firmware/LICENSES/" style="color:inherit">all</a>.<br>
+    The check before installing and the port picker follow <a href="https://github.com/charlesvestal/fm1-base" target="_blank" rel="noopener" style="color:inherit">fm1-base</a>'s installer by Charles Vestal (MPL-2.0). m-bootloader by Julius Vitkauskas (MIT), linked above.<br>
+    GEOMEUSIC grew out of Rainbow mode in this repo; the paint, blobs, glyphs and screen are new work here. Everyone who helped shape the tree is in <a href="https://github.com/@REPO@/blob/main/CREDITS.md" target="_blank" rel="noopener" style="color:inherit">CREDITS.md</a>.<br>
     M-VAVE and FM-1 are trademarks of their respective owners.<br>
-    <span data-t="license"></span> <a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener" style="color:inherit">github.com/hugelton/Felucca</a></p>
+    <span data-t="license"></span> <a href="https://github.com/@REPO@" target="_blank" rel="noopener" style="color:inherit">github.com/@REPO@</a></p>
 </main>
 <script type="module">
 /* counted, with GitHub alone: the repository has a release, "counter", with two little files; fetching one once per install
@@ -114,14 +115,14 @@ const TEXT = {
     editor: "エディタ（インストール後、パソコンから音色やシーケンスを編集）",
     direct: "USB ケーブルはパソコンに直接つないでください。Probe や Transporter などの機材は不要です。",
     brick: "万一インストールに失敗して起動しなくなった場合は、復旧に Transporter が必要です:",
-    beta: "Felucca 1.0 は実地テスト版です。不具合は GitHub で知らせてください。このカスタムファームウェアを使ったことで FM-1 が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。自己責任でお使いください。",
+    beta: "GEOMEUSIC は実地テスト版です。不具合は GitHub で知らせてください。このカスタムファームウェアを使ったことで FM-1 が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。自己責任でお使いください。",
     back: "M-VAVEから公式FM-1 V15を取得し、未変更のFM-1.fwscを選んでください。ファイルはこのブラウザ内で検証し、サーバーへ送りません。",
     stockTitle: "公式V15に戻す", stockFile: "公式FM-1.fwsc", stockGo: "バックアップして公式V15へ戻す",
-    stockBackup: "現在の曲・保存曲・音色バンク・サンプル・設定を先に保存します。全体バックアップ非対応版は、Feluccaを更新してから行ってください。復元はFeluccaを再インストールしてエディタから行います。",
+    stockBackup: "現在の曲・保存曲・音色バンク・設定を先に保存します。全体バックアップ非対応版は、GEOMEUSICを更新してから行ってください。復元はGEOMEUSICを再インストールしてエディタから行います。",
     stockRecovery: "更新中断の再開：全体バックアップはすでにパソコンへ保存済み",
-    stockValid: "公式V15を確認しました", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式V15へ戻します。Feluccaの曲は公式V15では開けません。",
+    stockValid: "公式V15を確認しました", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式V15へ戻します。GEOMEUSICの曲は公式V15では開けません。",
     stockNeedBackup: "書き込みモードからはバックアップできません。保存済みバックアップがある場合だけ、更新中断の再開にチェックしてください。",
-    stockUnsupported: "このFeluccaは全体バックアップに未対応です。先に最新版をインストールしてください。",
+    stockUnsupported: "このGEOMEUSICは全体バックアップに未対応です。先に最新版をインストールしてください。",
     backup: "全体バックアップ保存中 ", stockError: "公式ファイルを確認できません: ",
     nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", loadfail: "読み込めませんでした: ",
     start: "開始します", verify: "確認中", loader: "書き込みモードに切り替え中", write: "書き込み中",
@@ -145,14 +146,14 @@ const TEXT = {
     editor: "Editor (after installing: edit sounds and sequences from the computer)",
     direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
     brick: "If an install fails and the FM-1 no longer starts, recovering it needs a Transporter:",
-    beta: "Felucca 1.0 is a field-testing release; please report problems on GitHub. The author accepts no responsibility if your FM-1 is damaged or misbehaves because of this custom firmware. Use it at your own risk.",
+    beta: "GEOMEUSIC is a field-testing release; please report problems on GitHub. The author accepts no responsibility if your FM-1 is damaged or misbehaves because of this custom firmware. Use it at your own risk.",
     back: "Get official FM-1 V15 from M-VAVE and select the unmodified FM-1.fwsc. The browser validates it locally; it is not sent to a server.",
     stockTitle: "Return to official V15", stockFile: "Official FM-1.fwsc", stockGo: "Back up and return to official V15",
-    stockBackup: "Current music, saved music, sound banks, samples and settings are saved first. Older firmware needs a Felucca update for complete backups. To restore an archive later, reinstall Felucca and use the editor.",
+    stockBackup: "Current music, saved music, sound banks and settings are saved first. Older firmware needs a GEOMEUSIC update for complete backups. To restore an archive later, reinstall GEOMEUSIC and use the editor.",
     stockRecovery: "Resume an interrupted update: I already saved a complete backup to this computer",
-    stockValid: "Official V15 verified", stockConfirm: "Has the complete backup file been saved to this computer? Continue to return to official V15. Official V15 cannot open Felucca music.",
+    stockValid: "Official V15 verified", stockConfirm: "Has the complete backup file been saved to this computer? Continue to return to official V15. Official V15 cannot open GEOMEUSIC music.",
     stockNeedBackup: "An update loader cannot export a backup. Only select resume if you already saved a complete backup.",
-    stockUnsupported: "This Felucca does not support complete backups. Install the current Felucca first.",
+    stockUnsupported: "This GEOMEUSIC does not support complete backups. Install the current GEOMEUSIC first.",
     backup: "Saving complete backup ", stockError: "Cannot validate official firmware: ",
     nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", loadfail: "Could not load: ",
     start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",
@@ -170,14 +171,14 @@ const TEXT = {
     license: "GPL-3.0, no warranty. Source:",
   },
 };
-/* the kid's name on the start screen: sent straight to the FM-1 by the editor's NAME (cmd 50: 10 letters or
+/* the greeting name on the start screen: sent straight to the FM-1 by the editor's NAME (cmd 50: 10 letters or
  * spaces; the reply: rc, the name kept). Nothing goes to a server, and the page keeps nothing. */
 Object.assign(TEXT.ja, {
   nameTitle: "起動時のあいさつに出る名前（任意、アルファベット10文字まで）", nameGo: "名前を送る",
   nameHelp: "名前は USB で FM-1 にだけ送られ、サーバーには送られません。インストール前に入力しておくと、インストールの後で送ります。いつでも接続して「名前を送る」を押せます。空欄で送ると名前を消します。FM-1 本体では: HOME を1秒押したまま ALGORITHM を回します。",
   nameSaved: "保存しました。次の起動からあいさつします: ", nameCleared: "名前を消しました。あいさつは HI! に戻ります。",
   nameBad: "使えるのは A〜Z と空白だけです。", nameFlash: "FM-1 に保存できませんでした。もう一度押してください。",
-  nameNoDevice: "Rainbow mode の FM-1 が見つかりません。USB で接続し、MIDI を使う他のアプリを閉じてから、もう一度押してください。",
+  nameNoDevice: "GEOMEUSIC の FM-1 が見つかりません。USB で接続し、MIDI を使う他のアプリを閉じてから、もう一度押してください。",
   nameNoReply: "FM-1 が応答しません。先にこのバージョンをインストールしてから（古いバージョンは名前に未対応）、もう一度押してください。",
 });
 Object.assign(TEXT.en, {
@@ -185,14 +186,14 @@ Object.assign(TEXT.en, {
   nameHelp: "The name goes over USB to the FM-1 only, never to a server. Type it before installing and it is sent when the install is done, or connect any time and press Send. Sending it empty clears it. On the FM-1 itself: hold HOME for a second, then turn ALGORITHM.",
   nameSaved: "Saved. From the next power-on it says hello to ", nameCleared: "Cleared. The hello goes back to HI!",
   nameBad: "Letters A to Z and spaces only.", nameFlash: "The FM-1 could not save it. Press Send again.",
-  nameNoDevice: "No FM-1 with Rainbow mode found. Connect it by USB, close other apps that use MIDI, and press Send again.",
+  nameNoDevice: "No FM-1 with GEOMEUSIC found. Connect it by USB, close other apps that use MIDI, and press Send again.",
   nameNoReply: "The FM-1 did not answer. Install this version first (older ones have no names), then press Send again.",
 });
 /* the check before installing, M-VAVE's Open firmware, a port under another name and m-bootloader (after
  * fm1-base's installer, Charles Vestal) */
-const APP = "Rainbow mode";
+const APP = "GEOMEUSIC";
 Object.assign(TEXT.ja, {
-  confirmInstall: "インストールの前に: 書き込み中、FM-1 の画面には UPDATING と進み具合が出るか、暗いままになります。このページに「完了」と出るまで、USB ケーブルを抜いたり電源を切ったりしないでください。数分かかることがあります。書き込みで " + APP + " に保存したものが消えることがあります。残したいものがあれば、先にエディタでバックアップしてください。続けますか？",
+  confirmInstall: "インストールの前に: 書き込み中、FM-1 の画面には UPDATING の字と進み具合が出るか、暗いままになります。このページに「完了」と出るまで、USB ケーブルを抜いたり電源を切ったりしないでください。数分かかることがあります。書き込みで " + APP + " に保存したものが消えることがあります。残したいものがあれば、先にエディタでバックアップしてください。続けますか？",
   confirmboot: "ファームウェアの後に m-bootloader を書き込みます。FM-1 はその間にもう一度再起動します。",
   open: "この FM-1 は M-VAVE の Open ファームウェア（" + "{id}" + "）で動いています。これは M-VAVE 自身のファームウェアしか受け付けません。先に下の「公式V15に戻す」で公式ファームウェアに戻してから、もう一度インストールしてください。",
   mboot: "m-bootloader も書き込む: 電源を入れるときに PLAY を押したままでリカバリーメニュー、REC でアップデートモード。ファームウェアが起動しないときにも使えます。",
@@ -207,7 +208,7 @@ Object.assign(TEXT.ja, {
   pickok: "{port} で {id} が見つかりました。このブラウザが覚えておきます。もう一度インストールを押してください。",
 });
 Object.assign(TEXT.en, {
-  confirmInstall: "Before you install: while it is written, the FM-1's screen shows UPDATING and a bar, or stays dark. Don't unplug the USB cable or switch the FM-1 off until this page says Done. It can take several minutes. Installing can lose what " + APP + " has saved, so if there is something to keep, back it up in the editor first. Go ahead?",
+  confirmInstall: "Before you install: while it is written, the FM-1's screen spells UPDATING in glyphs and shows a bar, or stays dark. Don't unplug the USB cable or switch the FM-1 off until this page says Done. It can take several minutes. Installing can lose what " + APP + " has saved, so if there is something to keep, back it up in the editor first. Go ahead?",
   confirmboot: "m-bootloader is written after the firmware: the FM-1 restarts once more for it.",
   open: "This FM-1 runs M-VAVE's Open firmware ({id}), which takes only M-VAVE's own firmware. Put the official firmware back first (Return to official V15, below), then press Install again.",
   mboot: "Also install m-bootloader: hold PLAY while switching on for a recovery menu, or REC for update mode, even when a firmware won't start.",
@@ -240,7 +241,7 @@ Object.assign(TEXT.en, {
   refused: "The FM-1 did not start the update: nothing was written. FM-1s sold from autumn 2026 (with the logo on the front) have a new flash chip that older versions of " + APP + " did not know, so they cannot save or be updated. The version on this page fixes that, but an FM-1 that is already stuck needs the rescue below, once: Rescue an FM-1 that refuses updates.",
   rescueh: "Rescue an FM-1 that refuses updates",
   rescuewhy: "FM-1s sold from autumn 2026 have a new flash chip (UC25HQ80). Older versions of " + APP + " and other custom firmwares did not know it, so the FM-1 cannot save and will not take an update. It is not broken, and these steps bring it back.",
-  rescue1: "1. With the FM-1 connected by USB, press the button. The FM-1 switches to its chip's own USB boot mode: its screen says UBOOT (USB), then goes dark. Nothing is written, and switching it off and on brings it back as it was.",
+  rescue1: "1. With the FM-1 connected by USB, press the button. The FM-1 switches to its chip's own USB boot mode: its screen shows UBOOT (USB) in glyphs, then goes dark. Nothing is written, and switching it off and on brings it back as it was.",
   rescueGo: "Switch to USB boot mode",
   rescue2: "2. On the computer, use MvaveFM1Unbricker (free, with a beginner's guide) to write M-VAVE's official firmware back: python3 fm1_unbrick.py restore FM-1.fwsc. It backs up the whole flash first and checks every byte it writes.",
   rescue3: "3. Switch the FM-1 off and on. It starts with the official firmware. Come back here and press Install: this time it saves and updates on the new chip too.",
@@ -294,7 +295,7 @@ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault
     const pkg = new Uint8Array(await r.arrayBuffer());
     if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
     image = logicalImage(pkg);
-    say(meta.rainbow ? `${meta.rainbow} (Felucca ${meta.version})` : `Felucca ${meta.version}`);
+    say(`GEOMEUSIC ${meta.version}`);
     $("go").disabled = false;
   } catch (e) { sayK("loadfail", e.message); }
 })();
@@ -399,7 +400,7 @@ $("stock-file").addEventListener("change", async () => {
 });
 function saveArchive(archive) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], {type:"application/json"}));
-  const a = document.createElement("a"); a.href = url; a.download = `Felucca-backup-${new Date().toISOString().slice(0,10)}.json`;
+  const a = document.createElement("a"); a.href = url; a.download = `geomeusic-backup-${new Date().toISOString().slice(0,10)}.json`;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function archiveInfo(a) {

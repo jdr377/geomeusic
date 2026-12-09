@@ -44,9 +44,9 @@ def main(pkg, version, out):
     raw = pkg.read_bytes()
     product = product_of(raw)
     if not re.fullmatch(r"(FM-1|SMK-37 Pro)_9\d+", product):
-        raise SystemExit(f"{pkg}: identity {product!r} is not a Felucca package (FM-1_9..., SMK-37 Pro_9...)")
-    if b"GEOMEUSIC-LOADER-1" not in raw:              # Felucca loader marker: never publish a package with vendor files
-        raise SystemExit(f"{pkg}: no Felucca loader in it; the site ships only fm1pkg_make.py packages "
+        raise SystemExit(f"{pkg}: identity {product!r} is not a GEOMEUSIC package (FM-1_9..., SMK-37 Pro_9...)")
+    if b"GEOMEUSIC-LOADER-1" not in raw:              # GEOMEUSIC loader marker: never publish a package with vendor files
+        raise SystemExit(f"{pkg}: no GEOMEUSIC loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")
     html = (HERE / "index_pkg.html").read_text(encoding="utf-8")
     lib = strip_module((HERE / "fm1pkg.js").read_text(encoding="utf-8")) + "\n" + \
@@ -55,10 +55,7 @@ def main(pkg, version, out):
     name = f"geomeusic-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
     meta = {"version": version, "product": product, "pkg": "../../firmware/" + name}
     sys.path.insert(0, str(HERE.parent / "tools"))
-    import releases                                # (1.1.5-rb4: Rainbow mode 4 · Disco Moth, from RELEASES.md)
-    said = releases.label(releases.parse(), version)
-    if said.startswith("Rainbow mode"):
-        meta["rainbow"] = said
+    import releases                                # (release label from RELEASES.md)
     mboot = sorted((HERE / "m-bootloader").glob("fm1-uboot-*.fwsc"))
     if mboot:                                      # m-bootloader: the newest, if it is the bootloader's own package
         braw = mboot[-1].read_bytes()
@@ -84,12 +81,12 @@ def main(pkg, version, out):
         shutil.copy(mboot[-1], fw / json.loads(meta)["boot"]["pkg"].split("/")[-1])
         shutil.copy(HERE / "m-bootloader" / "LICENSE", fw / "m-bootloader-LICENSE.txt")
     lic = HERE.parent / "LICENSES"                  # the package holds JieLi SDK files (Apache-2.0): their
-    (fw / "LICENSES").mkdir(exist_ok=True)          # licence travels next to it, with Felucca's own
+    (fw / "LICENSES").mkdir(exist_ok=True)          # licence travels next to it, with the package's own
     names = sorted(f.name for f in lic.glob("*.txt"))
     for n in names:
         shutil.copy(lic / n, fw / "LICENSES" / n)
     (fw / "LICENSES" / "index.html").write_text(    # the installer links this folder: Pages lists no folders
-        '<!doctype html><meta charset="utf-8"><title>Felucca licences</title><h1>Licence texts</h1><ul>'
+        '<!doctype html><meta charset="utf-8"><title>GEOMEUSIC licences</title><h1>Licence texts</h1><ul>'
         + "".join(f'<li><a href="{n}">{n}</a></li>' for n in names)
         + '</ul><p><a href="../LICENSING.md">LICENSING.md</a> · <a href="../LICENSE">LICENSE (GPL-3.0)</a></p>\n',
         encoding="utf-8")
@@ -100,9 +97,9 @@ def main(pkg, version, out):
         if (HERE / f).exists():
             shutil.copy(HERE / f, ed / f)
     (out / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><title>Felucca</title>'
+        '<!doctype html><meta charset="utf-8"><title>GEOMEUSIC</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
-        '<a href="webapp/installer/">Felucca installer</a>\n', encoding="utf-8")
+        '<a href="webapp/installer/">GEOMEUSIC installer</a>\n', encoding="utf-8")
     print(f"site: {out}: webapp/installer ({len(html)} B), webapp/editor, firmware/{name} ({len(raw)} B, {product})")
 
 

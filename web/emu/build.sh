@@ -1,14 +1,14 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-# Felucca in the browser: the firmware's sources as the host tests build them (web/emu/geomeusic_web.c), compiled
+# GEOMEUSIC in the browser: the firmware's sources as the host tests build them (web/emu/geomeusic_web.c), compiled
 # to WebAssembly with Emscripten, plus the page. After X0X's web/emu/build.sh (charlesvestal/fm1-x0x, GPL-3.0).
 #   web/emu/build.sh   ->  build/emu/{index.html, worklet.js, geomeusic.wasm, fonts/}
 # Run after one ./build.sh (build/gen: the tables, the fonts, the CC0 samples).
 # -ffp-contract=off: no fused multiply-adds, as the host build. EMU_OPT replaces -O2, EMU_CFLAGS adds flags
 # (EMU_CFLAGS=-msimd128: let the compiler vectorise; every browser with AudioWorklet has wasm SIMD).
 # The page shows the version (GEOMEUSIC_VERSION) marked "(preview)" before its release; EMU_PREVIEW=0 drops the mark.
-# With RELEASES.md (tools/releases.py), Rainbow mode's release goes first, and the version gets its -rbN as on the FM-1.
+# With RELEASES.md (tools/releases.py), the newest release's title goes first, and the version gets its suffix as on the FM-1.
 set -e
 cd "$(dirname "$0")/../.."
 [ -f build/gen/geomeusic_tables.h ] || { echo "emu: run ./build.sh once first (build/gen)"; exit 1; }
@@ -17,7 +17,7 @@ VERSION=$(sed -n 's/^#define GEOMEUSIC_VERSION "\([^"]*\)".*/\1/p' firmware/src/
 LABEL=$VERSION
 if REL=$(python3 tools/releases.py current suffix 2>/dev/null) && [ -n "$REL" ]; then
     VERSION="$VERSION-$REL"
-    LABEL="$(python3 tools/releases.py current title) · Felucca $VERSION"
+    LABEL="$(python3 tools/releases.py current title)"
 fi
 mkdir -p build/emu/fonts
 # shellcheck disable=SC2086

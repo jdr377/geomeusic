@@ -1,6 +1,6 @@
 # GEOMEUSIC, built by GitHub and published to this fork's GitHub Pages site.
 #   firmware:  the FM-1 package (JieLi toolchain + three files of the AC79 SDK, cached after the first run)
-#   browser:   the same firmware compiled to WebAssembly (Felucca in the browser)
+#   browser:   the same firmware compiled to WebAssembly (GEOMEUSIC in the browser)
 #   publish:   the site: /webapp/installer/ flashes the FM-1, /webapp/try/ runs it in the browser
 # (Rainbow mode's ten language builds went with Rainbow mode: Paint Blobs speaks in Accelerando glyphs.)
 # Two firmware packages: the public one (a plain "HI!" at power-up) goes on the site's installer; with the secrets
@@ -169,7 +169,7 @@ jobs:
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
           ~/emsdk/emsdk install "$EMSDK_VERSION"
 
-      - name: Build Felucca for the browser
+      - name: Build GEOMEUSIC for the browser
         run: |
           ~/emsdk/emsdk activate "$EMSDK_VERSION" >/dev/null
           . ~/emsdk/emsdk_env.sh >/dev/null
@@ -179,7 +179,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Test the browser build (Felucca's own checks)
+      - name: Test the browser build (GEOMEUSIC's own checks)
         run: |
           node web/emu/emu_test.mjs build/emu/geomeusic.wasm
           mv build/emu build/emu-en
@@ -326,7 +326,7 @@ jobs:
           else
             rel="${{ needs.firmware.outputs.release }}"
             mkdir -p assets
-            cp "fw/public/geomeusic-$rel.fwsc" "assets/rainbow-mode-$n.fwsc"
+            cp "fw/public/geomeusic-$rel.fwsc" "assets/geomeusic-$n.fwsc"
             site="${{ steps.pages.outputs.base_url }}"
             { python3 tools/releases.py notes
               printf '\nPut it on an FM-1 with the installer at %s/webapp/installer/, or try it in a browser at %s/webapp/try/.\n' "$site" "$site"
@@ -344,10 +344,10 @@ jobs:
           if gh release view counter --repo "$repo" >/dev/null 2>&1; then
             echo "counter: the release is there"
           else
-            printf 'Rainbow mode: an install, counted\n' > install.txt
-            printf 'Rainbow mode: a play in the browser, counted\n' > play.txt
+            printf 'GEOMEUSIC: an install, counted\n' > install.txt
+            printf 'GEOMEUSIC: a play in the browser, counted\n' > play.txt
             gh release create counter install.txt play.txt --repo "$repo" --prerelease --latest=false \
-              --title "Rainbow mode counter" \
+              --title "GEOMEUSIC counter" \
               --notes "Not a download: the site fetches install.txt once each time an FM-1 finishes installing and play.txt each time the browser version's sound is switched on, and these files' download counts are the counts the front page shows." \
               || echo "::warning::could not make the counter release (the workflow needs contents: write); the front page shows no count"
           fi
