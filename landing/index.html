@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     GEOMEUSIC's landing page. The workflow copies this folder to the site's root
-     and fills in @SITE@ (the site's address) and @REPO@ (owner/name), and the release (tools/releases.py fill:
-     @RELEASE@, @RELEASE_NAME@, @RELEASE_DATE@ from RELEASES.md). -->
+     GEOMEUSIC's landing page: the black sheet itself (cellular grid, bouncing paint, one white
+     Lissajous), the glyph logo, and two ways in. Nothing else. The workflow copies this folder to
+     the site's root and fills @REPO@/@DONATE@, and strips the PIN and DONATE blocks when empty. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -13,294 +13,183 @@
 <meta property="og:title" content="GEOMEUSIC for the FM-1: Paint Blobs">
 <meta property="og:description" content="Poster paint on a black sheet: blobs that bounce, mix and sing, on the M-VAVE FM-1.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23241830'/%3E%3Crect x='3' y='3' width='10' height='2' fill='%23ec3440'/%3E%3Crect x='3' y='6' width='10' height='2' fill='%23ffd82e'/%3E%3Crect x='3' y='9' width='10' height='2' fill='%2350c85a'/%3E%3Crect x='3' y='12' width='10' height='1' fill='%233880f4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23000'/%3E%3Crect x='3' y='3' width='10' height='2' fill='%23a54a34'/%3E%3Crect x='3' y='6' width='10' height='2' fill='%23daa549'/%3E%3Crect x='3' y='9' width='10' height='2' fill='%2342799f'/%3E%3C/svg%3E">
 <style>
-  /* the palette: the FM-1 screen's own colors on a deep plum */
   :root {
-    --bg: #241830; --panel: #2f2040; --panel-2: #3a2850; --ink: #fff; --soft: #d6c4ec; --dim: #9c86bb;
-    --red: #ec3440; --orange: #ff8c1e; --yellow: #ffd82e; --green: #50c85a; --blue: #3880f4; --purple: #9658e2;
+    --ink: #f6f1e3; --dim: #9a927c;
+    --red: #a54a34; --orange: #b96f2c; --yellow: #daa549; --green: #397a41; --blue: #42799f; --purple: #75606a;
     --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  html { background: var(--bg); }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.55 var(--font); }
-  a { color: var(--yellow); }
-  .stripe { height: 10px; background: linear-gradient(90deg, var(--red) 0 16.66%, var(--orange) 0 33.33%, var(--yellow) 0 50%,
-            var(--green) 0 66.66%, var(--blue) 0 83.33%, var(--purple) 0); }
-  main, footer { width: 100%; max-width: 920px; margin: 0 auto; padding-inline: 16px; }
-  h1 { font-size: clamp(2.6rem, 9vw, 4.4rem); line-height: 1.02; margin: 40px 0 12px; letter-spacing: -.02em; }
-  h1 span:nth-child(1) { color: var(--red); } h1 span:nth-child(2) { color: var(--orange); }
-  h1 span:nth-child(3) { color: var(--yellow); } h1 span:nth-child(4) { color: var(--green); }
-  h1 span:nth-child(5) { color: var(--blue); } h1 span:nth-child(6) { color: var(--purple); }
-  h1 span:nth-child(7) { color: var(--red); } h1 span:nth-child(8) { color: var(--yellow); }
-  h1 span:nth-child(9) { color: var(--blue); }
-  h2 { font-size: 1.7rem; line-height: 1.15; margin: 56px 0 14px; }
-  .lede { font-size: 1.25rem; color: var(--soft); max-width: 36em; margin: 0 0 24px; }
-  .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 32px; }
-  .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 14px; font-weight: 700;
-         text-decoration: none; color: var(--bg); background: var(--yellow); }
+  html, body { height: 100%; }
+  body { margin: 0; background: #000; color: var(--ink); font: 18px/1.55 var(--font); overflow: hidden; }
+  a { color: inherit; }
+  .stripe { position: relative; z-index: 2; height: 10px;
+            background: linear-gradient(90deg, var(--red) 0 20%, var(--yellow) 0 40%, var(--blue) 0 60%,
+                        var(--orange) 0 75%, var(--green) 0 90%, var(--purple) 0); }
+  #sheet { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .page { position: relative; z-index: 2; min-height: calc(100vh - 10px); display: flex; flex-direction: column; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 20px 22px 0; }
+  .logo svg { height: 34px; width: auto; display: block; }
+  nav { display: flex; gap: 20px; font-size: 15px; color: var(--dim); }
+  nav a { text-decoration: none; }
+  nav a:hover { color: var(--ink); }
+  a:focus-visible, .btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+  main { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+         padding: 0 16px 20px; text-align: center; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 28px; border-radius: 14px;
+         font-weight: 700; text-decoration: none; color: #141210; background: var(--yellow); }
   .btn.alt { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--purple); }
-  .btn:hover { filter: brightness(1.08); }
-  .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-  .hero > div { margin-bottom: 28px; }
-  video { display: block; width: 100%; max-width: 440px; height: auto; aspect-ratio: 4 / 5; margin: 0 auto; border-radius: 18px;
-          background: var(--panel); }
-  .screens { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
-  .screens li { background: var(--panel); border-radius: 16px; overflow: hidden; }
-  .screens img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-  .screens p { margin: 0; padding: 10px 14px 14px; font-size: .95rem; color: var(--soft); line-height: 1.35; }
-  .screens b { display: block; color: var(--ink); font-size: 1.05rem; }
-  .facts { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; }
-  .facts li { padding-left: 28px; position: relative; }
-  .facts li::before { content: ""; position: absolute; left: 0; top: .5em; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--yellow)); }
-  .facts li:nth-child(1) { --c: var(--red); } .facts li:nth-child(2) { --c: var(--orange); } .facts li:nth-child(3) { --c: var(--yellow); }
-  .facts li:nth-child(4) { --c: var(--green); } .facts li:nth-child(5) { --c: var(--blue); } .facts li:nth-child(6) { --c: var(--purple); }
-  .poster { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; border-radius: 18px; image-rendering: auto; }
-  .cards { display: grid; gap: 16px; }
-  .card { background: var(--panel); border-radius: 18px; padding: 22px 20px; }
-  .card h3 { margin: 0 0 6px; font-size: 1.25rem; }
-  .card p { margin: 0 0 14px; color: var(--soft); }
-  .card .btn { min-height: 48px; padding: 0 22px; }
-  .card.tip { margin-top: 16px; box-shadow: inset 0 0 0 2px var(--yellow); }
-  .card small { display: block; margin-top: 12px; color: var(--dim); font-size: .9rem; line-height: 1.4; }
-  details { background: var(--panel); border-radius: 14px; padding: 4px 18px; margin: 12px 0 0; }
-  summary { cursor: pointer; padding: 14px 0; font-weight: 700; }
-  details p { margin: 0 0 14px; color: var(--soft); }
-  footer { margin-top: 64px; padding-block: 28px 44px; color: var(--dim); font-size: .95rem; border-top: 1px solid var(--panel-2); }
-  footer p { margin: 0 0 10px; }
-  @media (min-width: 640px) {
-    body { font-size: 19px; }
-    .screens { grid-template-columns: repeat(3, 1fr); }
-    .cards { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-    .hero { display: grid; grid-template-columns: 1fr; gap: 36px; align-items: center; }
-    .hero > div { margin-bottom: 0; }
-    video { margin: 0; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+  .btn:hover { filter: brightness(1.1); }
+  .pin { margin: 14px 0 0; max-width: 34em; color: var(--dim); font-size: .95rem; }
+  footer { padding: 0 22px 18px; display: flex; justify-content: space-between; gap: 16px;
+           color: var(--dim); font-size: 14px; }
+  footer .tag { font-style: italic; }
+  @media (max-width: 560px) { footer .tag { display: none; } }
 </style>
 </head>
 <body>
 <div class="stripe"></div>
-<!--MORE-TOP-->
-<style>
-  .jbm-top { max-width: 940px; margin: 0 auto; padding: 10px 16px 0; display: flex; justify-content: flex-end; position: relative; z-index: 5; }
-  .jbm-top details { position: relative; background: none; padding: 0; margin: 0; border-radius: 0; }
-  .jbm-top summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
-    padding: 0 14px; border-radius: 999px; font: 600 15px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
-    color: #f6ead2; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
-  .jbm-top summary::-webkit-details-marker { display: none; }
-  .jbm-top summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0;
-    transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
-  .jbm-top details[open] summary::after { transform: translateY(1px) rotate(-135deg); }
-  .jbm-top summary:focus-visible, .jbm-top a:focus-visible, .jbm-bottom a:focus-visible { outline: 3px solid #3fe0c5; outline-offset: 3px; }
-  .jbm-top ul { position: absolute; right: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 32px)); margin: 0; padding: 8px;
-    list-style: none; background: #1b1430; border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .12); }
-  .jbm-top li a { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; text-decoration: none; color: #f6ead2; }
-  .jbm-top li a:hover { background: rgba(255, 255, 255, .08); }
-  .jbm-top li img { width: 52px; height: 52px; object-fit: cover; object-position: center; border-radius: 10px; flex: none; image-rendering: pixelated; }
-  .jbm-top li b { display: block; font: 700 16px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .jbm-top li span { display: block; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: #c9bcd9; }
-  .jbm-bottom { max-width: 940px; margin: 64px auto 0; padding: 0 16px; }
-  .jbm-bottom h2 { margin: 0 0 14px; }
-  .jbm-bottom ul { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .jbm-bottom a { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center; padding: 12px; border-radius: 18px;
-    text-decoration: none; color: inherit; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
-  .jbm-bottom a:hover { background: rgba(255, 255, 255, .1); }
-  .jbm-bottom img { width: 120px; height: 120px; object-fit: cover; object-position: center; border-radius: 12px; image-rendering: pixelated; }
-  .jbm-bottom b { display: block; font-size: 1.15rem; }
-  .jbm-bottom span { display: block; font-size: .95rem; line-height: 1.4; opacity: .85; }
-  .jbm-bottom em { display: block; margin-top: 6px; font-style: normal; font-weight: 700; font-size: .95rem; color: #3fe0c5; }
-  @media (min-width: 640px) {
-    .jbm-bottom ul { grid-template-columns: repeat(3, 1fr); }
-    .jbm-bottom a { grid-template-columns: 1fr; align-items: start; }
-    .jbm-bottom img { width: 100%; height: auto; aspect-ratio: 1; }
-  }
-</style>
-<nav class="jbm-top" aria-label="Other projects by Josh">
-  <details>
-    <summary>Other projects by Josh</summary>
-    <ul>
-      <li><a href="https://joshbartlettband-web.github.io/Double-Rainbow/"><img src="more/double-rainbow.gif" width="52" height="52" alt=""><span><b>Double Rainbow</b><span>Synth characters for the FM-1, ten and up</span></span></a></li>
-      <li><a href="https://joshbartlettband-web.github.io/Fretbound/"><img src="more/fretbound.gif" width="52" height="52" alt=""><span><b>Fretbound</b><span>Ear training for guitarists, in your browser</span></span></a></li>
-      <li><a href="https://joshbartlettband-web.github.io/album-fm1/"><img src="more/album.gif" width="52" height="52" alt=""><span><b>Album</b><span>Sounds made from photographs, for the FM-1</span></span></a></li>
-    </ul>
-  </details>
-</nav>
-<!--/MORE-TOP-->
-<main>
-  <section class="hero">
-    <div>
-      <h1><span>G</span><span>E</span><span>O</span><span>M</span><span>U</span><span>S</span><span>I</span><span>C</span></h1>
-      <p class="lede">Poster paint on a black sheet. Press a key and a big wobbly blob pops out in a bright colour and sings its note, anywhere on the sheet. Blobs bounce, meet and mix the way real paint pots do: red on yellow is orange, and all three at once is mud. It's free firmware for the M-VAVE FM-1, and you can try it in your browser first.</p>
-      <div class="buttons">
-        <a class="btn" href="webapp/try/">Try it in your browser</a>
-        <a class="btn alt" href="webapp/installer/">Put it on an FM-1</a>
-        <a class="btn alt" href="https://github.com/@REPO@">The code on GitHub</a>
-      </div>
-      <!--PIN--><p class="lede" style="font-size:1rem;margin:0 0 .6rem">Heads up: the FM-1 installer still has the last version while we check the new one. The browser version has everything.</p><!--/PIN-->
-      <p class="lede" style="font-size:1rem;margin:0">No FM-1? You can still play. Use the keys on the screen or your computer keyboard.</p>
+<canvas id="sheet" aria-hidden="true"></canvas>
+<div class="page">
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 58 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" aria-hidden="true"><g transform="translate(0 0)"><line x1="4" y1="0" x2="8" y2="0"/><line x1="4" y1="0" x2="4" y2="4"/><line x1="0" y1="4" x2="4" y2="4"/><line x1="0" y1="4" x2="0" y2="8"/></g><g transform="translate(10 0)"><line x1="0" y1="0" x2="4" y2="0"/><line x1="0" y1="0" x2="0" y2="4"/><line x1="4" y1="0" x2="8" y2="0"/><line x1="0" y1="4" x2="0" y2="8"/></g><g transform="translate(20 0)"><line x1="0" y1="0" x2="0" y2="4"/><line x1="4" y1="0" x2="8" y2="0"/><line x1="4" y1="0" x2="0" y2="4"/><line x1="8" y1="0" x2="8" y2="4"/><line x1="4" y1="4" x2="8" y2="4"/><line x1="4" y1="4" x2="4" y2="8"/></g><g transform="translate(30 0)"><line x1="0" y1="0" x2="4" y2="0"/><line x1="0" y1="0" x2="0" y2="4"/><line x1="4" y1="0" x2="8" y2="0"/><line x1="0" y1="4" x2="0" y2="8"/></g><g transform="translate(40 0)"><line x1="0" y1="0" x2="4" y2="4"/><line x1="8" y1="0" x2="8" y2="4"/><line x1="0" y1="4" x2="4" y2="4"/><line x1="8" y1="4" x2="4" y2="8"/><line x1="0" y1="8" x2="4" y2="8"/></g><g transform="translate(50 0)"><line x1="0" y1="0" x2="4" y2="4"/><line x1="8" y1="0" x2="8" y2="4"/><line x1="4" y1="4" x2="0" y2="8"/><line x1="8" y1="4" x2="4" y2="8"/><line x1="0" y1="8" x2="4" y2="8"/></g></svg>
+      <h1 class="vh">GEOMEUSIC — Paint Blobs for the M-VAVE FM-1</h1>
     </div>
-  </section>
-
-  <h2>What it feels like</h2>
-  <ul class="facts">
-    <li>At power-on you get three paint pots, red, yellow and blue, and nothing else. The screen is word-free until you turn a knob: then a short run of alien glyphs flashes at the bottom and is gone a moment later. Every setting is spelled that way (HIGH is three glyphs), and numbers count in octal, so a tempo of 240 reads 360.</li>
-    <li>All 27 keys are different notes, lowest on the left, and they start in C pentatonic. The SCL button steps seventeen scales, from pentatonic to Japanese, blues and chromatic, and KNOB 4 sets the key, so any scale can be in any key. The nine keys on the left are red, the middle nine yellow, the right nine blue.</li>
-    <li>Let go and the blob keeps going. It bounces off the walls and sings again, softer every bounce until it stops, as it fades darker. While you hold a key its blob stays silent when it bounces, so a bounce never interrupts the note you are holding. A hand plays loud; the rain, the wall bounces and the mixtures all play quieter, so you can tell them apart.</li>
-    <li>Where blobs cross, the paint mixes the way real pots do: red on yellow is orange, yellow on blue is green, blue on red is purple, and all three at once is mud. Two different blobs that bump properly merge into the mixed paint and sing their lower note together. Same-colour blobs feed the bigger one. Mud eats whatever it touches for a few seconds, then bursts apart and is gone.</li>
-    <li>Every blob picks a shape when it pops out — blob, triangle, square, pentagon, hexagon, diamond, circle or a pale cross — and keeps it for its whole life, with a black outline. A white Lissajous curve of the sound itself runs over the paint, brighter when the sound is loud, and goes away when the field is quiet.</li>
-    <li>The ALGORITHM knob picks the world: carousel (shapes ride a slowly turning ring), bounce (wall hits play only the root or the fifth), or none (one still shape at the centre, where it boots). Buttons are poking toys: SEQ adds a kick drum, REC records two bars and loops them, EDIT throws in a random sequence, ARP works a held chord note by note, SAVE holds a chord while the paint plays on, and HOME clears the sheet.</li>
-    <li>The FX button puts a cellular sheet under the paint, each with its own effect: rule 110 with a resonant low-pass you sweep with KNOB 1, a phaser, tape flutter, distortion, a vowel filter, a bit-crush and a tempo-locked stutter. KNOB 2 is echo, a hall. KNOB 3 dials the cellular rule. GLO swaps the colours: EARTH, NEON, DUST, and black and white.</li>
-  </ul>
-
-  <h2>Try it</h2>
-  <div class="cards">
-    <div class="card">
-      <h3>In your browser</h3>
-      <p>The same firmware, right in your browser. It works on computers, phones and tablets.</p>
-      <a class="btn" href="webapp/try/">Open the demo</a>
-      <small>Turn your sound on. You might need to tap once to get it going.</small>
+    <nav aria-label="Links">
+      <a href="https://github.com/@REPO@">Code</a>
+      <a href="whats-new/">What's new</a>
+      <!--DONATE--><a href="@DONATE@" rel="noopener">Tip</a><!--/DONATE-->
+    </nav>
+  </header>
+  <main>
+    <div class="cta">
+      <a class="btn" href="webapp/try/">Try it</a>
+      <a class="btn alt" href="webapp/installer/">Put it on an FM-1</a>
     </div>
-    <div class="card">
-      <h3>On an M-VAVE FM-1</h3>
-      <p>Plug it in with USB and press Install. It takes about a minute.</p>
-      <a class="btn alt" href="webapp/installer/">Open the installer</a>
-      <small>You'll need Chrome or Edge on a computer or an Android phone, and a USB cable. Safari and iPhones can't do it.</small>
-      <small>FM-1s sold from autumn 2026 have a new memory chip. Older versions of this firmware (and of other custom firmwares) didn't know it, so they couldn't save and wouldn't update. The version here works with it. If your FM-1 is already stuck on an older one, the installer has a rescue: open it and look for "Rescue an FM-1 that refuses updates".</small>
-    </div>
-  </div>
-  <!--DONATE-->
-  <div class="card tip">
-    <h3>Say thanks</h3>
-    <p>GEOMEUSIC is free and always will be. If it's brought some joy to your house, you can leave a tip. Please give Felucca a star too: GEOMEUSIC builds on its engine.</p>
-    <div class="buttons" style="margin:0">
-      <a class="btn" href="@DONATE@" rel="noopener">Leave a tip</a>
-      <a class="btn alt" href="https://github.com/hugelton/Felucca" rel="noopener">Felucca on GitHub</a>
-    </div>
-  </div>
-  <!--/DONATE-->
-  <details>
-    <summary>Is it safe? Can I go back?</summary>
-    <p>Yes. The installer page has a "Return to official V15" section. You grab the official file from M-VAVE's website, and the installer backs up your FM-1 before it switches back. Installing firmware is always at your own risk. This is a fan project. M-VAVE didn't make it and doesn't endorse it.</p>
-  </details>
-
-
-<!--COUNT-->
-<style>
-  /* the flip counter: digits on split-flap cards, as an old flip clock shows the time; each flips down to the next */
-  .counts { display: flex; flex-wrap: wrap; gap: 18px 28px; justify-content: center; margin: 48px 0 0; }
-  .counts[hidden] { display: none; }
-  .count { text-align: center; }
-  .count figcaption { margin-top: 8px; color: var(--soft); font-size: .95rem; }
-  .flips { display: inline-flex; gap: 5px; padding: 8px; border-radius: 14px; background: #120c1a; box-shadow: inset 0 0 0 2px #3a2850; }
-  .flap { position: relative; width: 40px; height: 58px; perspective: 260px; font: 800 44px/58px var(--font);
-          font-variant-numeric: tabular-nums; color: #fff; text-align: center; }
-  .flap span { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: #2a1d38; backface-visibility: hidden; }
-  .flap .t, .flap .ft { top: 0; border-radius: 7px 7px 0 0; line-height: 58px; background: #31233f; }
-  .flap .b, .flap .fb { bottom: 0; border-radius: 0 0 7px 7px; line-height: 0; }
-  .flap .ft { transform-origin: 50% 100%; z-index: 2; }
-  .flap .fb { transform-origin: 50% 0; z-index: 2; transform: rotateX(90deg); }
-  .flap::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: #120c1a; z-index: 3; }
-  .flap.go .ft { animation: ftop .16s ease-in forwards; }
-  .flap.go .fb { animation: fbot .16s .16s ease-out forwards; }
-  @keyframes ftop { to { transform: rotateX(-90deg); } }
-  @keyframes fbot { to { transform: rotateX(0deg); } }
-  .count:nth-child(1) .flips { box-shadow: inset 0 0 0 2px var(--yellow); }
-  .count:nth-child(2) .flips { box-shadow: inset 0 0 0 2px var(--blue); }
-  @media (max-width: 400px) { .flap { width: 32px; height: 48px; font-size: 36px; line-height: 48px; } .flap .t, .flap .ft { line-height: 48px; } }
-  .counts-note { text-align: center; color: var(--dim); font-size: .9rem; margin: 10px 0 0; }
-</style>
-<div class="counts" id="counts" hidden>
-  <figure class="count" style="margin:0"><div class="flips" id="flip-install"></div><figcaption>FM-1s with GEOMEUSIC installed</figcaption></figure>
-  <figure class="count" style="margin:0"><div class="flips" id="flip-play"></div><figcaption>plays in a browser</figcaption></figure>
+    <!--PIN--><p class="pin">Heads up: the FM-1 installer still has the last version while we check the new one. The browser version has everything.</p><!--/PIN-->
+  </main>
+  <footer>
+    <span>GEOMEUSIC · free · GPL-3.0</span>
+    <span class="tag">paint blobs on a black sheet</span>
+  </footer>
 </div>
-<p class="counts-note" id="counts-note" hidden>Counted since November 16, 2026.</p>
 <script>
-  /* how many: installs and browser plays, as GitHub counts them (the "counter" release's two little files, fetched once by
-     the installer when an FM-1 finishes installing and by the browser version when its sound is switched on), shown on a
-     flip counter that rolls up from zero when it comes into view */
-  (function () {
-    var REPO = "@REPO@";
-    if (!/^[\w.-]+\/[\w.-]+$/.test(REPO)) return;
-    var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    function build(box, digits) {
-      box.innerHTML = "";
-      for (var i = 0; i < digits; i++) {
-        var f = document.createElement("span");
-        f.className = "flap";
-        f.innerHTML = '<span class="t">0</span><span class="b">0</span><span class="ft">0</span><span class="fb">0</span>';
-        box.appendChild(f);
+/* the sheet, live: a cellular grid scrolling under bouncing paint, one white Lissajous over it.
+   Drawn at a quarter of the size and stretched, so the cells and lines stay chunky like the toy's. */
+(function () {
+  var cv = document.getElementById("sheet"), ctx = cv.getContext("2d");
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var PAINTS = ["#a54a34", "#daa549", "#42799f", "#b96f2c", "#397a41", "#75606a"];
+  var W = 0, H = 0, cols = 0, rows = 0, grid = null, gen = 0, lastCA = 0, blobs = [], trail = [], t0 = performance.now();
+
+  function seed() {
+    grid = new Uint8Array(cols * rows);
+    var y = rows - 1, x;
+    for (x = 0; x < cols; x++) grid[y * cols + x] = (x === (cols >> 1) || (x * 73 + (x >> 3)) % 9 < 3) ? 1 : 0;
+    for (var k = 0; k < 46; k++) caStep();
+  }
+  function caStep() {                       /* rule 110, born at the bottom row, the sheet scrolls up */
+    grid.copyWithin(0, cols);
+    var y = rows - 1, x, prev = (rows - 2) * cols;
+    for (x = 0; x < cols; x++) {
+      var l = grid[prev + (x - 1 + cols) % cols], c = grid[prev + x], r = grid[prev + (x + 1) % cols];
+      grid[y * cols + x] = (110 >> (l * 4 + c * 2 + r)) & 1;
+    }
+    gen++;
+  }
+  function placeBlobs() {
+    blobs = [];
+    var defs = [[.18, .3, 15, 0], [.72, .22, 11, 1], [.82, .55, 13, 2], [.3, .62, 17, 3], [.55, .78, 12, 4], [.08, .78, 9, 5]];
+    for (var i = 0; i < defs.length; i++) {
+      var d = defs[i];
+      blobs.push({ x: d[0] * W, y: d[1] * H, r: d[2], c: PAINTS[d[3]], i: d[3],
+                   vx: (i % 2 ? -1 : 1) * (0.35 + (i % 3) * 0.16), vy: (i % 3 ? 1 : -1) * (0.3 + (i % 4) * 0.1),
+                   ph: i * 1.7, sq: 0 });
+    }
+  }
+  function resize() {
+    W = Math.max(160, Math.floor(innerWidth / 3)); H = Math.max(160, Math.floor(innerHeight / 3));
+    cv.width = W; cv.height = H;
+    cols = Math.ceil(W / 4); rows = Math.ceil(H / 4);
+    seed(); placeBlobs(); trail = [];
+  }
+  function mixRGB(a, b) {
+    function p(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+    var A = p(a), B = p(b);
+    return "rgb(" + ((A[0] + B[0]) >> 1) + "," + ((A[1] + B[1]) >> 1) + "," + ((A[2] + B[2]) >> 1) + ")";
+  }
+  function draw(t, dt) {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    var x, y;
+    for (y = 0; y < rows; y++) for (x = 0; x < cols; x++) {
+      if (!grid[y * cols + x]) continue;
+      var zone = x < cols / 3 ? 0 : x < cols * 2 / 3 ? 1 : 2;
+      ctx.globalAlpha = 0.16 + 0.62 * (y / rows);
+      ctx.fillStyle = PAINTS[zone];
+      ctx.fillRect(x * 4, y * 4, 4, 4);
+    }
+    ctx.globalAlpha = 1;
+    var i, b;
+    for (i = 0; i < blobs.length; i++) {
+      b = blobs[i];
+      if (dt) {
+        b.x += b.vx * dt * 0.06; b.y += b.vy * dt * 0.06;
+        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); b.sq = 1; }
+        if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); b.sq = 1; }
+        if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy); b.sq = 1; }
+        if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy); b.sq = 1; }
+        if (b.sq > 0) b.sq = Math.max(0, b.sq - dt * 0.004);
+      }
+      ctx.fillStyle = b.c; ctx.beginPath();
+      for (var k = 0; k <= 12; k++) {
+        var a = k / 12 * Math.PI * 2, rr = b.r * (1 + 0.13 * Math.sin(3 * a + b.ph + t * 0.0016));
+        var px = b.x + Math.cos(a) * rr * (1 - b.sq * 0.18), py = b.y + Math.sin(a) * rr * (1 + b.sq * 0.22);
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.fill();
+    }
+    for (i = 0; i < blobs.length; i++) for (var j = i + 1; j < blobs.length; j++) {
+      var A = blobs[i], B = blobs[j], dx = B.x - A.x, dy = B.y - A.y, d2 = dx * dx + dy * dy, rr = (A.r + B.r) * 0.8;
+      if (d2 < rr * rr) {
+        ctx.fillStyle = mixRGB(A.c, B.c); ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.arc((A.x + B.x) / 2, (A.y + B.y) / 2, Math.min(A.r, B.r) * 0.62, 0, 7); ctx.fill();
+        ctx.globalAlpha = 1;
       }
     }
-    function flip(f, to) {                       /* one card down: the old top folds over, the new bottom falls into place */
-      var q = function (c) { return f.querySelector("." + c); }, from = q("t").textContent;
-      if (from === to) return;
-      q("ft").textContent = from; q("b").textContent = from; q("t").textContent = to; q("fb").textContent = to;
-      f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
-      setTimeout(function () { q("b").textContent = to; }, 320);
+    var s = t * 0.0009, dd = t * 0.00011;
+    var pt = [W / 2 + Math.sin(3 * s + dd) * W * 0.34, H / 2 + Math.sin(2 * s) * H * 0.3];
+    trail.push(pt); if (trail.length > 240) trail.shift();
+    ctx.lineWidth = 1.6; ctx.lineCap = "round";
+    for (i = 1; i < trail.length; i++) {
+      ctx.strokeStyle = "rgba(246,241,227," + (i / trail.length * 0.9).toFixed(3) + ")";
+      ctx.beginPath(); ctx.moveTo(trail[i - 1][0], trail[i - 1][1]); ctx.lineTo(trail[i][0], trail[i][1]); ctx.stroke();
     }
-    function show(box, n) {                      /* each card rolls 0, 1, 2 .. to its digit, the last card first */
-      var s = String(n), digits = Math.max(4, s.length), cards;
-      s = ("0000000000" + s).slice(-digits);
-      build(box, digits);
-      cards = box.querySelectorAll(".flap");
-      box.setAttribute("role", "img");
-      box.setAttribute("aria-label", n.toLocaleString("en-US"));
-      for (var i = 0; i < digits; i++) (function (f, d, k) {
-        if (still) { ["t", "b", "ft", "fb"].forEach(function (c) { f.querySelector("." + c).textContent = d; }); return; }
-        for (var v = 1; v <= d; v++) (function (v) { setTimeout(function () { flip(f, String(v)); }, k * 140 + v * 340); })(v);
-      })(cards[i], +s[i], digits - 1 - i);
+    if (reduced) {                       /* one still frame: run the curve out full so the trail reads whole */
+      ctx.strokeStyle = "rgba(246,241,227,.85)"; ctx.beginPath();
+      for (var q = 0; q <= 720; q++) {
+        var u = q / 720 * Math.PI * 2 * 3;
+        var lx = W / 2 + Math.sin(3 * u + 0.7) * W * 0.34, ly = H / 2 + Math.sin(2 * u) * H * 0.3;
+        if (q === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+      }
+      ctx.stroke();
     }
-    fetch("https://api.github.com/repos/" + REPO + "/releases/tags/counter").then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (rel) {
-        if (!rel || !rel.assets) return;
-        var n = {};
-        rel.assets.forEach(function (a) { n[a.name] = a.download_count; });
-        var inst = n["install.txt"] || 0, play = n["play.txt"] || 0;
-        if (!inst && !play) return;
-        var box = document.getElementById("counts");
-        box.hidden = false;
-        document.getElementById("counts-note").hidden = false;
-        build(document.getElementById("flip-install"), Math.max(4, String(inst).length));
-        build(document.getElementById("flip-play"), Math.max(4, String(play).length));
-        var go = function () { show(document.getElementById("flip-install"), inst); show(document.getElementById("flip-play"), play); };
-        if (!("IntersectionObserver" in window)) return go();
-        var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); go(); } }, { threshold: 0.6 });
-        io.observe(box);
-      }, function () {});
-  })();
+  }
+  var last = t0;
+  function frame(t) {
+    var dt = Math.min(t - last, 50); last = t;
+    if (t - lastCA > 150) { caStep(); lastCA = t; }
+    draw(t, dt);
+    requestAnimationFrame(frame);
+  }
+  addEventListener("resize", resize);
+  resize();
+  if (reduced) draw(t0, 0); else requestAnimationFrame(frame);
+})();
 </script>
-<!--/COUNT-->
-<section class="thanks" aria-labelledby="thanks">
-  <h2 id="thanks">Thank you</h2>
-  <p class="lede" style="font-size:1rem">GEOMEUSIC builds on Felucca's sound engine and hardware layer, by Leo Kuroshita (@kurogedelic) and Hügelton Instruments. The paint mixing, blobs, glyphs and screen are new work in this repo. Everyone who helped shape the tree is listed in <a href="https://github.com/@REPO@/blob/main/CREDITS.md">CREDITS.md</a>.</p>
-  <p style="color:var(--soft);font-size:.95rem">Bug reports and ideas are welcome on r/MVaveFM1 and on GitHub.</p>
-</section>
-</main>
-
-<!--MORE-BOTTOM-->
-<section class="jbm-bottom" aria-labelledby="jbm-h">
-  <h2 id="jbm-h">Other projects by Josh</h2>
-  <ul>
-    <li><a href="https://joshbartlettband-web.github.io/Double-Rainbow/"><img src="more/double-rainbow.gif" width="240" height="240" loading="lazy" alt="Double Rainbow, a few of its screens"><div><b>Double Rainbow</b><span>Firmware for the M-VAVE FM-1. 24 sounds got out of the Keeper's jars, and each one is a real synth engine you learn by playing. For ages ten and up.</span><em>Take a look</em></div></a></li>
-    <li><a href="https://joshbartlettband-web.github.io/Fretbound/"><img src="more/fretbound.gif" width="240" height="240" loading="lazy" alt="Fretbound, a few of its screens"><div><b>Fretbound</b><span>An ear-training game for guitarists. A rival plays a phrase and you play it back on the fretboard. It runs in your browser.</span><em>Take a look</em></div></a></li>
-    <li><a href="https://joshbartlettband-web.github.io/album-fm1/"><img src="more/album.gif" width="240" height="240" loading="lazy" alt="Album, a few of its screens"><div><b>Album</b><span>Firmware for the M-VAVE FM-1, one record at a time. The first has 11 sounds, each made from a photograph, and the photo moves while you play.</span><em>Take a look</em></div></a></li>
-  </ul>
-</section>
-<script>
-  // the menu closes on a click outside it or on Escape
-  (function () {
-    var d = document.querySelector(".jbm-top details");
-    if (!d) return;
-    document.addEventListener("click", function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && d.open) { d.open = false; d.querySelector("summary").focus(); } });
-  })();
-</script>
-<!--/MORE-BOTTOM-->
-<footer>
-  <p>GEOMEUSIC is built on <a href="https://github.com/hugelton/Felucca">Felucca</a>'s sound engine and hardware layer, by Leo Kuroshita and Hügelton Instruments. It's free and open source under the GPL-3.0, and the code is at <a href="https://github.com/@REPO@">github.com/@REPO@</a>.</p>
-  <p>This is GEOMEUSIC @RELEASE@, named after the @RELEASE_NAME@, from @RELEASE_DATE@. Every release is named after a friend, a letter further along the alphabet each time. <a href="whats-new/">See what's new</a>.</p>
-</footer>
 </body>
 </html>
