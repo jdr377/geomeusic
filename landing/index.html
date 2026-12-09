@@ -87,11 +87,9 @@
   var PAINTS = ["#a54a34", "#daa549", "#42799f", "#b96f2c", "#397a41", "#75606a"];
   var W = 0, H = 0, cols = 0, rows = 0, grid = null, gen = 0, lastCA = 0, blobs = [], trail = [], t0 = performance.now();
 
-  function seed() {
+  function seed() {                       /* a random sheet: rule 30 from one seed grows a tidy triangle, from noise it stays noise */
     grid = new Uint8Array(cols * rows);
-    var y = rows - 1, x;
-    for (x = 0; x < cols; x++) grid[y * cols + x] = (x === (cols >> 1) || (x * 73 + (x >> 3)) % 9 < 3) ? 1 : 0;
-    for (var k = 0; k < 46; k++) caStep();
+    for (var i = 0; i < grid.length; i++) grid[i] = Math.random() < 0.5 ? 1 : 0;
   }
   function caStep() {                       /* rule 30, born at the bottom row, the sheet scrolls up */
     grid.copyWithin(0, cols);
