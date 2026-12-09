@@ -80,7 +80,9 @@
 </div>
 <script>
 /* the sheet, live: a cellular grid scrolling under bouncing paint, one white Lissajous over it.
-   Drawn at a quarter of the size and stretched, so the cells and lines stay chunky like the toy's. */
+   Everything is drawn in snapped pixels (scanline polygon fills, plotted points, no smoothing),
+   and the blobs take the toy's shapes in turn: blob, triangle, square, pentagon, hexagon,
+   diamond, circle, cross. Drawn at a quarter of the size and stretched, so it all stays chunky. */
 (function () {
   var cv = document.getElementById("sheet"), ctx = cv.getContext("2d");
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -102,10 +104,12 @@
   }
   function placeBlobs() {
     blobs = [];
-    var defs = [[.18, .3, 15, 0], [.72, .22, 11, 1], [.82, .55, 13, 2], [.3, .62, 17, 3], [.55, .78, 12, 4], [.08, .78, 9, 5]];
+    var defs = [[.18, .3, 15, 0, 0], [.72, .2, 11, 1, 1], [.84, .55, 13, 2, 4], [.3, .62, 17, 3, 3],
+                [.55, .8, 12, 4, 5], [.08, .78, 10, 5, 2], [.62, .38, 11, 2, 6], [.9, .82, 9, 1, 7]];
     for (var i = 0; i < defs.length; i++) {
       var d = defs[i];
-      blobs.push({ x: d[0] * W, y: d[1] * H, r: d[2], c: PAINTS[d[3]], i: d[3],
+      blobs.push({ x: d[0] * W, y: d[1] * H, r: d[2], c: PAINTS[d[3]], i: d[3], shape: d[4],
+                   shapeT: 3800 + (i * 613) % 2800, rot: i * 0.7,
                    vx: (i % 2 ? -1 : 1) * (0.35 + (i % 3) * 0.16), vy: (i % 3 ? 1 : -1) * (0.3 + (i % 4) * 0.1),
                    ph: i * 1.7, sq: 0 });
     }
@@ -113,6 +117,7 @@
   function resize() {
     W = Math.max(160, Math.floor(innerWidth / 3)); H = Math.max(160, Math.floor(innerHeight / 3));
     cv.width = W; cv.height = H;
+    ctx.imageSmoothingEnabled = false;
     cols = Math.ceil(W / 4); rows = Math.ceil(H / 4);
     seed(); placeBlobs(); trail = [];
   }
@@ -120,6 +125,46 @@
     function p(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
     var A = p(a), B = p(b);
     return "rgb(" + ((A[0] + B[0]) >> 1) + "," + ((A[1] + B[1]) >> 1) + "," + ((A[2] + B[2]) >> 1) + ")";
+  }
+  function shapePoints(b, t) {            /* the toy's shapes, vertices snapped to whole pixels */
+    var pts = [], i, a, rr;
+    function vert(ang, rad) {
+      return [Math.round(b.x + Math.cos(ang) * rad * (1 - b.sq * 0.18)),
+              Math.round(b.y + Math.sin(ang) * rad * (1 + b.sq * 0.22))];
+    }
+    var rot = b.rot + Math.sin(t * 0.00022 + b.ph) * 0.4;
+    if (b.shape === 7) {                  /* cross (white, like the toy's) */
+      var u = b.r / 3, v = b.r, raw = [[-u, -v], [u, -v], [u, -u], [v, -u], [v, u], [u, u],
+                                        [u, v], [-u, v], [-u, u], [-v, u], [-v, -u], [-u, -u]];
+      for (i = 0; i < raw.length; i++) pts.push(vert(Math.atan2(raw[i][1], raw[i][0]) + rot, Math.hypot(raw[i][0], raw[i][1])));
+      return pts;
+    }
+    var n = b.shape === 0 ? 14 : b.shape === 1 ? 3 : b.shape === 2 || b.shape === 5 ? 4 : b.shape === 3 ? 5 : b.shape === 4 ? 6 : 12;
+    for (i = 0; i < n; i++) {
+      a = rot - Math.PI / 2 + i * Math.PI * 2 / n + (b.shape === 5 ? Math.PI / 4 : 0);
+      rr = b.shape === 0 ? b.r * (1 + 0.13 * Math.sin(3 * a + b.ph + t * 0.0016)) : b.r;
+      pts.push(vert(a, rr));
+    }
+    return pts;
+  }
+  function fillPoly(pts, color) {         /* scanline fill in whole pixels: no anti-aliasing anywhere */
+    var minY = 1e9, maxY = -1e9, i, e;
+    for (i = 0; i < pts.length; i++) { if (pts[i][1] < minY) minY = pts[i][1]; if (pts[i][1] > maxY) maxY = pts[i][1]; }
+    ctx.fillStyle = color;
+    for (var y = minY; y <= maxY; y++) {
+      var xs = [];
+      for (e = 0; e < pts.length; e++) {
+        var p1 = pts[e], p2 = pts[(e + 1) % pts.length];
+        if (p1[1] === p2[1]) continue;
+        if ((p1[1] <= y && y < p2[1]) || (p2[1] <= y && y < p1[1]))
+          xs.push(p1[0] + (y - p1[1]) * (p2[0] - p1[0]) / (p2[1] - p1[1]));
+      }
+      xs.sort(function (p, q) { return p - q; });
+      for (i = 0; i + 1 < xs.length; i += 2) {
+        var x0 = Math.round(xs[i]), x1 = Math.round(xs[i + 1]);
+        if (x1 > x0) ctx.fillRect(x0, y, x1 - x0, 1); else if (x1 === x0) ctx.fillRect(x0, y, 1, 1);
+      }
+    }
   }
   function draw(t, dt) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
@@ -137,44 +182,48 @@
       b = blobs[i];
       if (dt) {
         b.x += b.vx * dt * 0.06; b.y += b.vy * dt * 0.06;
+        b.rot += dt * 0.00006 * (i % 2 ? -1 : 1);
+        b.shapeT -= dt;
+        if (b.shapeT <= 0) { b.shape = (b.shape + 1) % 8; b.shapeT = 3800 + (i * 613) % 2800; }
         if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); b.sq = 1; }
         if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); b.sq = 1; }
         if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy); b.sq = 1; }
         if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy); b.sq = 1; }
         if (b.sq > 0) b.sq = Math.max(0, b.sq - dt * 0.004);
       }
-      ctx.fillStyle = b.c; ctx.beginPath();
-      for (var k = 0; k <= 12; k++) {
-        var a = k / 12 * Math.PI * 2, rr = b.r * (1 + 0.13 * Math.sin(3 * a + b.ph + t * 0.0016));
-        var px = b.x + Math.cos(a) * rr * (1 - b.sq * 0.18), py = b.y + Math.sin(a) * rr * (1 + b.sq * 0.22);
-        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.fill();
+      fillPoly(shapePoints(b, t), b.shape === 7 ? "#f6f1e3" : b.c);
     }
     for (i = 0; i < blobs.length; i++) for (var j = i + 1; j < blobs.length; j++) {
       var A = blobs[i], B = blobs[j], dx = B.x - A.x, dy = B.y - A.y, d2 = dx * dx + dy * dy, rr = (A.r + B.r) * 0.8;
-      if (d2 < rr * rr) {
-        ctx.fillStyle = mixRGB(A.c, B.c); ctx.globalAlpha = 0.85;
-        ctx.beginPath(); ctx.arc((A.x + B.x) / 2, (A.y + B.y) / 2, Math.min(A.r, B.r) * 0.62, 0, 7); ctx.fill();
+      if (d2 < rr * rr && A.shape !== 7 && B.shape !== 7) {
+        var mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, mr = Math.min(A.r, B.r) * 0.62, pts = [], k;
+        for (k = 0; k < 10; k++) {
+          var aa = k / 10 * Math.PI * 2;
+          pts.push([Math.round(mx + Math.cos(aa) * mr), Math.round(my + Math.sin(aa) * mr)]);
+        }
+        ctx.globalAlpha = 0.85;
+        fillPoly(pts, mixRGB(A.c, B.c));
         ctx.globalAlpha = 1;
       }
     }
     var s = t * 0.0009, dd = t * 0.00011;
     var pt = [W / 2 + Math.sin(3 * s + dd) * W * 0.25, H / 2 + Math.sin(2 * s) * H * 0.3];   /* centred, half the sheet wide */
     trail.push(pt); if (trail.length > 240) trail.shift();
-    ctx.lineWidth = 1.6; ctx.lineCap = "round";
-    for (i = 1; i < trail.length; i++) {
-      ctx.strokeStyle = "rgba(246,241,227," + (i / trail.length * 0.9).toFixed(3) + ")";
-      ctx.beginPath(); ctx.moveTo(trail[i - 1][0], trail[i - 1][1]); ctx.lineTo(trail[i][0], trail[i][1]); ctx.stroke();
+    ctx.fillStyle = "#f6f1e3";
+    for (i = 0; i < trail.length; i++) {  /* plotted points, not a stroked line: no anti-aliasing */
+      ctx.globalAlpha = 0.08 + i / trail.length * 0.82;
+      ctx.fillRect(Math.round(trail[i][0]) - 1, Math.round(trail[i][1]) - 1, 2, 2);
     }
-    if (reduced) {                       /* one still frame: run the curve out full so the trail reads whole */
-      ctx.strokeStyle = "rgba(246,241,227,.85)"; ctx.beginPath();
+    ctx.globalAlpha = 1;
+    ctx.fillRect(Math.round(pt[0]) - 1, Math.round(pt[1]) - 1, 3, 3);
+    if (reduced) {                       /* one still frame: plot the curve out full */
+      ctx.globalAlpha = 0.85;
       for (var q = 0; q <= 720; q++) {
         var u = q / 720 * Math.PI * 2 * 3;
-        var lx = W / 2 + Math.sin(3 * u + 0.7) * W * 0.25, ly = H / 2 + Math.sin(2 * u) * H * 0.3;
-        if (q === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+        ctx.fillRect(Math.round(W / 2 + Math.sin(3 * u + 0.7) * W * 0.25) - 1,
+                     Math.round(H / 2 + Math.sin(2 * u) * H * 0.3) - 1, 2, 2);
       }
-      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
   }
   var last = t0;
