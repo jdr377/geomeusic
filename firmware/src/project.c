@@ -232,79 +232,37 @@ static void proj_trk_from(proj_trk_t *d, const int16_t *p, uint32_t np, uint8_t 
     }
 }
 
-/* the DRUM tracks of a project of before the grid: their lanes' notes as hits (see the top) */
-static void proj_grid(project_t *q)
-{
-    uint32_t k, i;
-    for (k = 0; k < PROJ_TRK; k++)
-        if (q->t[k].engine == ENGI_DRUM)
-            for (i = 0; i < NSTEP; i++)
-                step_to_grid(&q->t[k].step[i]);
-    q->sum = proj_sum(q);
-}
 static void proj_trk_from_v2(proj_trk_t *d, const proj_trk_v2_t *s)
 {
     proj_trk_from(d, s->p, PROJ_NP_V2, s->engine, s->preset, s->step);
 }
 
-/* a project written with the GM drum part as track 4 (parts 0) -> track 4 a part (see the top);
- * project_load gives it DRUM's kit (PROJ_DEF_KEEP; the SAMPLE PERC sound until 1.0.2). Idempotent */
-static void proj_drums_to_part(project_t *q)
+/* GEOMEUSIC keeps two of Felucca's engines (ANALOG 0, FM6 1). A stored track naming a dropped engine
+ * (no number past ENG_OLD_MAX was ever stored) loads as ANALOG with its first preset; an old FM6 track
+ * (12) is FM6; an old DIGITAL track (1) is FM6 too (its values clamped to FM6's ranges, its own patch the
+ * stored one or the init patch: fm4_convert.c went with the DIGITAL engine). Their motion events on the
+ * EDIT values (and the DIGITAL op envelopes) go: those meanings do not carry over. Runs once, in
+ * proj_import (1 is FM6 now, so a second run could not tell a converted FM6 track from a DIGITAL one).
+ * The stored record keeps what it holds until it is saved again. */
+static void proj_renumber(project_t *q)
 {
-    proj_trk_t *d = &q->t[PROJ_TRK - 1u];
-    if (q->parts == PROJ_TRK)
-        return;
-    d->engine = ENGI_DRUM;                      /* DRUM's first kit: independent of today's power-on drum sound */
-    d->preset = PROJ_DEF_KEEP;
-    d->p[P_LEVEL] = (int16_t)clamp(q->g[G_DRLVL], 0, 127);   /* the drum part's level and reverb send */
-    d->p[P_REV] = (int16_t)clamp(q->g[G_DRREV], 0, 127);
-    q->parts = PROJ_TRK;
-    q->sum = proj_sum(q);
-}
-
-/* PHYS tracks of a project written before PROJ_PHYS (see the top) -> today's: DUST as MODAL bowed, MODEL
- * DRUM as the DRUM engine (its E values moved, the preset its first). Idempotent */
-static void proj_phys(project_t *q)
-{
-    uint32_t k;
-    if (q->phys >= PROJ_PHYS)
-        return;
-    for (k = 0; k < PROJ_TRK; k++) {
-        proj_trk_t *d = &q->t[k];
-        if (d->engine != ENGI_PHYS)
-            continue;
-        if (!q->phys)
-            phys_legacy(&d->p[P_E0]);
-        if (drum_from_phys(d->engine, &d->p[P_E0])) {
-            d->engine = ENGI_DRUM;
-            d->preset = 0;
-        }
-    }
-    q->phys = PROJ_PHYS;
-    q->sum = proj_sum(q);
-}
-
-/* DIGITAL tracks (engine 1; without FELUCCA_FM4) -> FM6 with the converted patch as the track's own (fm4_convert.c,
- * whatever format the project is: the conversion runs on every load, the stored record keeps what it holds until it
- * is saved again). Their motion events on the EDIT values or the OP ENV values go: DIGITAL's meanings do not carry
- * over to FM6's macros. Idempotent */
-static void proj_fm4(project_t *q)
-{
-#if !FELUCCA_FM4
     uint32_t k, i, n, hit = 0;
     for (k = 0; k < PROJ_TRK; k++) {
         proj_trk_t *d = &q->t[k];
-        uint8_t v[FP_SIZE + 1u];
-        uint32_t pr;
-        if (d->engine != ENGI_DIGITAL)
+        if (d->engine == 12u) {                 /* old FM6 */
+            d->engine = ENGI_FM6;
             continue;
-        for (i = 0; i < P_COUNT; i++)
-            d->p[i] = (int16_t)clamp(d->p[i], param_desc_of(ENGI_DIGITAL, i)->min, param_desc_of(ENGI_DIGITAL, i)->max);
-        pr = fm4_convert(d->p, v);
-        fm6_pack(v, q->fm6[k]);
-        d->engine = ENGI_FM6;
-        if (d->preset < PROJ_DEF_KEEP)
-            d->preset = (uint8_t)pr;
+        }
+        if (d->engine == 0u)                    /* ANALOG: unchanged */
+            continue;
+        if (d->engine == 1u) {                  /* old DIGITAL: FM6 from here (1 is FM6's number now) */
+            for (i = 0; i < P_COUNT; i++)
+                d->p[i] = (int16_t)clamp(d->p[i], param_desc_of(ENGI_FM6, i)->min, param_desc_of(ENGI_FM6, i)->max);
+        } else {                                /* a dropped engine: ANALOG's first preset */
+            d->engine = 0;
+            if (d->preset < PROJ_DEF_KEEP)
+                d->preset = 0;
+        }
         hit |= 1u << k;
     }
     if (!hit)
@@ -312,38 +270,6 @@ static void proj_fm4(project_t *q)
     for (i = n = 0; i < q->motion.count && i < MOTION_MAX; i++) {
         const motion_event_t *e = &q->motion.event[i];
         if (((hit >> (e->place >> 6)) & 1u) && (MOTION_ID(e) >= P_E0 || (MOTION_ID(e) >= P_FM1_ATK && MOTION_ID(e) <= P_FM4_LEVEL)))
-            continue;
-        q->motion.event[n++] = *e;
-    }
-    for (i = n; i < q->motion.count && i < MOTION_MAX; i++)
-        memset(&q->motion.event[i], 0, sizeof q->motion.event[i]);
-    q->motion.count = (uint8_t)n;
-    q->sum = proj_sum(q);
-#else
-    (void)q;
-#endif
-}
-
-/* SAMPLE tracks of the retired PERC set (SET 4) -> DRUM with its default kit (see the top; core.h drum_from_perc,
- * whatever format the project is: on every load, the stored record keeps what it holds until it is saved again).
- * Their motion events on the EDIT values go. Idempotent */
-static void proj_perc(project_t *q)
-{
-    uint32_t k, i, n, hit = 0;
-    for (k = 0; k < PROJ_TRK; k++) {
-        proj_trk_t *d = &q->t[k];
-        if (!drum_from_perc(d->engine, &d->p[P_E0]))
-            continue;
-        d->engine = ENGI_DRUM;
-        if (d->preset < PROJ_DEF_KEEP)
-            d->preset = 0;
-        hit |= 1u << k;
-    }
-    if (!hit)
-        return;
-    for (i = n = 0; i < q->motion.count && i < MOTION_MAX; i++) {
-        const motion_event_t *e = &q->motion.event[i];
-        if (((hit >> (e->place >> 6)) & 1u) && MOTION_ID(e) >= P_E0)
             continue;
         q->motion.event[n++] = *e;
     }
@@ -371,7 +297,6 @@ static int proj_from_v4(project_t *q, const project_v4_t *v4, int n)
     for (i = 0; i < PROJ_TRK; i++)
         proj_trk_from(&q->t[i], v4->t[i].p, PROJ_NP_V4, v4->t[i].engine, v4->t[i].preset, v4->t[i].step);
     q->sum = proj_sum(q);
-    proj_drums_to_part(q);
     return 1;
 }
 
@@ -392,7 +317,6 @@ static int proj_from_v3(project_t *q, const project_v3_t *v3, int n)
     for (i = 0; i < PROJ_TRK; i++)
         proj_trk_from(&q->t[i], v3->t[i].p, PROJ_NP_V3, v3->t[i].engine, v3->t[i].preset, v3->t[i].step);
     q->sum = proj_sum(q);
-    proj_drums_to_part(q);                     /* (a format 3 of firmware before 1.0: parts 0) */
     return 1;
 }
 
@@ -410,7 +334,6 @@ static int proj_from_v2(project_t *q, const project_v2_t *v2, int n)
     q->sel = v2->sel;
     for (i = 0; i < PROJ_TRK; i++)
         proj_trk_from_v2(&q->t[i], &v2->t[i]);
-    proj_drums_to_part(q);                     /* (format 2 had the drum track: parts 0) */
     return 1;
 }
 
@@ -463,15 +386,18 @@ static int proj_engines_ok(const project_t *q)
             return 0;
     return 1;
 }
-/* n bytes of a stored project (any format) -> q as today's, DIGITAL and SAMPLE PERC tracks converted; 0 = not a
- * project */
+/* n bytes of a stored project (any format) -> q as today's, tracks of dropped engines renumbered
+ * (proj_renumber); 0 = not a project */
 static int proj_import(project_t *q, const void *b, int n)
 {
-    if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
+    uint32_t t;
+    if (!proj_import_any(q, b, n))
         return 0;
-    proj_fm4(q);
-    proj_perc(q);
-    return 1;
+    for (t = 0; t < PROJ_TRK; t++)
+        if (q->t[t].engine > ENG_OLD_MAX)
+            return 0;
+    proj_renumber(q);
+    return proj_engines_ok(q);
 }
 static int proj_import_any(project_t *q, const void *b, int n)
 {
@@ -486,8 +412,6 @@ static int proj_import_any(project_t *q, const void *b, int n)
         return proj_unpack(q, b, PROJ_STORE_V7);
     if (n == (int)sizeof *q && proj_ok((const project_t *)b)) {
         memcpy(q, b, sizeof *q);
-        proj_drums_to_part(q);
-        proj_phys(q);
         return 1;
     }
     if (!proj_import_old(q, b, n))
@@ -511,8 +435,8 @@ static int proj_import_old(project_t *q, const void *b, int n)
             q->sel = v->sel; q->parts = v->parts; q->phys = v->phys;
             for (i = 0; i < PROJ_TRK; i++) {
                 int16_t def[P_COUNT];
-                if (v->t[i].engine >= NENGINES) return 0;
-                for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of(v->t[i].engine, k)->def;
+                if (v->t[i].engine > ENG_OLD_MAX) return 0;
+                for (k = 0; k < P_COUNT; k++) def[k] = param_desc_of(eng_new_of(v->t[i].engine), k)->def;
                 params_by_count(q->t[i].p, v->t[i].p, 69u, def);
                 q->t[i].engine = v->t[i].engine; q->t[i].preset = v->t[i].preset;
                 for (k = 0; k < NSTEP; k++) {
@@ -521,14 +445,12 @@ static int proj_import_old(project_t *q, const void *b, int n)
                 }
             }
             if (bytes == sizeof *v6) q->chain = v6->chain; else chain_defaults(&q->chain);
-            q->sum = proj_sum(q); proj_drums_to_part(q); proj_phys(q);
+            q->sum = proj_sum(q);
             return 1;
         }
     }
     if (proj_from_v4(q, (const project_v4_t *)b, n) || proj_from_v3(q, (const project_v3_t *)b, n) ||
         proj_from_v2(q, (const project_v2_t *)b, n) || proj_from_v1(q, (const project_v1_t *)b, n)) {
-        proj_phys(q);                          /* (formats 1..3 had no PHYS track: only the byte) */
-        proj_grid(q);                          /* (after it: a PHYS DRUM track is DRUM now) */
         return 1;
     }
     return 0;
@@ -621,8 +543,8 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         int16_t values[P_COUNT], def[P_COUNT];
         for (i = 0; i < np; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
         q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
-        if (q->t[t].engine >= NENGINES) return 0;
-        for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of(q->t[t].engine, i)->def;
+        if (q->t[t].engine > ENG_OLD_MAX) return 0;
+        for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of(eng_new_of(q->t[t].engine), i)->def;
         params_by_count(q->t[t].p, values, np, def);
         for (i = 0; i < NSTEP; i++) {
             step_t *s = &q->t[t].step[i]; uint32_t meta;
@@ -651,7 +573,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         char n[PROJ_NAME_LEN + 1u];
         memcpy(q->name, n, proj_name_get(n, b + name_off));
     }
-    q->sum = proj_sum(q); proj_drums_to_part(q); proj_phys(q);
+    q->sum = proj_sum(q);
     return 1;
 }
 
@@ -661,9 +583,9 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
 static void proj_legacy_drums(track_t *t)
 {
     static const uint8_t FX_DEF[4] = {0, 24, 28, 36};
-    const preset_t *pr = &ENGINES[ENGI_DRUM]->presets[0];
+    const preset_t *pr = &ENGINES[0]->presets[0];   /* ANALOG's first preset: the DRUM engine is gone */
     uint32_t i;
-    t->eng_req = ENGI_DRUM;
+    t->eng_req = 0;
     t->preset = 0;
     for (i = 0; i < P_E0; i++)
         if (!param_kept(i))
@@ -857,10 +779,6 @@ static int project_restore_runtime(const project_t *input)
     uint32_t i, k;
     if (!proj_ok(input) || !proj_engines_ok(input)) return 1;
     if (p != input) memcpy(p, input, sizeof *p);
-    proj_drums_to_part(p);                              /* a RAM slot of firmware before 1.0 */
-    proj_phys(p);                                       /* .. before PHYS lost DUST and DRUM */
-    proj_fm4(p);                                        /* .. that had DIGITAL tracks */
-    proj_perc(p);                                       /* .. or SAMPLE PERC tracks */
     transport_req = 2;
     panic_req = (1u << NTRK) - 1u;
     fm1_irq_off();                                      /* the audio ISR must not see half a project */
@@ -962,11 +880,6 @@ static void persist_boot(void)                    /* before settings_init / pane
 #if FELUCCA_SLICE
     slc_store_boot();                              /* (the scans read each slot's stored slices) */
 #endif
-    {
-        uint32_t k;
-        for (k = 0; k < SMP_USER_SLOTS; k++)
-            smp_user_scan(k);
-    }
     {
         int n = st_load(OBJ_SETTINGS, &p, sizeof p);
         if (settings_import(&p, n))

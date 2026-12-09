@@ -72,42 +72,6 @@ static void hexs(char *b, uint32_t v)
 }
 
 #if BOARD_SMK37
-/* pads as a step grid (1-8 top row): the DRUM grid, NAME, the layers' tiles (not SCL: notes) */
-static void smk_grid(void)
-{
-    uint32_t l = ui.layer ? ui.layer : ui.ly;
-    smk_pad_grid = (uint8_t)(grid_on() || (name_on() && !ui.menu) || (l && l != LAYER_SCL));
-}
-
-/* the SMK-37 Pro's 4 faders, tracks 1..4, by FADER BANK (ui_input.c smk_fbank), as the MIXER page: A LEVEL,
- * B PAN (the middle centre), C REV send, D DLY send. A fader takes over only once it moves (also after a bank
- * change), so nothing jumps. */
-static void smk_faders(void)
-{
-    static uint8_t last[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    uint32_t i;
-    if (smk_fbank_new) {                                  /* a new bank: wait for each fader to move */
-        smk_fbank_new = 0;
-        for (i = 0; i < 4u; i++)
-            last[i] = 0xFF;
-    }
-    for (i = 0; i < 4u && i < NTRK; i++) {
-        uint32_t v = fm1_in.fader[i];
-        int16_t *pv;
-        if (last[i] == 0xFF || fm1_in.frames < 200u) {   /* (the first readings settle) */
-            last[i] = (uint8_t)v;
-            continue;
-        }
-        if (v == last[i])
-            continue;
-        last[i] = (uint8_t)v;
-        pv = smk_fbank == 1 ? &trk[i].p[P_PAN] : smk_fbank == 2 ? &trk[i].p[P_REV] :
-             smk_fbank == 3 ? &trk[i].p[P_DLY] : &trk[i].p[P_LEVEL];
-        *pv = (int16_t)(smk_fbank == 1 ? (int32_t)v - 64 : (int32_t)v);   /* (PAN -64..63) */
-        ui.force = 1;
-    }
-}
-
 /* the wheels (stock: mux C address 4 = pitch, 5 = mod), self-calibrating: the pitch wheel's rest is its centre
  * (taken at power-on, followed slowly while it rests), each wheel's range grows to what it has reached (the
  * travel is short: raw ~445..640 pitch, ~474..629 mod on a unit). Pitch: a 14-bit bend -8192..8191 with a dead
@@ -159,7 +123,7 @@ static void fm1_fault(const fm1_crash_t *c)
     char b[12];
     uint32_t t0;
     fm1_audio_stop();
-    scr_wake_now();                                   /* (MENU > SCREEN OFF: the panel on first) */
+    lcd_wake_now();                                   /* (the panel on first) */
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);            /* fixed, outside the palettes */
     draw_text_line(0, 8, 240, &AF_M, "FELUCCA CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
     hexs(b, c->vec);
@@ -202,8 +166,7 @@ static void felucca_init(void)
     undo_depth--;
     song.sel = 0;
     song.master_q12 = 2048;                   /* (the pot's level replaces it before the audio starts: master_boot) */
-    ui.home = 1;
-    ui.force = 1;
+    rp_apply();                               /* MENU click prefs (stored): the click / count-in globals */
 }
 
 /* The power-on LED sweep (1.1, hal/fm1_led_anim.h: a soft light over the keys left to right, then the buttons swell
@@ -222,8 +185,19 @@ static void boot_leds(void)
     crash_seen = fm1_crash.count;
     boot_clean = !crashed && !bootguard.failed && !(fm1_boot.p3_rst & 4u);
     fm1_led_dim_level(settings_leds == LEDS_DIM_LO);
-    if (boot_clean && !(ui_prefs & PREF_ANIM_OFF))
+    if (boot_clean)
         fm1_led_anim_start(settings_leds == LEDS_DIM || settings_leds == LEDS_DIM_LO);
+}
+
+static uint32_t menu_serial_at;                        /* fm1_ms | 1 of the editor's change; 0 none */
+static void usb_serial_apply(void)
+{
+#if FELUCCA_CDC
+    if (menu_serial_at && fm1_ms - menu_serial_at < 200u)
+        return;
+    menu_serial_at = 0;
+    usb_cdc_switch(FELUCCA_CDC_DEFAULT && !(ui_prefs & PREF_SERIAL_OFF));   /* (a FELUCCA_CDC_DEFAULT=0 build: off) */
+#endif
 }
 
 static void fm1_main(void)
@@ -237,10 +211,7 @@ static void fm1_main(void)
     settings_init();
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
-    if (geomode_on)
-        geomode_splash();                               /* GEOMEUSIC: paint pots, no words */
-    else
-        draw_splash();                                  /* ui_draw.c (1.1.5) */
+    geomode_splash();                                   /* GEOMEUSIC: paint pots, no words */
     if (felucca_dbg.magic != DBG_MAGIC) {
         memset(&felucca_dbg, 0, sizeof felucca_dbg);
         felucca_dbg.magic = DBG_MAGIC;
@@ -275,18 +246,14 @@ static void fm1_main(void)
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     fm1_delay_ms(30);
-    if ((fm1_in.buttons & FM1_OCT_BOTH) == FM1_OCT_BOTH) {
-        panel_setup();                        /* OCT- + OCT+ held at power-on */
-        settings_save();
-    }
-    autosave_boot(boot_clean);                /* (1.2) the last session's music, under the splash */
+    /* No Felucca session to restore: Paint Blobs boots into its own sounds (geomode_init above).
+     * panel_setup (OCT-+OCT+ at power-on) went with the screen. */
     for (ms = 0; ms < 400u; ms += 10u) {      /* the splash; the pot followed (MIDI IN plays under it) */
         fm1_delay_ms(10);
         master_poll();
     }
     kb_boot_hold = 0;
-    lcd_fill(0, 0, 240, 240, geomode_on ? geomode_paper() : T_BG);
-    scrn.idle = fm1_ms;                        /* (MENU > SCREEN OFF: from here) */
+    lcd_fill(0, 0, 240, 240, geomode_paper());
 
     static uint32_t poll_ms;                            /* the 1 kHz polls below: at the main loop's spin rate they were pure waste between frames */
     for (;;) {
@@ -307,31 +274,28 @@ static void fm1_main(void)
         }
         if (poll_due)
             master_poll();
-#if FELUCCA_KID
-        kid_master();                                   /* Rainbow mode: MASTER at most the grown-ups' VOLUME, the limiter with it */
         geomode_master();                               /* GEOMEUSIC: hardware-default master/limiter (no cap) */
-#endif
-        {   /* OCT- + OCT+ held 5 s: enter UBOOT with RAM intact (debug / update); a countdown
-             * shows from 2 s over the whole screen (the menu and the dialogs too: ui_draw), letting
-             * go cancels it */
+        {   /* OCT- + OCT+ held 5 s: enter UBOOT with RAM intact (debug / update); the countdown
+             * is said as a pixel word from 2 s, letting go cancels it */
             static uint32_t t0;
+            static uint8_t uboot_left;
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if ((fm1_in.buttons & both) != both) {
-                if (ui.uboot) {
-                    ui.uboot = 0;
-                    ui.force = 1;                       /* what the countdown covered */
-                    ui_message("UPDATE CANCELLED");
+                if (uboot_left) {
+                    uboot_left = 0;
+                    geomode_say("CANCELLED");
                 }
                 t0 = fm1_ms;
             } else if (fm1_ms - t0 > 2000u && fm1_ms - t0 <= 5000u) {
                 uint32_t left = (5000u - (fm1_ms - t0) + 999u) / 1000u;
-                if (left != ui.uboot) {
-                    ui.uboot = (uint8_t)left;
-                    ui.force = 1;
+                if (left != uboot_left) {
+                    char d[2] = {(char)('0' + left), 0};
+                    uboot_left = (uint8_t)left;
+                    geomode_say(d);
                 }
             } else if (fm1_ms - t0 > 5000u) {
                 fm1_audio_stop();
-                scr_wake_now();
+                lcd_wake_now();
                 lcd_fill(0, 0, 240, 240, T_BG);
                 draw_text_box(0, 110, 240, &AF_M, "UBOOT", T_THEME, 1);
                 usb_detach();
@@ -348,16 +312,15 @@ static void fm1_main(void)
         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
             usb.ota_req = 0;
             panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */
-            scr_wake_now();                             /* (its progress on the screen) */
+            lcd_wake_now();                             /* (its progress on the screen) */
             if (flash_ok)
                 ota_session();                          /* returns only if nothing was committed */
-            lcd_fill(0, 0, 240, 240, T_BG);
-            ui.force = 1;
+            lcd_fill(0, 0, 240, 240, geomode_paper());
         }
 #endif
         if (usb.uboot_req) {                            /* SysEx F0 22 24 35 7D F7 from the host */
             fm1_audio_stop();
-            scr_wake_now();
+            lcd_wake_now();
             lcd_fill(0, 0, 240, 240, T_BG);
             draw_text_box(0, 110, 240, &AF_M, "UBOOT (USB)", T_THEME, 1);
             fm1_delay_ms(20);
@@ -370,35 +333,16 @@ static void fm1_main(void)
         cdc_task();
 #endif
         felucca_dbg.ui_frames++;
-        felucca_dbg.page = ui.page;
-        felucca_dbg.home = ui.home;
         felucca_dbg.stage = 1;
-        if (!geomode_frame()) {                       /* GEOMEUSIC takes every frame; the UI is dormant */
-            ui_input();
-            settings_poll();                          /* queued settings save: only while stopped */
-            autosave_poll();                          /* (1.2) the music, stopped and idle: project.c (not the toy's) */
-            felucca_dbg.stage = 2;
-#if BOARD_SMK37
-            smk_grid();
-#endif
-            ui_leds();
-#if BOARD_SMK37
-            smk_faders();
-#endif
-            ui_draw();
-        }
+        geomode_frame();                              /* Paint Blobs takes every frame (settings_poll inside it) */
 #if BOARD_SMK37
         smk_wheels();
         padled_flush();                                 /* the pads' colours, between LCD transfers */
 #endif
         felucca_dbg.stage = 9;
-        while (fm1_ms - m < 15u && (!GEO_ON() || (int32_t)(gm_paint_due - fm1_ms) > 0)) {   /* ~60 frames/s at most; GEOMEUSIC turns also end the moment its next paint is due (the 16 ms paint gate against this 15 ms floor otherwise quantizes paints to every second turn) */
-            if (!GEO_ON() && !KID_ON())
-                ui_input();
+        while (fm1_ms - m < 15u && (int32_t)(gm_paint_due - fm1_ms) > 0) {   /* ~60 frames/s at most; turns also end the moment the next paint is due (the 16 ms paint gate against this 15 ms floor otherwise quantizes paints to every second turn) */
 #if BOARD_SMK37
             smk_wheels();                       /* (bends follow the wheel, not the screen) */
-            if (!KID_ON())
-                smk_grid();
 #endif
         }
     }

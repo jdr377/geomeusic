@@ -565,6 +565,8 @@ static void gm_say(const char *w)
     gm_say_scale(w, len <= 3u ? 4u : len <= 6u ? 3u : 2u);   /* smaller words at the half resolution */
 }
 
+void geomode_say(const char *w) { gm_say(w); }   /* main.c: the UBOOT countdown and its cancel */
+
 /* the echo knob's word: ECHO with copies of itself trailing off
  * down-left, more copies the more echo is dialled in */
 static void gm_say_echo(const char *w, uint32_t copies)
@@ -2701,7 +2703,7 @@ static void gm_env_apply(void)                           /* write the ENV mode's
 }
 static void gm_apply_family(uint32_t fam, uint32_t at_init)
 {
-    static const uint8_t ENG[7] = {0u, 0u, 12u, 0u, 0u, 0u, 0u}; /* ANALOG, ANALOG, FM6, ANALOG, ANALOG, ANALOG, ANALOG */
+    static const uint8_t ENG[7] = {0u, 0u, ENGI_FM6, 0u, 0u, 0u, 0u}; /* ANALOG, ANALOG, FM6, ANALOG, ANALOG, ANALOG, ANALOG */
     static const uint8_t PR[7] = {7u, 8u, 0u, 1u, 5u, 3u, 11u};   /* SUB BASS, PLUCK, TINE EP, SOFT PAD, SINE KEY, PWM STR, STRINGS */
     static const int8_t WAVE[7] = {3, 2, -1, -1, 3, -1, -1};     /* sine, triangle, FM patch, pad's saw, sine, preset's PWM, preset's saw */
     static const uint8_t CUT[7] = {92u, 80u, 0u, 0u, 0u, 0u, 0u};/* ROUND's SUB BASS preset sits at 40: too dark */

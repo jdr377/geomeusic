@@ -94,20 +94,8 @@
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */
-#include "panel.c"
-#include "ui.c"
-#include "menu_items.c"          /* MENU's rows and settings (ui_menu.c, editor_menu.c) */
-#include "icons.c"               /* parameter icons (FELUCCA_ICONS), used by ui_draw.c */
-#include "ui_graph.c"
-#include "ui_draw.c"
-#include "ui_menu.c"
-#include "ui_input.c"
-#include "ui_layer.c"              /* the quick layers (FX GLO SCL EDIT REC held; SEQ TOOLS: ui_tools.c) */
-#if KID_LANG                            /* (build.py --lang: kid.c in another language, tools/gen_kid_lang.py) */
-#include "kid_lang.c"
-#else
-#include "kid.c"                   /* Rainbow mode (FELUCCA_KID): the toy for a small child, on from power-up */
-#endif
+#include "panel.c"               /* panel labels + the LED picture (led_put, smk_leds) */
+#include "ui.c"                  /* slim track core: preset/engine loads (the Felucca screen is gone) */
 #include "geomode.c"               /* GEOMEUSIC Paint Blobs: paint mixing, merging blobs, one word-free screen */
 
 /* --------------------------------------------- storage, update, editor --- */

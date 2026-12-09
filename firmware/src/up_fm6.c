@@ -83,7 +83,7 @@ static uint32_t upf_tag(const up_rec_t *r)       /* FNV-1a of the record without
     return h;
 }
 
-static int upf_fm6(uint32_t k) { return up_used(k) && up_rec(k)->engine == ENGI_FM6; }
+static int upf_fm6(uint32_t k) { return up_used(k) && eng_new_of(up_rec(k)->engine) == ENGI_FM6; }
 
 /* slot k's patch -> pk (128 bytes), 0 = it has one */
 static int upf_get(uint32_t k, uint8_t *pk)
