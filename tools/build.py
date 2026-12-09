@@ -373,10 +373,10 @@ def main():
         BOARD_PREFIX[BOARD] = BOARD_PREFIX[BOARD].replace(MODELS["pro"], MODELS[model])
         stem += "-" + model
     name = f"{stem}.fwsc"
-    if a.release:                   # one digit each: the identity has room for two (X.Y.Z and X.Y.Z.W keep X.Y's)
-        m = re.fullmatch(r"(\d)\.(\d)(?:\.\d){0,2}(-[A-Za-z0-9.]+)?", a.release)   # (-rb4.1: RELEASES.md)
+    if a.release:                   # identity digits: prefix + major + minor (5.35 is FM-1_9535; X.Y.Z and X.Y.Z.W keep X.Y's)
+        m = re.fullmatch(r"(\d+)\.(\d+)(?:\.\d+){0,2}(-[A-Za-z0-9.]+)?", a.release)   # (-rb4.1: RELEASES.md)
         if not m:
-            raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z, X.Y.Z.W or X.Y-suffix, one digit each")
+            raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z, X.Y.Z.W or X.Y-suffix")
         PRODUCT = BOARD_PREFIX[BOARD] + m[1] + m[2]
         VERSION = "v" + a.release.lower()      # e.g. v1.0, v1.1-rc1
         name = f"{stem}-{a.release}.fwsc"
