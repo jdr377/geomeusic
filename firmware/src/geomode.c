@@ -2701,6 +2701,9 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
         track_t *t = &trk[i];
         set_engine_of(t, ENG[fam]);
         apply_preset_to(t, PR[fam]);
+        t->p[P_VOICE] = V_POLY;             /* Paint Blobs is chords and overlapping blobs: every family polyphonic
+                                               * (ROUND's SUB BASS preset is mono: legato would slide the loop's
+                                               * notes away under a hand on the same track) */
         if (at_init)
             t->engine = t->eng_req;
         if (ENG[fam] == 0u && WAVE[fam] >= 0)
