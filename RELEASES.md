@@ -42,7 +42,8 @@ website, the installer and the browser version, and makes a GitHub release with 
   and LOH, and long words shrink a little to fit.
 - The words themselves are gone now: knobs and buttons answer with alien symbols, no two of them
   near-twins. Small toggles say one glyph; the big sound choices (families, worlds, effects, scales,
-  the root) say two; the boot hello says three. Tempo and the UBOOT countdown still say digits.
+  the root) say two; the boot hello says three. Numbers are octal in the same glyphs: tempo 240
+  reads 360, and the UBOOT countdown counts in them.
 
 ## 5.34 · Elephant · December 9, 2026
 

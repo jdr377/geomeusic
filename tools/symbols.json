@@ -1,381 +1,504 @@
 {
  "_source": "Subset of glyphs from https://github.com/gillverd/accelerando-8192 (docs/data/alphabet.json, 3x3 lattice segment shapes). License for the glyphs is not stated in that repo; written permission from the author is required before this data ships in a release.",
- "_how": "Each entry: name (firmware enum SYM_<name>), glyph (source glyph/token id there), mask (bit i = segment i of the 20 king-adjacent edges on a 3x3 lattice, edges ordered a<b by point index y*3+x, points row-major). Selected so no two masks are within Hamming distance 5 or related by rotation/reflection (see tools/gen_symbols.py checks). Features speak in 1-3 glyphs: minor toggles 1, the big sound choices 2 (a shared first glyph, SYM_WORLD/SYM_FAMILY/SYM_FX/SYM_SCALE, then the state glyph; roots are root glyph + MAJ/MIN), the boot hello 3.",
+ "_how": "Each entry: name (firmware enum SYM_<name>), glyph (source glyph/token id there), mask (bit i = segment i of the 20 king-adjacent edges on a 3x3 lattice, edges ordered a<b by point index y*3+x, points row-major). Selected so no two masks are within Hamming distance 5 or related by rotation/reflection (see tools/gen_symbols.py checks). Features speak in 1-3 glyphs: minor toggles 1, the big sound choices 2 (a shared first glyph, SYM_WORLD/SYM_FAMILY/SYM_FX/SYM_SCALE, then the state glyph; roots are root glyph + MAJ/MIN), the boot hello 3. The unicode field is the glyphs private-use codepoint in the Accelerando font (U+F0000 + glyph id). Numbers are octal: DIGIT_0..DIGIT_7 are the octal digits (tempo 40..240 decimal displays as 50..360 octal; the UBOOT countdown counts 3,2,1 in the same glyphs).",
  "symbols": [
   {
    "name": "EMPTY",
    "glyph": 4716,
+   "unicode": "U+F126C",
    "mask": 688704
   },
   {
    "name": "CAROUSEL",
    "glyph": 6930,
+   "unicode": "U+F1B12",
    "mask": 138320
   },
   {
    "name": "BOUNCE",
    "glyph": 6614,
+   "unicode": "U+F19D6",
    "mask": 543778
   },
   {
    "name": "ROUND",
    "glyph": 2257,
+   "unicode": "U+F08D1",
    "mask": 806953
   },
   {
    "name": "PLUCK",
    "glyph": 6231,
+   "unicode": "U+F1857",
    "mask": 41997
   },
   {
    "name": "TINE",
    "glyph": 2701,
+   "unicode": "U+F0A8D",
    "mask": 82563
   },
   {
    "name": "DREAM",
    "glyph": 3749,
+   "unicode": "U+F0EA5",
    "mask": 918912
   },
   {
    "name": "SINE",
    "glyph": 1549,
+   "unicode": "U+F060D",
    "mask": 335952
   },
   {
    "name": "PWM",
    "glyph": 7976,
+   "unicode": "U+F1F28",
    "mask": 334112
   },
   {
    "name": "STRINGS",
    "glyph": 5672,
+   "unicode": "U+F1628",
    "mask": 345354
   },
   {
    "name": "ECHO",
    "glyph": 3409,
+   "unicode": "U+F0D51",
    "mask": 144130
   },
   {
    "name": "ROOT_C",
    "glyph": 4172,
+   "unicode": "U+F104C",
    "mask": 20550
   },
   {
    "name": "ROOT_CS",
    "glyph": 4119,
+   "unicode": "U+F1017",
    "mask": 8609
   },
   {
    "name": "ROOT_D",
    "glyph": 6346,
+   "unicode": "U+F18CA",
    "mask": 561432
   },
   {
    "name": "ROOT_DS",
    "glyph": 5936,
+   "unicode": "U+F1730",
    "mask": 35626
   },
   {
    "name": "ROOT_E",
    "glyph": 5533,
+   "unicode": "U+F159D",
    "mask": 394339
   },
   {
    "name": "ROOT_F",
    "glyph": 4412,
+   "unicode": "U+F113C",
    "mask": 51344
   },
   {
    "name": "ROOT_FS",
    "glyph": 4617,
+   "unicode": "U+F1209",
    "mask": 5768
   },
   {
    "name": "ROOT_G",
    "glyph": 8077,
+   "unicode": "U+F1F8D",
    "mask": 591945
   },
   {
    "name": "ROOT_GS",
    "glyph": 5893,
+   "unicode": "U+F1705",
    "mask": 674060
   },
   {
    "name": "ROOT_A",
    "glyph": 5963,
+   "unicode": "U+F174B",
    "mask": 661635
   },
   {
    "name": "ROOT_AS",
    "glyph": 5563,
+   "unicode": "U+F15BB",
    "mask": 165665
   },
   {
    "name": "ROOT_B",
    "glyph": 6886,
+   "unicode": "U+F1AE6",
    "mask": 799746
   },
   {
    "name": "MAJ",
    "glyph": 6773,
+   "unicode": "U+F1A75",
    "mask": 71706
   },
   {
    "name": "MIN",
    "glyph": 7715,
+   "unicode": "U+F1E23",
    "mask": 460292
   },
   {
    "name": "UP",
    "glyph": 7595,
+   "unicode": "U+F1DAB",
    "mask": 173186
   },
   {
    "name": "DN",
    "glyph": 2433,
+   "unicode": "U+F0981",
    "mask": 410408
   },
   {
    "name": "UPDN",
    "glyph": 6139,
+   "unicode": "U+F17FB",
    "mask": 542225
   },
   {
    "name": "RND",
    "glyph": 3872,
+   "unicode": "U+F0F20",
    "mask": 81964
   },
   {
    "name": "BEAT",
    "glyph": 5552,
+   "unicode": "U+F15B0",
    "mask": 134411
   },
   {
    "name": "BOSSA",
    "glyph": 3909,
+   "unicode": "U+F0F45",
    "mask": 530948
   },
   {
    "name": "LOW",
    "glyph": 6528,
+   "unicode": "U+F1980",
    "mask": 919600
   },
   {
    "name": "SPIN",
    "glyph": 6870,
+   "unicode": "U+F1AD6",
    "mask": 819334
   },
   {
    "name": "SLOP",
    "glyph": 7163,
+   "unicode": "U+F1BFB",
    "mask": 526674
   },
   {
    "name": "DIRT",
    "glyph": 5529,
+   "unicode": "U+F1599",
    "mask": 413957
   },
   {
    "name": "VOWEL",
    "glyph": 5576,
+   "unicode": "U+F15C8",
    "mask": 335915
   },
   {
    "name": "CRUNCH",
    "glyph": 4787,
+   "unicode": "U+F12B3",
    "mask": 49249
   },
   {
    "name": "STUTTER",
    "glyph": 4647,
+   "unicode": "U+F1227",
    "mask": 549000
   },
   {
    "name": "PENTA",
    "glyph": 4452,
+   "unicode": "U+F1164",
    "mask": 139368
   },
   {
    "name": "JAPAN",
    "glyph": 6989,
+   "unicode": "U+F1B4D",
    "mask": 68996
   },
   {
    "name": "BLUES",
    "glyph": 8067,
+   "unicode": "U+F1F83",
    "mask": 29968
   },
   {
    "name": "TONE",
    "glyph": 3583,
+   "unicode": "U+F0DFF",
    "mask": 295992
   },
   {
    "name": "DORIAN",
    "glyph": 5642,
+   "unicode": "U+F160A",
    "mask": 137769
   },
   {
    "name": "LYDIAN",
    "glyph": 7457,
+   "unicode": "U+F1D21",
    "mask": 66329
   },
   {
    "name": "MIXO",
    "glyph": 5922,
+   "unicode": "U+F1722",
    "mask": 153153
   },
   {
    "name": "PHRYG",
    "glyph": 5443,
+   "unicode": "U+F1543",
    "mask": 788130
   },
   {
    "name": "MELODIC",
    "glyph": 5485,
+   "unicode": "U+F156D",
    "mask": 660742
   },
   {
    "name": "MINPENT",
    "glyph": 2996,
+   "unicode": "U+F0BB4",
    "mask": 36907
   },
   {
    "name": "HUNGAR",
    "glyph": 6683,
+   "unicode": "U+F1A1B",
    "mask": 172113
   },
   {
    "name": "PERSIA",
    "glyph": 5399,
+   "unicode": "U+F1517",
    "mask": 143641
   },
   {
    "name": "INSEN",
    "glyph": 7371,
+   "unicode": "U+F1CCB",
    "mask": 300608
   },
   {
    "name": "AUG",
    "glyph": 5858,
+   "unicode": "U+F16E2",
    "mask": 592163
   },
   {
    "name": "CHROME",
    "glyph": 8174,
+   "unicode": "U+F1FEE",
    "mask": 327751
   },
   {
    "name": "SHORT",
    "glyph": 6446,
+   "unicode": "U+F192E",
    "mask": 166150
   },
   {
    "name": "MID",
    "glyph": 8124,
+   "unicode": "U+F1FBC",
    "mask": 74850
   },
   {
    "name": "OPEN",
    "glyph": 7078,
+   "unicode": "U+F1BA6",
    "mask": 344216
   },
   {
    "name": "LFO",
    "glyph": 4721,
+   "unicode": "U+F1271",
    "mask": 303618
   },
   {
    "name": "EARTH",
    "glyph": 3568,
+   "unicode": "U+F0DF0",
    "mask": 22793
   },
   {
    "name": "NEON",
    "glyph": 1844,
+   "unicode": "U+F0734",
    "mask": 328576
   },
   {
    "name": "DUST",
    "glyph": 4472,
+   "unicode": "U+F1178",
    "mask": 198673
   },
   {
    "name": "BW",
    "glyph": 553,
+   "unicode": "U+F0229",
    "mask": 312324
   },
   {
    "name": "HIGH",
    "glyph": 5836,
+   "unicode": "U+F16CC",
    "mask": 934544
   },
   {
    "name": "MED",
    "glyph": 6287,
+   "unicode": "U+F188F",
    "mask": 131386
   },
   {
    "name": "GO",
    "glyph": 3091,
+   "unicode": "U+F0C13",
    "mask": 671877
   },
   {
    "name": "EDIT",
    "glyph": 6060,
+   "unicode": "U+F17AC",
    "mask": 820235
   },
   {
    "name": "GEOMEUSIC",
    "glyph": 5891,
+   "unicode": "U+F1703",
    "mask": 673104
   },
   {
    "name": "CANCELLED",
    "glyph": 6712,
+   "unicode": "U+F1A38",
    "mask": 282705
   },
   {
    "name": "WORLD",
    "glyph": 6121,
+   "unicode": "U+F17E9",
    "mask": 434464
   },
   {
    "name": "FAMILY",
    "glyph": 7284,
+   "unicode": "U+F1C74",
    "mask": 795176
   },
   {
    "name": "FX",
    "glyph": 5450,
+   "unicode": "U+F154A",
    "mask": 67395
   },
   {
    "name": "SCALE",
    "glyph": 3576,
+   "unicode": "U+F0DF8",
    "mask": 133699
   },
   {
    "name": "EDIT_B",
    "glyph": 5572,
+   "unicode": "U+F15C4",
    "mask": 668705
   },
   {
    "name": "ECHO_B",
    "glyph": 2468,
+   "unicode": "U+F09A4",
    "mask": 545546
   },
   {
    "name": "GEOMEUSIC_B",
    "glyph": 5852,
+   "unicode": "U+F16DC",
    "mask": 149378
   },
   {
    "name": "GEOMEUSIC_C",
    "glyph": 857,
+   "unicode": "U+F0359",
    "mask": 414752
+  },
+  {
+   "name": "DIGIT_0",
+   "glyph": 6859,
+   "unicode": "U+F1ACB",
+   "mask": 17250
+  },
+  {
+   "name": "DIGIT_1",
+   "glyph": 7911,
+   "unicode": "U+F1EE7",
+   "mask": 264331
+  },
+  {
+   "name": "DIGIT_2",
+   "glyph": 5316,
+   "unicode": "U+F14C4",
+   "mask": 153890
+  },
+  {
+   "name": "DIGIT_3",
+   "glyph": 7420,
+   "unicode": "U+F1CFC",
+   "mask": 559265
+  },
+  {
+   "name": "DIGIT_4",
+   "glyph": 5826,
+   "unicode": "U+F16C2",
+   "mask": 399120
+  },
+  {
+   "name": "DIGIT_5",
+   "glyph": 2609,
+   "unicode": "U+F0A31",
+   "mask": 667716
+  },
+  {
+   "name": "DIGIT_6",
+   "glyph": 4469,
+   "unicode": "U+F1175",
+   "mask": 565296
+  },
+  {
+   "name": "DIGIT_7",
+   "glyph": 7028,
+   "unicode": "U+F1B74",
+   "mask": 594465
   }
  ]
 }

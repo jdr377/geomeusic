@@ -8,7 +8,7 @@
  * meet merge into orange, green or purple. All three primaries make
  * mud. Same colours feed each other. There are no menus or goals:
  * every knob and button does one visible thing and shows its symbol
- * for a moment. Numbers (tempo, the UBOOT countdown) still say digits. Idle blobs
+ * for a moment. Numbers say octal digit glyphs from the same set. Idle blobs
  * rain gently on their own until a hand takes over.
  *
  * C64-style rendering: no point-in-polygon tests in the pixel loop. Each
@@ -586,16 +586,10 @@ static void gm_say(const char *w)
     gm_say_scale(w, len <= 3u ? 4u : len <= 6u ? 3u : 2u);   /* smaller words at the half resolution */
 }
 
-void geomode_say(const char *w) { gm_say(w); }   /* main.c: the UBOOT countdown and its cancel */
+void geomode_say(const char *w) { gm_say(w); }
 
-/* the echo knob's word: ECHO with copies of itself trailing off
+/* the echo knob's glyphs: ECHO with copies of itself trailing off
  * down-left, more copies the more echo is dialled in */
-static void gm_say_echo(const char *w, uint32_t copies)
-{
-    gm_say(w);
-    gm_word_echo = 1;
-    gm_echo_copies = copies > 4u ? 4u : copies;          /* 0..4 trail copies */
-}
 static void gm_say_echo_sym(uint32_t a, uint32_t b, uint32_t copies)
 {
     gm_say_syms((const uint8_t[]){(uint8_t)a, (uint8_t)b}, 2u, 3u);
@@ -2806,18 +2800,22 @@ static void gm_knobs(void)
 {
     int32_t d, i;
     static const uint8_t GM_MOOD_BG[3] = {0u, 1u, 2u};
-    d = panel_enc(EN_SELECT);                        /* BPM: shown as a number at the bottom */
+    d = panel_enc(EN_SELECT);                        /* BPM: shown in octal at the bottom (240 reads 360) */
     if (d) {
-        static char bpm_buf[6];
-        uint32_t bpm;
+        uint8_t dig[3], rev[3];
+        uint32_t bpm, nd = 0, j;
         gm_ctl.bpm = (uint16_t)clamp((int32_t)gm_ctl.bpm + d * 2, 40, 240);
         gm_ctl.tempo = (uint16_t)(gm_ctl.bpm * 256u / 120u);   /* spawn speed follows the bpm */
         bpm = gm_ctl.bpm;
-        bpm_buf[0] = (char)('0' + bpm / 100u);
-        bpm_buf[1] = (char)('0' + (bpm / 10u) % 10u);
-        bpm_buf[2] = (char)('0' + bpm % 10u);
-        bpm_buf[3] = 0;
-        gm_say(bpm_buf);
+        while (bpm) {
+            rev[nd++] = (uint8_t)(SYM_DIGIT_0 + (bpm % 8u));
+            bpm /= 8u;
+        }
+        if (!nd)
+            rev[nd++] = (uint8_t)SYM_DIGIT_0;
+        for (j = 0; j < nd; j++)
+            dig[j] = rev[nd - 1u - j];
+        gm_say_syms(dig, nd, 3u);
     }
     d = panel_enc(EN_ALGO);                          /* world: float / bounce / none */
     if (d) {

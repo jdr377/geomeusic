@@ -289,9 +289,8 @@ static void fm1_main(void)
             } else if (fm1_ms - t0 > 2000u && fm1_ms - t0 <= 5000u) {
                 uint32_t left = (5000u - (fm1_ms - t0) + 999u) / 1000u;
                 if (left != uboot_left) {
-                    char d[2] = {(char)('0' + left), 0};
                     uboot_left = (uint8_t)left;
-                    geomode_say(d);
+                    geomode_say_sym(SYM_DIGIT_0 + left);   /* octal glyphs (left is 3, 2, 1 here) */
                 }
             } else if (fm1_ms - t0 > 5000u) {
                 fm1_audio_stop();

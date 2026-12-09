@@ -105,7 +105,7 @@ def main():
     out.append("static const uint16_t GM_SYMBOLS[GM_SYM_COUNT][9] = {")
     for s in syms:
         rows = raster(s["mask"])
-        out.append("    {" + ", ".join(f"0x{r:03x}u" for r in rows) + f"}},  /* {s['name']} (glyph {s['glyph']}) */")
+        out.append("    {" + ", ".join(f"0x{r:03x}u" for r in rows) + f"}},  /* {s['name']} (glyph {s['glyph']}, {s.get('unicode', 'U+%X' % (0xF0000 + s['glyph']))}) */")
     out.append("};")
     Path(sys.argv[1]).write_text("\n".join(out) + "\n")
     print(f"gen_symbols: {len(syms)} symbols -> {sys.argv[1]}")
