@@ -24,32 +24,35 @@ static int ota_fread(uint32_t off, void *p, uint32_t n) { return st_read(off, p,
 static void ota_show(uint32_t step, int32_t code)
 {
 #if BOARD_SMK37   /* step 5 stays on screen while the loader writes the flash: say so */
-    static const char *const STEP[] = {"", "PACKAGE", "CHECK HEAD", "LOADER", "CONFIRM", "UPDATING..."};
+    static const uint8_t STEP_PHRASE[] = {PHR_PACKAGE, PHR_PACKAGE, PHR_CHECK_HEAD, PHR_LOADER, PHR_CONFIRM, PHR_UPDATING___};
 #else
-    static const char *const STEP[] = {"", "PACKAGE", "CHECK HEAD", "LOADER", "CONFIRM", "RESTART"};
+    static const uint8_t STEP_PHRASE[] = {PHR_PACKAGE, PHR_PACKAGE, PHR_CHECK_HEAD, PHR_LOADER, PHR_CONFIRM, PHR_RESTART};
 #endif
     char b[24];
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 92, 240, &AF_M, "UPDATE", T_TEXT, 1);
+    geomode_stamp_phrase(PHR_UPDATE, 120, 104, 3u, T_TEXT);
     if (step < 9u) {
-        draw_text_box(0, 124, 240, &AF_S, STEP[step < 6u ? step : 0], T_THEME, 1);
+        if (step)
+            geomode_stamp_phrase(STEP_PHRASE[step < 6u ? step : 0], 120, 158, 3u, T_THEME);
         return;
     }
-    if (code == 1)
-        str_cpy(b, "DRY RUN OK", sizeof b);
-    else {
+    if (code == 1) {
+        geomode_stamp_phrase(PHR_DRY_RUN_OK, 120, 158, 3u, T_THEME);
+    } else {
         uint32_t k = 0, v = (uint32_t)-code;
-        str_cpy(b, "FAILED  -", sizeof b);
+        geomode_stamp_phrase(PHR_FAILED, 92, 158, 3u, T_THEME);
+        str_cpy(b, "-", sizeof b);
         while (b[k])
             k++;
         if (v >= 10u)
             b[k++] = (char)('0' + v / 10u);
         b[k++] = (char)('0' + v % 10u);
         b[k] = 0;
+        draw_text_box(128, 150, 80, &AF_S, b, T_THEME, 1);   /* the code stays a number: it is a value, not a word */
     }
-    draw_text_box(0, 124, 240, &AF_S, b, T_THEME, 1);
     fm1_delay_ms(1500);
 }
+
 static void ota_commit(const uint8_t *parm)
 {
     bootguard.pending = 0;                              /* intentional reset */

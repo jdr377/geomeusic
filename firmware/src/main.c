@@ -125,7 +125,7 @@ static void fm1_fault(const fm1_crash_t *c)
     fm1_audio_stop();
     lcd_wake_now();                                   /* (the panel on first) */
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);            /* fixed, outside the palettes */
-    draw_text_line(0, 8, 240, &AF_M, "GEOMEUSIC CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
+    geomode_stamp_phrase(PHR_GEOMEUSIC_CRASH, 120, 26, 2u, UI_CRASH_INK);
     hexs(b, c->vec);
     draw_text_line(10, 40, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
     hexs(b, c->pc);
@@ -283,20 +283,20 @@ static void fm1_main(void)
             if ((fm1_in.buttons & both) != both) {
                 if (uboot_left) {
                     uboot_left = 0;
-                    geomode_say_sym(SYM_CANCELLED);
+                    geomode_say_phrase(PHR_CANCELLED);
                 }
                 t0 = fm1_ms;
             } else if (fm1_ms - t0 > 2000u && fm1_ms - t0 <= 5000u) {
                 uint32_t left = (5000u - (fm1_ms - t0) + 999u) / 1000u;
                 if (left != uboot_left) {
                     uboot_left = (uint8_t)left;
-                    geomode_say_sym(SYM_DIGIT_0 + left);   /* octal glyphs (left is 3, 2, 1 here) */
+                    geomode_say_glyphs(&GM_DIGIT_GLYPH[left], 1u, 3u);   /* octal glyphs (left is 3, 2, 1 here) */
                 }
             } else if (fm1_ms - t0 > 5000u) {
                 fm1_audio_stop();
                 lcd_wake_now();
                 lcd_fill(0, 0, 240, 240, T_BG);
-                draw_text_box(0, 110, 240, &AF_M, "UBOOT", T_THEME, 1);
+                geomode_stamp_phrase(PHR_UBOOT, 120, 126, 3u, T_THEME);
                 usb_detach();
                 fm1_delay_ms(30);
                 bootguard.pending = 0;                  /* intentional reset: not a failed boot */
@@ -321,7 +321,7 @@ static void fm1_main(void)
             fm1_audio_stop();
             lcd_wake_now();
             lcd_fill(0, 0, 240, 240, T_BG);
-            draw_text_box(0, 110, 240, &AF_M, "UBOOT (USB)", T_THEME, 1);
+            geomode_stamp_phrase(PHR_UBOOT__USB_, 120, 126, 2u, T_THEME);
             fm1_delay_ms(20);
             usb_detach();
             fm1_delay_ms(30);

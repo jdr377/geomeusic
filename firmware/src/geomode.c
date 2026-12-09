@@ -146,13 +146,13 @@ typedef struct {
     const uint8_t (*pal)[3];
     uint8_t use, cross;
     uint8_t paints[GM_NPAINT];
-    uint8_t sym;
+    uint8_t phr;
 } gm_scheme_t;
 static const gm_scheme_t GM_SCHEMES[4] = {
-    {GM_PAL_EARTH, 21u, 0u, {5u, 1u, 17u, 2u, 20u, 13u, 3u}, SYM_EARTH},
-    {GM_PAL_NEON, 20u, 2u, {17u, 11u, 13u, 6u, 10u, 19u, 16u}, SYM_NEON},
-    {GM_PAL_DUST, 20u, 0u, {8u, 6u, 12u, 7u, 15u, 13u, 19u}, SYM_DUST},
-    {GM_PAL_BW, 2u, 1u, {1u, 0u, 1u, 0u, 1u, 0u, 1u}, SYM_BW},
+    {GM_PAL_EARTH, 21u, 0u, {5u, 1u, 17u, 2u, 20u, 13u, 3u}, PHR_EARTH},
+    {GM_PAL_NEON, 20u, 2u, {17u, 11u, 13u, 6u, 10u, 19u, 16u}, PHR_NEON},
+    {GM_PAL_DUST, 20u, 0u, {8u, 6u, 12u, 7u, 15u, 13u, 19u}, PHR_DUST},
+    {GM_PAL_BW, 2u, 1u, {1u, 0u, 1u, 0u, 1u, 0u, 1u}, PHR_BW},
 };
 static const uint8_t (*gm_pal_base)[3] = GM_PAL_EARTH;   /* the current scheme's table */
 static uint32_t gm_pal_use = 21u, gm_scheme_idx, gm_cross_idx;
@@ -493,9 +493,9 @@ static const uint8_t GM_FONT[38][5] = {
 static const char *gm_word_text;
 static uint32_t gm_word_len, gm_word_until, gm_word_w;   /* gm_word_w: the said word's pixel width (no trailing blank cell) */
 static uint32_t gm_word_h;                             /* the said word's pixel height (5*scale for letters, 9*scale for symbols) */
-static const uint8_t *gm_word_syms;                    /* non-null: the word is pictograms (GM_SYMBOLS ids), not letters */
+static const uint16_t *gm_word_syms;                   /* non-null: the word is pictograms (GM_GLYPHS indices), not letters */
 static uint32_t gm_word_nsym;
-static uint8_t gm_word_symbuf[3];                      /* the longest symbol say is three glyphs (the boot hello) */
+static uint16_t gm_word_symbuf[GM_PHRASE_MAX];         /* copied at say time (a phrase is at most GM_PHRASE_MAX glyphs) */
 static uint32_t gm_word_scale = 4;
 static uint32_t gm_word_echo, gm_echo_copies;            /* the ECHO word carries a fading trail of copies behind it */
 static uint32_t gm_word_pending;                         /* a word said while a CA step's repaint is queued: its debut waits one paint, the sheet never does */
@@ -549,17 +549,17 @@ static void gm_say_scale(const char *w, uint32_t scale)
     gm_word_y0 = 240 - 12 - (int32_t)gm_word_h;          /* bottom-anchored, 12 px off the edge */
     gm_word_debut();
 }
-/* say one or two pictograms (GM_SYMBOLS ids) where a word used to be: same box, debut and expiry
- * as gm_say, at the symbol scale (9x9 glyphs, one blank column between, so 10 cells a symbol) */
-static void gm_say_syms(const uint8_t *syms, uint32_t n, uint32_t scale)
+/* say a pictogram sequence (GM_GLYPHS indices) where a word used to be: same box, debut and expiry
+ * as gm_say, at the symbol scale (9x9 glyphs, one blank column between, so 10 cells a glyph) */
+static void gm_say_syms(const uint16_t *glyphs, uint32_t n, uint32_t scale)
 {
     uint32_t i;
     if (!n)
         return;
-    if (n > 3u)
-        n = 3u;
+    if (n > GM_PHRASE_MAX)
+        n = GM_PHRASE_MAX;
     for (i = 0; i < n; i++)
-        gm_word_symbuf[i] = syms[i];
+        gm_word_symbuf[i] = glyphs[i];
     gm_word_text = "";
     gm_word_syms = gm_word_symbuf;
     gm_word_nsym = n;
@@ -573,7 +573,7 @@ static void gm_say_syms(const uint8_t *syms, uint32_t n, uint32_t scale)
     gm_word_y0 = 240 - 12 - (int32_t)gm_word_h;
     gm_word_debut();
 }
-static void gm_say_sym(uint32_t sym) { uint8_t s = (uint8_t)sym; gm_say_syms(&s, 1u, 3u); }
+static void gm_say_phrase(uint32_t phr) { gm_say_syms(GM_PHRASES[phr], GM_PHRASE_LENS[phr], 3u); }
 
 /* every word at a comfortable fixed size by length: the letters never
  * grow or shrink with a knob's value (PENTA is not smaller than DORIAN;
@@ -590,13 +590,27 @@ void geomode_say(const char *w) { gm_say(w); }
 
 /* the echo knob's glyphs: ECHO with copies of itself trailing off
  * down-left, more copies the more echo is dialled in */
-static void gm_say_echo_sym(uint32_t a, uint32_t b, uint32_t copies)
+static void gm_say_echo_phrase(uint32_t phr, uint32_t copies)
 {
-    gm_say_syms((const uint8_t[]){(uint8_t)a, (uint8_t)b}, 2u, 3u);
+    gm_say_phrase(phr);
     gm_word_echo = 1;
     gm_echo_copies = copies > 4u ? 4u : copies;
 }
-void geomode_say_sym(uint32_t sym) { gm_say_sym(sym); }   /* main.c: the UBOOT cancel */
+void geomode_say_phrase(uint32_t phr) { gm_say_phrase(phr); }   /* main.c: the UBOOT cancel */
+void geomode_say_glyphs(const uint16_t *glyphs, uint32_t n, uint32_t scale) { gm_say_syms(glyphs, n, scale); }
+/* stamp a phrase straight to the LCD, centred at (cx,cy): the crash, UBOOT and update screens
+ * draw outside the paint loop (audio stopped, no frame), so they cannot say a word */
+void geomode_stamp_phrase(uint32_t phr, int32_t cx, int32_t cy, uint32_t scale, uint16_t ink)
+{
+    uint32_t n = GM_PHRASE_LENS[phr], i, row, col;
+    uint32_t w = (n * 10u - 1u) * scale, h = 9u * scale;
+    int32_t x0 = cx - (int32_t)w / 2, y0 = cy - (int32_t)h / 2;
+    for (i = 0; i < n; i++)
+        for (row = 0; row < 9u; row++)
+            for (col = 0; col < 9u; col++)
+                if ((GM_GLYPHS[GM_PHRASES[phr][i]][row] >> (8u - col)) & 1u)
+                    lcd_fill((uint32_t)(x0 + (int32_t)((i * 10u + col) * scale)), (uint32_t)(y0 + (int32_t)(row * scale)), scale, scale, ink);
+}
 
 static int gm_word_px_at(int32_t px, int32_t py, int32_t x0, int32_t y0)
 {
@@ -620,7 +634,7 @@ static int gm_word_px_at(int32_t px, int32_t py, int32_t x0, int32_t y0)
         row = (uint32_t)ly / gm_word_scale;
         if (col > 8u || row > 8u)
             return 0;
-        return (GM_SYMBOLS[gm_word_syms[ci]][row] >> (8u - col)) & 1u;
+        return (GM_GLYPHS[gm_word_syms[ci]][row] >> (8u - col)) & 1u;
     }
     adv = 6u * gm_word_scale;
     ci = (uint32_t)lx / adv;
@@ -1291,11 +1305,12 @@ static const uint8_t GM_SCALES[GM_NSCALE][12] = {
     {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u},   /* CHROME (chromatic) */
 };
 static const uint8_t GM_SCALE_LEN[GM_NSCALE] = {5u, 5u, 7u, 7u, 6u, 6u, 7u, 7u, 7u, 7u, 7u, 5u, 7u, 7u, 5u, 5u, 12u};
-static const uint8_t GM_SCALE_SYM[GM_NSCALE] = {SYM_PENTA, SYM_JAPAN, SYM_MIN, SYM_MAJ, SYM_BLUES, SYM_TONE, SYM_DORIAN,
-    SYM_LYDIAN, SYM_MIXO, SYM_PHRYG, SYM_MELODIC, SYM_MINPENT, SYM_HUNGAR, SYM_PERSIA, SYM_INSEN, SYM_AUG, SYM_CHROME};
+static const uint8_t GM_SCALE_PHRASE[GM_NSCALE] = {PHR_PENTA, PHR_JAPAN, PHR_MINOR, PHR_MAJOR, PHR_BLUES, PHR_TONE, PHR_DORIAN,
+    PHR_LYDIAN, PHR_MIXO, PHR_PHRYG, PHR_MELODIC, PHR_MINPENT, PHR_HUNGAR, PHR_PERSIA, PHR_INSEN, PHR_AUG, PHR_CHROME};
 #define GM_PBASE 36u                                     /* MIDI note of key 0 in C (before the root offset) */
-/* KNOB 4's root symbols are SYM_ROOT_C + the chromatic offset, with SYM_MAJ or SYM_MIN after them */
-static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* 1 when the scale's root symbol takes the MIN glyph after it */
+/* KNOB 4's root phrases are the 24 "C MAJ".."B MIN" encodings, contiguous in symbols.json order */
+_Static_assert(PHR_C_MIN == PHR_C_MAJ + 1 && PHR_B_MIN == PHR_C_MAJ + 23, "root phrases contiguous");
+static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* 1 when the scale's root phrase is the MIN one */
 static uint8_t gm_key[27];
 static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
 static const uint8_t GM_HOLD_LVL[3] = {100u, 88u, 76u};   /* SAVE's volume steps on the background track's LEVEL (0.5 dB steps: today, -6 dB, -12 dB) */
@@ -2802,17 +2817,17 @@ static void gm_knobs(void)
     static const uint8_t GM_MOOD_BG[3] = {0u, 1u, 2u};
     d = panel_enc(EN_SELECT);                        /* BPM: shown in octal at the bottom (240 reads 360) */
     if (d) {
-        uint8_t dig[3], rev[3];
+        uint16_t dig[3], rev[3];
         uint32_t bpm, nd = 0, j;
         gm_ctl.bpm = (uint16_t)clamp((int32_t)gm_ctl.bpm + d * 2, 40, 240);
         gm_ctl.tempo = (uint16_t)(gm_ctl.bpm * 256u / 120u);   /* spawn speed follows the bpm */
         bpm = gm_ctl.bpm;
         while (bpm) {
-            rev[nd++] = (uint8_t)(SYM_DIGIT_0 + (bpm % 8u));
+            rev[nd++] = GM_DIGIT_GLYPH[bpm % 8u];
             bpm /= 8u;
         }
         if (!nd)
-            rev[nd++] = (uint8_t)SYM_DIGIT_0;
+            rev[nd++] = GM_DIGIT_GLYPH[0];
         for (j = 0; j < nd; j++)
             dig[j] = rev[nd - 1u - j];
         gm_say_syms(dig, nd, 3u);
@@ -2846,8 +2861,8 @@ static void gm_knobs(void)
         memset(gm_sig, 0, sizeof gm_sig);               /* the sheet changed: repaint every cell */
         gm_dirty_all = 1;
         {
-            static const uint8_t MOOD_SYM[3] = {SYM_CAROUSEL, SYM_BOUNCE, SYM_EMPTY};
-            gm_say_syms((const uint8_t[]){(uint8_t)SYM_WORLD, MOOD_SYM[gm_ctl.mood]}, 2u, 3u);
+            static const uint8_t MOOD_PHRASE[3] = {PHR_CAROUSEL, PHR_BOUNCE, PHR_NONE};
+            gm_say_phrase(MOOD_PHRASE[gm_ctl.mood]);
         }
     }
     d = panel_enc(EN_PRESET);                        /* PRESETS: the one sound for every key */
@@ -2858,8 +2873,8 @@ static void gm_knobs(void)
             if (gm[i].live)
                 gm[i].scv += 110;                       /* every blob pops when the sound changes */
         {
-            static const uint8_t FAM_SYM[7] = {SYM_ROUND, SYM_PLUCK, SYM_TINE, SYM_DREAM, SYM_SINE, SYM_PWM, SYM_STRINGS};
-            gm_say_syms((const uint8_t[]){(uint8_t)SYM_FAMILY, FAM_SYM[gm_ctl.family]}, 2u, 3u);
+            static const uint8_t FAM_PHRASE[7] = {PHR_ROUND, PHR_PLUCK, PHR_TINE, PHR_DREAM, PHR_SINE, PHR_PWM, PHR_STRINGS};
+            gm_say_phrase(FAM_PHRASE[gm_ctl.family]);
         }
     }
     d = panel_enc(EN_K1);                            /* KNOB 1: the active effect's dry/wet intensity (fx.c) */
@@ -2879,7 +2894,7 @@ static void gm_knobs(void)
     d = panel_enc(EN_K2);                            /* KNOB 2: echo = how much delay + reverb wet signal */
     if (d) {
         gm_ctl.echo = (uint8_t)clamp((int32_t)gm_ctl.echo + d * 4, 0, 127);
-        gm_say_echo_sym(SYM_ECHO, SYM_ECHO_B, gm_ctl.echo / 26u);
+        gm_say_echo_phrase(PHR_ECHO, gm_ctl.echo / 26u);
     }
     d = panel_enc(EN_K3);                            /* KNOB 3: the CA rule dial (SCL steps the scale) */
     if (d) {
@@ -2910,7 +2925,7 @@ static void gm_knobs(void)
         int32_t r = (int32_t)gm_ctl.root + d;
         r = ((r + 5) % 12 + 12) % 12 - 5;                /* wrap into -5..+6: down from C goes to B, A, .. */
         gm_ctl.root = (int8_t)r;
-        gm_say_syms((const uint8_t[]){(uint8_t)(SYM_ROOT_C + (uint32_t)((r + 12) % 12)), GM_SCALE_MINOR[gm_ctl.scale % GM_NSCALE] ? (uint8_t)SYM_MIN : (uint8_t)SYM_MAJ}, 2u, 3u);
+        gm_say_phrase((uint32_t)PHR_C_MAJ + (uint32_t)((r + 12) % 12) * 2u + (GM_SCALE_MINOR[gm_ctl.scale % GM_NSCALE] ? 1u : 0u));
         gm_retune_held();                                /* held and frozen notes follow the new root */
     }
     for (i = 0; i < 5u; i++) {                          /* fixed jelly amount on chorus; echo knob rides the wet sends */
@@ -2959,9 +2974,9 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         /* SEQ kick either way */
     }
     if ((p >> panel.btn[B_ARP]) & 1u) {                 /* ARP: cycle the arpeggio mode (off, up, down, up/down, random) over the active notes */
-        static const uint8_t ARP_SYM[5] = {SYM_EMPTY, SYM_UP, SYM_DN, SYM_UPDN, SYM_RND};
+        static const uint8_t ARP_PHRASE[5] = {PHR_OFF, PHR_UP, PHR_DN, PHR_UPDN, PHR_RND};
         gm_ctl.arp_mode = (uint8_t)((gm_ctl.arp_mode + 1u) % 5u);
-        gm_say_sym(ARP_SYM[gm_ctl.arp_mode]);
+        gm_say_phrase(ARP_PHRASE[gm_ctl.arp_mode]);
         if (!gm_ctl.arp_mode) {                           /* turning it off releases its lanes */
             uint32_t z;
             if (gm_arp_prev && !gm_frozen_pitch(gm_arp_prev)) gm_q_off(&trk[4], (uint8_t)gm_arp_prev);   /* a frozen pitch's voice is the layer's, not the arp lane's */
@@ -2971,12 +2986,12 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         }
     }
     if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: kick pattern cycle off / every beat / bossa, tempo-locked */
-        static const uint8_t SEQ_SYM[3] = {SYM_EMPTY, SYM_BEAT, SYM_BOSSA};
+        static const uint8_t SEQ_PHRASE[3] = {PHR_OFF, PHR_BEAT, PHR_BOSSA};
         gm_ctl.seq_on = (uint8_t)((gm_ctl.seq_on + 1u) % 3u);   /* (the due time is published every frame, below) */
-        gm_say_sym(SEQ_SYM[gm_ctl.seq_on]);
+        gm_say_phrase(SEQ_PHRASE[gm_ctl.seq_on]);
     }
     if ((p >> panel.btn[B_FX]) & 1u) {                  /* next cellular sheet, with its fixed effect (fx.c); the eighth tap is none */
-        static const uint8_t FX_SYM[8] = {SYM_EMPTY, SYM_LOW, SYM_SPIN, SYM_SLOP, SYM_DIRT, SYM_VOWEL, SYM_CRUNCH, SYM_STUTTER};
+        static const uint8_t FX_PHRASE[8] = {PHR_NONE, PHR_LOW, PHR_SPIN, PHR_SLOP, PHR_DIRT, PHR_VOWEL, PHR_CRUNCH, PHR_STUTTER};
         uint32_t prev_mode = gm_fx_mode;
         gm_fx_mode = (uint8_t)((gm_fx_mode + 1u) % 8u); /* cycles 1..7, then none (0), then round again */
         gm_ca_reg = (uint8_t)(gm_ca_reg + 1u);           /* a new pattern: future rows take the next colour */
@@ -2990,37 +3005,37 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             memset(gm_sig, 0, sizeof gm_sig);
             gm_dirty_all = 1;
         }
-        gm_say_syms((const uint8_t[]){(uint8_t)SYM_FX, FX_SYM[gm_fx_mode]}, 2u, 3u);   /* show the effect you just got */
+        gm_say_phrase(FX_PHRASE[gm_fx_mode]);                     /* show the effect you just got */
     }
     if ((p >> panel.btn[B_SCL]) & 1u) {                 /* SCALE button: next scale */
         gm_ctl.scale = (uint8_t)(((uint32_t)gm_ctl.scale + 1u) % GM_NSCALE);
-        gm_say_syms((const uint8_t[]){(uint8_t)SYM_SCALE, GM_SCALE_SYM[gm_ctl.scale]}, 2u, 3u);
+        gm_say_phrase(GM_SCALE_PHRASE[gm_ctl.scale]);
         gm_retune_held();                                /* notes already sounding follow the new scale */
         for (i = 0; i < NS; i++)
             if (gm[i].live)
                 gm[i].scv += 60;
     }
     if ((p >> panel.btn[B_ENV]) & 1u) {                 /* ENV: cycle the note envelope — staccato, mid, open, then the family's own again */
-        static const uint8_t ENV_SYM[4] = {SYM_EMPTY, SYM_SHORT, SYM_MID, SYM_OPEN};
+        static const uint8_t ENV_PHRASE[4] = {PHR_OFF, PHR_SHORT, PHR_MID, PHR_OPEN};
         gm_ctl.env_mode = (uint8_t)((gm_ctl.env_mode + 1u) % 4u);
         gm_env_apply();
-        gm_say_sym(ENV_SYM[gm_ctl.env_mode]);
+        gm_say_phrase(ENV_PHRASE[gm_ctl.env_mode]);
     }
     if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked dry/wet sweep over the active FX effect (two sweeps a bar) */
         gm_lfo_on = gm_lfo_on ? 0u : 1u;
-        gm_say_sym(gm_lfo_on ? SYM_LFO : SYM_EMPTY);
+        gm_say_phrase(gm_lfo_on ? PHR_LFO : PHR_OFF);
     }
     if ((p >> panel.btn[B_GLO]) & 1u) {                 /* GLO: hot-swap the colour scheme */
         gm_scheme_apply(gm_scheme_idx + 1u);
-        gm_say_sym(GM_SCHEMES[gm_scheme_idx].sym);
+        gm_say_phrase(GM_SCHEMES[gm_scheme_idx].phr);
     }
     if ((p >> panel.btn[B_SAVE]) & 1u) {                /* SAVE cycles the frozen chord's volume: HIGH, MED, LOW, then GO (snap to full size first, so nothing shrinks) */
-        static const uint8_t HOLD_SYM[3] = {SYM_HIGH, SYM_MED, SYM_LOW};
+        static const uint8_t HOLD_PHRASE[3] = {PHR_HIGH, PHR_MED, PHR_LOW};
         if (!gm_ctl.freeze) {
             gm_ctl.freeze = 1;
             gm_ctl.hold_level = 0;
             trk[4].p[P_LEVEL] = GM_HOLD_LVL[0];
-            gm_say_sym(HOLD_SYM[0]);
+            gm_say_phrase(HOLD_PHRASE[0]);
             for (i = 0; i < 27u; i++)                    /* freeze the chord: pitches held now keep ringing after hands leave (arp can work through them) */
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
@@ -3032,11 +3047,11 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             gm_protect_refresh();
         } else if (gm_ctl.hold_level < 2u) {
             gm_ctl.hold_level++;                       /* the level ramps in gm_frame_at; the chord keeps ringing */
-            gm_say_sym(HOLD_SYM[gm_ctl.hold_level]);
+            gm_say_phrase(HOLD_PHRASE[gm_ctl.hold_level]);
         } else {
             gm_ctl.freeze = 0;
             trk[4].p[P_LEVEL] = GM_HOLD_LVL[0];
-            gm_say_sym(SYM_GO);
+            gm_say_phrase(PHR_GO);
             for (i = 0; i < 27u; i++)                    /* release the frozen chord from its layer (a hand still holding the pitch keeps its own direct note) */
                 if (gm_hold_note[i]) {
                     gm_q_off(&trk[4], gm_hold_note[i]);
@@ -3066,7 +3081,7 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_loop_start = now;
         gm_loop_pos = 0;
         gm_loop_next = gm_loop_start + gm_loop_at(0u);
-        gm_say_syms((const uint8_t[]){(uint8_t)SYM_EDIT, (uint8_t)SYM_EDIT_B}, 2u, 3u);
+        gm_say_phrase(PHR_EDIT);
     }
     if ((p >> panel.btn[B_HOME]) & 1u) {                /* HOME: stop every active note, clear the loop. Nothing else. */
         for (i = 0; i < 27u; i++) {
@@ -3254,7 +3269,7 @@ void geomode_splash(void)
             ca_on = 1;
         }
         if (!said && now >= 1050u) {
-            gm_say_syms((const uint8_t[]){(uint8_t)SYM_GEOMEUSIC, (uint8_t)SYM_GEOMEUSIC_B, (uint8_t)SYM_GEOMEUSIC_C}, 3u, 4u);
+            gm_say_phrase(PHR_GEOMEUSIC);
             said = 1;
         }
         for (j = 0; j < 352u; j++) {      /* one frame of master samples at the half rate, bins 1/2/3 */

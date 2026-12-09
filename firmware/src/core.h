@@ -334,7 +334,9 @@ void geomode_keys(uint32_t cur, uint32_t ch);
 void geomode_master(void);
 int geomode_frame(void);
 void geomode_splash(void);
-void geomode_say_sym(uint32_t sym);
+void geomode_say_phrase(uint32_t phr);
+void geomode_say_glyphs(const uint16_t *glyphs, uint32_t n, uint32_t scale);
+void geomode_stamp_phrase(uint32_t phr, int32_t cx, int32_t cy, uint32_t scale, uint16_t ink);
 uint16_t geomode_paper(void);
 extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..7 cellular sheet + its fixed effect (fx.c) */
 extern volatile uint8_t gm_lfo_on;                       /* GEOMEUSIC LFO button: tempo-locked dry/wet sweep over the active FX share (fx.c) */
