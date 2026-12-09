@@ -93,12 +93,12 @@
     for (x = 0; x < cols; x++) grid[y * cols + x] = (x === (cols >> 1) || (x * 73 + (x >> 3)) % 9 < 3) ? 1 : 0;
     for (var k = 0; k < 46; k++) caStep();
   }
-  function caStep() {                       /* rule 110, born at the bottom row, the sheet scrolls up */
+  function caStep() {                       /* rule 30, born at the bottom row, the sheet scrolls up */
     grid.copyWithin(0, cols);
     var y = rows - 1, x, prev = (rows - 2) * cols;
     for (x = 0; x < cols; x++) {
       var l = grid[prev + (x - 1 + cols) % cols], c = grid[prev + x], r = grid[prev + (x + 1) % cols];
-      grid[y * cols + x] = (110 >> (l * 4 + c * 2 + r)) & 1;
+      grid[y * cols + x] = (30 >> (l * 4 + c * 2 + r)) & 1;
     }
     gen++;
   }
@@ -162,7 +162,7 @@
       }
     }
     var s = t * 0.0009, dd = t * 0.00011;
-    var pt = [W / 2 + Math.sin(3 * s + dd) * W * 0.34, H / 2 + Math.sin(2 * s) * H * 0.3];
+    var pt = [W / 2 + Math.sin(3 * s + dd) * W * 0.25, H / 2 + Math.sin(2 * s) * H * 0.3];   /* centred, half the sheet wide */
     trail.push(pt); if (trail.length > 240) trail.shift();
     ctx.lineWidth = 1.6; ctx.lineCap = "round";
     for (i = 1; i < trail.length; i++) {
@@ -173,7 +173,7 @@
       ctx.strokeStyle = "rgba(246,241,227,.85)"; ctx.beginPath();
       for (var q = 0; q <= 720; q++) {
         var u = q / 720 * Math.PI * 2 * 3;
-        var lx = W / 2 + Math.sin(3 * u + 0.7) * W * 0.34, ly = H / 2 + Math.sin(2 * u) * H * 0.3;
+        var lx = W / 2 + Math.sin(3 * u + 0.7) * W * 0.25, ly = H / 2 + Math.sin(2 * u) * H * 0.3;
         if (q === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
       }
       ctx.stroke();
