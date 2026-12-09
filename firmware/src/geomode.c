@@ -482,7 +482,7 @@ static const uint8_t GM_FONT[38][5] = {
     {15, 6, 6, 6, 15}, {3, 1, 1, 9, 6}, {9, 14, 12, 14, 9}, {8, 8, 8, 8, 15},    /* I J K L */
     {9, 15, 9, 9, 9}, {9, 13, 11, 9, 9}, {6, 9, 9, 9, 6}, {14, 9, 14, 8, 8},    /* M N O P */
     {6, 9, 9, 10, 5}, {14, 9, 14, 10, 9}, {7, 8, 6, 1, 14}, {15, 6, 6, 6, 6},   /* Q R S T */
-    {9, 9, 9, 9, 15}, {9, 9, 9, 6, 6}, {9, 9, 15, 15, 9}, {9, 9, 6, 9, 9},      /* U V W X */
+    {9, 9, 9, 9, 15}, {9, 9, 9, 6, 6}, {9, 9, 9, 15, 9}, {9, 9, 6, 9, 9},      /* U V W X */
     {9, 9, 6, 6, 6}, {15, 1, 6, 8, 15}, {6, 6, 6, 0, 6}, {10, 15, 10, 15, 10},  /* Y Z ! # */
     {6, 9, 9, 9, 6}, {6, 6, 6, 6, 6}, {14, 1, 6, 8, 15}, {14, 1, 6, 1, 14},    /* 0 1 2 3 */
     {9, 9, 15, 1, 1}, {15, 8, 14, 1, 14}, {6, 8, 14, 9, 6}, {15, 1, 2, 2, 2},  /* 4 5 6 7 */
@@ -944,7 +944,7 @@ static struct {
     int16_t size;                                        /* percent: blob size, locked at 40 */
     uint8_t mood;                                        /* 0 carousel, 1 bounce, 2 none (ALGORITHM) */
     uint8_t family;                                      /* 0..3 sound paints (PRESETS) */
-    uint8_t freeze, flip, auto_on, seq_on, arp_mode;     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles); seq_on: 0 off, 1 beat, 2 bossa (SEQ cycles) */
+    uint8_t freeze, hold_level, flip, auto_on, seq_on, arp_mode;   /* hold_level: SAVE's frozen-chord volume 0 high, 1 med, 2 low */     /* arp_mode: 0 off, 1 up, 2 down, 3 up/down, 4 random (ARP button cycles); seq_on: 0 off, 1 beat, 2 bossa (SEQ cycles) */
     uint8_t env_mode;                                    /* ENV button: 0 off (family envelope), 1 staccato, 2 mid, 3 open */
     uint32_t wiggle_until, last_hand, next_auto;
 } gm_ctl;
@@ -1254,6 +1254,7 @@ static const char *const GM_ROOT_WORD[24] = {
 static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* the MAJ/MIN suffix for KNOB 4's root word */
 static uint8_t gm_key[27];
 static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
+static const uint8_t GM_HOLD_LVL[3] = {100u, 88u, 76u};   /* SAVE's volume steps on the background track's LEVEL (0.5 dB steps: today, -6 dB, -12 dB) */
 static uint32_t gm_arp_prev, gm_arp_prevz[3];            /* the arpeggio lanes' currently sounding pitches (0 = none): voice-protected below */
 static uint8_t gm_arp_trans[27];                         /* one-shot notes (EDIT pokes) in the arpeggio set until their gate ends, pitch by key (0 = none) */
 static uint32_t gm_arp_trans_off[27];
@@ -2956,10 +2957,13 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_scheme_apply(gm_scheme_idx + 1u);
         gm_say(GM_SCHEMES[gm_scheme_idx].word);
     }
-    if ((p >> panel.btn[B_SAVE]) & 1u) {                /* freeze / go: snap to full size first, so nothing shrinks */
-        gm_ctl.freeze = gm_ctl.freeze ? 0u : 1u;
-        if (gm_ctl.freeze) {
-            gm_say("HOLD");
+    if ((p >> panel.btn[B_SAVE]) & 1u) {                /* SAVE cycles the frozen chord's volume: HIGH, MED, LOW, then GO (snap to full size first, so nothing shrinks) */
+        static const char *const HOLD_WORD[3] = {"HIGH", "MED", "LOW"};
+        if (!gm_ctl.freeze) {
+            gm_ctl.freeze = 1;
+            gm_ctl.hold_level = 0;
+            trk[4].p[P_LEVEL] = GM_HOLD_LVL[0];
+            gm_say(HOLD_WORD[0]);
             for (i = 0; i < 27u; i++)                    /* freeze the chord: pitches held now keep ringing after hands leave (arp can work through them) */
                 if (gm_key[i])
                     gm_hold_note[i] = gm_key[i];
@@ -2969,7 +2973,12 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                     gm_q_on(&trk[4], gm_hold_note[i], 80u);
                 }
             gm_protect_refresh();
+        } else if (gm_ctl.hold_level < 2u) {
+            gm_ctl.hold_level++;                       /* the level ramps in gm_frame_at; the chord keeps ringing */
+            gm_say(HOLD_WORD[gm_ctl.hold_level]);
         } else {
+            gm_ctl.freeze = 0;
+            trk[4].p[P_LEVEL] = GM_HOLD_LVL[0];
             gm_say("GO");
             for (i = 0; i < 27u; i++)                    /* release the frozen chord from its layer (a hand still holding the pitch keeps its own direct note) */
                 if (gm_hold_note[i]) {
@@ -3016,6 +3025,9 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
                 gm_q_off(&trk[4], gm_hold_note[i]);
                 gm_hold_note[i] = 0;
             }
+        gm_ctl.freeze = 0;
+        gm_ctl.hold_level = 0;
+        trk[4].p[P_LEVEL] = GM_HOLD_LVL[0];
         gm_protect_refresh();
         if (gm_blip.on) {
             gm_q_off(&trk[gm_blip.track], gm_blip.note);
@@ -3317,6 +3329,11 @@ static int gm_frame_at(uint32_t now)          /* one frame at the given ms (the 
     }
     pend |= p;                                           /* button edges accumulate until the 1 kHz pass below consumes them */
     if (dt) {                                            /* once per millisecond is plenty for hands: knobs, buttons, loop, CA grid (notes ride the audio block) */
+        if (gm_ctl.freeze) {                             /* SAVE's volume step, glided ~1 level step (0.5 dB) per ms */
+            int16_t want = GM_HOLD_LVL[gm_ctl.hold_level], cur = trk[4].p[P_LEVEL];
+            if (cur != want)
+                trk[4].p[P_LEVEL] = (int16_t)(cur + (want > cur ? 1 : -1));
+        }
         gm_knobs();
         gm_buttons(pend, fm1_in.buttons, now);
         pend = 0;

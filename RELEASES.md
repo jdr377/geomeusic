@@ -34,6 +34,8 @@ website, the installer and the browser version, and makes a GitHub release with 
   first second and a half. The toy still boots on a black sheet.
 - ROUND is polyphonic now like every other family (its SUB BASS preset is mono: legato slid the loop's
   notes away under a hand on the same track).
+- SAVE steps the frozen chord's volume down each press: HIGH, MED, LOW, then GO lets it go. The steps
+  are 6 dB apart and the level glides instead of jumping, so a quiet chord can sit under what you play next.
 
 ## 5.34 · Elephant · December 9, 2026
 
