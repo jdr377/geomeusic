@@ -1,4 +1,4 @@
-# Building Felucca
+# Building GEOMEUSIC
 
 The build makes three files in `build/`:
 

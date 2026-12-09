@@ -44,7 +44,7 @@
 #endif
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "v1.1.5" /* shown in the menu, the console and the editor; build.py --release X.Y */
+#define FELUCCA_VERSION "v5.35"  /* GEOMEUSIC's version (the Felucca number went with the strip); build.py --release X.Y */
 #endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"

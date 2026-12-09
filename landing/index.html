@@ -1,18 +1,17 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     Rainbow mode's landing page. The workflow (.github/workflows/rainbow.yml) copies this folder to the site's root
+     GEOMEUSIC's landing page. The workflow copies this folder to the site's root
      and fills in @SITE@ (the site's address) and @REPO@ (owner/name), and the release (tools/releases.py fill:
      @RELEASE@, @RELEASE_NAME@, @RELEASE_DATE@ from RELEASES.md). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rainbow mode for the FM-1</title>
-<meta name="description" content="A music toy for little hands on the M-VAVE FM-1. 100 friends, 21 beats and a color for every note. It's free, and you can try it in your browser.">
+<title>GEOMEUSIC for the FM-1: Paint Blobs</title>
+<meta name="description" content="Poster paint on a black sheet: blobs that bounce, mix and sing, on the M-VAVE FM-1. It's free, and you can try it in your browser.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Rainbow mode for the FM-1">
-<meta property="og:description" content="A music toy for little hands on the M-VAVE FM-1. 100 friends, 21 beats and a color for every note. It's free, and you can try it in your browser.">
-<meta property="og:image" content="@SITE@/card.png">
+<meta property="og:title" content="GEOMEUSIC for the FM-1: Paint Blobs">
+<meta property="og:description" content="Poster paint on a black sheet: blobs that bounce, mix and sing, on the M-VAVE FM-1.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23241830'/%3E%3Crect x='3' y='3' width='10' height='2' fill='%23ec3440'/%3E%3Crect x='3' y='6' width='10' height='2' fill='%23ffd82e'/%3E%3Crect x='3' y='9' width='10' height='2' fill='%2350c85a'/%3E%3Crect x='3' y='12' width='10' height='1' fill='%233880f4'/%3E%3C/svg%3E">
 <style>
@@ -34,6 +33,8 @@
   h1 span:nth-child(1) { color: var(--red); } h1 span:nth-child(2) { color: var(--orange); }
   h1 span:nth-child(3) { color: var(--yellow); } h1 span:nth-child(4) { color: var(--green); }
   h1 span:nth-child(5) { color: var(--blue); } h1 span:nth-child(6) { color: var(--purple); }
+  h1 span:nth-child(7) { color: var(--red); } h1 span:nth-child(8) { color: var(--yellow); }
+  h1 span:nth-child(9) { color: var(--blue); }
   h2 { font-size: 1.7rem; line-height: 1.15; margin: 56px 0 14px; }
   .lede { font-size: 1.25rem; color: var(--soft); max-width: 36em; margin: 0 0 24px; }
   .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 32px; }
@@ -72,7 +73,7 @@
     body { font-size: 19px; }
     .screens { grid-template-columns: repeat(3, 1fr); }
     .cards { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-    .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 36px; align-items: center; }
+    .hero { display: grid; grid-template-columns: 1fr; gap: 36px; align-items: center; }
     .hero > div { margin-bottom: 0; }
     video { margin: 0; }
   }
@@ -130,53 +131,28 @@
 <main>
   <section class="hero">
     <div>
-      <h1><span>R</span><span>a</span><span>i</span><span>n</span><span>b</span><span>o</span><span>w</span> mode</h1>
-      <p class="lede">A music toy for little hands. It's free firmware that turns the M-VAVE FM-1 synth into something a young kid can play. It started as a toy for one four-year-old, and then the r/MVaveFM1 crowd kept sending friends.</p>
+      <h1><span>G</span><span>E</span><span>O</span><span>M</span><span>U</span><span>S</span><span>I</span><span>C</span></h1>
+      <p class="lede">Poster paint on a black sheet. Press a key and a big wobbly blob pops out in a bright colour and sings its note, anywhere on the sheet. Blobs bounce, meet and mix the way real paint pots do: red on yellow is orange, and all three at once is mud. It's free firmware for the M-VAVE FM-1, and you can try it in your browser first.</p>
       <div class="buttons">
         <a class="btn" href="webapp/try/">Try it in your browser</a>
         <a class="btn alt" href="webapp/installer/">Put it on an FM-1</a>
-        <a class="btn alt" href="readme/">Every control</a>
+        <a class="btn alt" href="https://github.com/@REPO@">The code on GitHub</a>
       </div>
       <!--PIN--><p class="lede" style="font-size:1rem;margin:0 0 .6rem">Heads up: the FM-1 installer still has the last version while we check the new one. The browser version has everything.</p><!--/PIN-->
-      <p class="lede" style="font-size:1rem;margin:0 0 .6rem">In other languages, each with its own songs: <a href="pt/" lang="pt-BR">Português</a>, <a href="es/" lang="es">Español</a>, <a href="fr/" lang="fr">Français</a>, <a href="it/" lang="it">Italiano</a>, <a href="de/" lang="de">Deutsch</a>, <a href="nl/" lang="nl">Nederlands</a>, <a href="sv/" lang="sv">Svenska</a>, <a href="no/" lang="nb">Norsk</a>, <a href="da/" lang="da">Dansk</a>, <a href="ja/" lang="ja">日本語</a>.</p>
       <p class="lede" style="font-size:1rem;margin:0">No FM-1? You can still play. Use the keys on the screen or your computer keyboard.</p>
-      <p class="lede" style="font-size:1rem;margin:.6rem 0 0"><a href="rainbow-mode.mp4" download="rainbow-mode.mp4">Download the video</a> (one minute) if you want to share it.</p>
     </div>
-    <video controls playsinline preload="none" poster="poster.jpg" aria-label="A one minute tour of what is new in Rainbow mode. The dance squad, five new friends, arrives one by one in a short 3D film. Then on the toy: the squad with their moves, friends that blink and sing, twelve effects that change only the friend's sound, the Peacock, a KEY setting, 34 songs to FOLLOW with a picture for each, CHORDS on every friend, and a low-battery sign.">
-      <source src="rainbow-mode.mp4" type="video/mp4">
-    </video>
   </section>
 
   <h2>What it feels like</h2>
   <ul class="facts">
-    <li>Every key shows its note, big and in its own color, like the bells in a music class. C is red, D is orange, E yellow, F green, G teal, A purple and B pink.</li>
-    <li>There are 100 friends, and each one has its own picture, sound, sky and favorite beat. Ducks, a unicorn, a T-Rex, a fire truck with a siren, a piano that plays a real piano recording. Twelve of them came straight from a kid's imagination, like Spider Mom and Dragon Duck. The newest five are a dance squad: Wobble jiggles, Pom-Pom bounces, Boombox thumps, Stretch springs out of its box for the high notes, and the Queen Butterfly waves a magic wand.</li>
-    <li>21 beats, from Disco and Reggae to Lofi, Acid and a real drum break. The bass line always fits whatever keys get pressed.</li>
-    <li>The knobs make the friend big or small, turn day into night, add an echo and make everything wiggle. The top buttons are sound tricks like hiccup, backwards and freeze.</li>
-    <li>The ALGORITHM dial changes how the keys play. One key can play a whole chord. The keys can strum like an Omnichord. Or the black keys hold chords while the white keys play the tune.</li>
-    <li>There are games, too. GUESS is an ear game. FOLLOW lights the next key of 34 old songs. CHORDS teaches chords, from a first C to lofi sevenths. In COPY ME the friend plays a pattern and your kid plays it back.</li>
-    <li>Every game won is a star, and stars open secrets. Ten stars gets a new hat. At 25 the northern lights come out.</li>
-    <li>SAVE opens a big staff for writing songs, Mario Paint style. Each key puts a friend on the staff, PLAY sings it back, and it's still there tomorrow. Play along while it loops to add more.</li>
-    <li>A music staff drops in as you play and writes each note in its color. Hold a key longer and the note gets longer, so a quick tap is a sixteenth and a long press is a whole note.</li>
-    <li>There are 15 skies and ten hats. The hello can greet your kid by name. Grown-ups can set a volume limit for small ears.</li>
-    <li>A few friends look a bit like TV and film characters. If you'd rather not have that, hold HOME for a second, then turn PRESETS left. They swap for original friends with the same sounds.</li>
+    <li>At power-on you get three paint pots, red, yellow and blue, and nothing else. The screen is word-free until you turn a knob: then one short word flashes at the bottom in big pixel letters (122, ECHO, CAROUSEL, JAPAN) and is gone a moment later.</li>
+    <li>All 27 keys are different notes, lowest on the left, and they start in C pentatonic. The SCL button steps seventeen scales, from pentatonic to Japanese, blues and chromatic, and KNOB 4 sets the key, so any scale can be in any key. The nine keys on the left are red, the middle nine yellow, the right nine blue.</li>
+    <li>Let go and the blob keeps going. It bounces off the walls and sings again, softer every bounce until it stops, as it fades darker. While you hold a key its blob stays silent when it bounces, so a bounce never interrupts the note you are holding. A hand plays loud; the rain, the wall bounces and the mixtures all play quieter, so you can tell them apart.</li>
+    <li>Where blobs cross, the paint mixes the way real pots do: red on yellow is orange, yellow on blue is green, blue on red is purple, and all three at once is mud. Two different blobs that bump properly merge into the mixed paint and sing their lower note together. Same-colour blobs feed the bigger one. Mud eats whatever it touches for a few seconds, then bursts apart and is gone.</li>
+    <li>Every blob picks a shape when it pops out — blob, triangle, square, pentagon, hexagon, diamond, circle or a pale cross — and keeps it for its whole life, with a black outline. A white Lissajous curve of the sound itself runs over the paint, brighter when the sound is loud, and goes away when the field is quiet.</li>
+    <li>The ALGORITHM knob picks the world: carousel (shapes ride a slowly turning ring), bounce (wall hits play only the root or the fifth), or none (one still shape at the centre, where it boots). Buttons are poking toys: SEQ adds a kick drum, REC records two bars and loops them, EDIT throws in a random sequence, ARP works a held chord note by note, SAVE holds a chord while the paint plays on, and HOME clears the sheet.</li>
+    <li>The FX button puts a cellular sheet under the paint, each with its own effect: rule 110 with a resonant low-pass you sweep with KNOB 1, a phaser, tape flutter, distortion, a vowel filter, a bit-crush and a tempo-locked stutter. KNOB 2 is echo, a hall. KNOB 3 dials the cellular rule. GLO swaps the colours: EARTH, NEON, DUST, and black and white.</li>
   </ul>
-
-  <h2>On the FM-1's screen</h2>
-  <ul class="screens">
-    <li><img src="screen-1.png" width="480" height="480" alt="A rainbow, a rubber duck and a big HI!"><p><b>Hello</b>A greeting every time it starts</p></li>
-    <li><img src="screen-2.png" width="480" height="480" alt="A rubber duck among bubbles, with a big letter G at the bottom"><p><b>A color for every note</b>Press a key, see its letter</p></li>
-    <li><img src="screen-3.png" width="480" height="480" alt="A unicorn under a rainbow, named at the bottom"><p><b>100 friends</b>Turn PRESETS to meet them</p></li>
-    <li><img src="screen-4.png" width="480" height="480" alt="A ghost in a starry sky, with SPOOKY at the bottom"><p><b>21 beats</b>Press PLAY, and the friend dances</p></li>
-    <li><img src="screen-5.png" width="480" height="480" alt="A very big ghost, with GIANT at the bottom"><p><b>Sound tricks</b>Tap a top button: GIANT</p></li>
-    <li><img src="screen-6.png" width="480" height="480" alt="A night sky with a moon and three ghosts"><p><b>Day to night</b>A knob changes the sky and the sound</p></li>
-    <li><img src="screen-7.png" width="480" height="480" alt="A unicorn under a rainbow, with a music staff above it: quarter notes, a half note and eighth notes, in color"><p><b>Notes, written down</b>In color, and as long as they are held</p></li>
-    <li><img src="screen-8.png" width="480" height="480" alt="A big music staff with friends as notes, and a duck hopping along the top"><p><b>Write a song</b>Press SAVE, then the keys</p></li>
-    <li><img src="screen-9.png" width="480" height="480" alt="A duck in a cap and sunglasses, and the word VOLUME with four of eight dots lit"><p><b>A volume for grown-ups</b>Hold HOME, press OCT- or OCT+</p></li>
-  </ul>
-
-  <h2>Meet the friends</h2>
-  <img class="poster" src="friends.png" width="1080" height="1350" alt="All 100 friends with their names">
 
   <h2>Try it</h2>
   <div class="cards">
@@ -191,19 +167,13 @@
       <p>Plug it in with USB and press Install. It takes about a minute.</p>
       <a class="btn alt" href="webapp/installer/">Open the installer</a>
       <small>You'll need Chrome or Edge on a computer or an Android phone, and a USB cable. Safari and iPhones can't do it.</small>
-      <small>FM-1s sold from autumn 2026 have a new memory chip. Older versions of Rainbow mode (and of other custom firmwares) didn't know it, so they couldn't save and wouldn't update. The version here works with it. If your FM-1 is already stuck on an older one, the installer has a rescue: open it and look for "Rescue an FM-1 that refuses updates".</small>
-    </div>
-    <div class="card">
-      <h3>On an M-VAVE SMK-37</h3>
-      <p>Rainbow mode runs on the SMK-37 keyboard too, with its pads lit in the note colors. The Elite, the MKE&#8209;P37 and the Starrykey&nbsp;37 Play work the same way.</p>
-      <a class="btn alt" href="https://github.com/@REPO@/blob/main/SMK37.md">SMK-37 instructions</a>
-      <small>How to put it on, every control, and how to go back to M-VAVE's firmware.</small>
+      <small>FM-1s sold from autumn 2026 have a new memory chip. Older versions of this firmware (and of other custom firmwares) didn't know it, so they couldn't save and wouldn't update. The version here works with it. If your FM-1 is already stuck on an older one, the installer has a rescue: open it and look for "Rescue an FM-1 that refuses updates".</small>
     </div>
   </div>
   <!--DONATE-->
   <div class="card tip">
     <h3>Say thanks</h3>
-    <p>Rainbow mode is free and always will be. If it's brought some joy to your house, you can leave a tip. Please give Felucca a star too, since Rainbow mode is built on it.</p>
+    <p>GEOMEUSIC is free and always will be. If it's brought some joy to your house, you can leave a tip. Please give Felucca a star too: GEOMEUSIC builds on its engine.</p>
     <div class="buttons" style="margin:0">
       <a class="btn" href="@DONATE@" rel="noopener">Leave a tip</a>
       <a class="btn alt" href="https://github.com/hugelton/Felucca" rel="noopener">Felucca on GitHub</a>
@@ -215,8 +185,8 @@
     <p>Yes. The installer page has a "Return to official V15" section. You grab the official file from M-VAVE's website, and the installer backs up your FM-1 before it switches back. Installing firmware is always at your own risk. This is a fan project. M-VAVE didn't make it and doesn't endorse it.</p>
   </details>
   <details>
-    <summary>How do I leave Rainbow mode?</summary>
-    <p>Hold HOME and SAVE together for 3 seconds. You get the full Felucca synth, with your last session right where you left it. Rainbow mode comes back the next time the FM-1 is switched on.</p>
+    <summary>What happened to Rainbow mode and the Felucca synth?</summary>
+    <p>GEOMEUSIC started as Rainbow mode, a music toy built on the Felucca synth by Leo Kuroshita and Hügelton Instruments. In 5.35 the toy became Paint Blobs only: the other engines, the Felucca screen and Rainbow mode came out of the tree, and the image shrank by almost two thirds. Felucca itself is still at <a href="https://github.com/hugelton/Felucca">github.com/hugelton/Felucca</a>, and the installer can put M-VAVE's official firmware back any time.</p>
   </details>
 
 
@@ -246,7 +216,7 @@
   .counts-note { text-align: center; color: var(--dim); font-size: .9rem; margin: 10px 0 0; }
 </style>
 <div class="counts" id="counts" hidden>
-  <figure class="count" style="margin:0"><div class="flips" id="flip-install"></div><figcaption>FM-1s with Rainbow mode installed</figcaption></figure>
+  <figure class="count" style="margin:0"><div class="flips" id="flip-install"></div><figcaption>FM-1s with GEOMEUSIC installed</figcaption></figure>
   <figure class="count" style="margin:0"><div class="flips" id="flip-play"></div><figcaption>plays in a browser</figcaption></figure>
 </div>
 <p class="counts-note" id="counts-note" hidden>Counted since November 16, 2026.</p>
@@ -306,60 +276,10 @@
   })();
 </script>
 <!--/COUNT-->
-<style>
-  /* AudioPilz's clip: our own picture and a play button until it is pressed (nothing from YouTube before), then YouTube's
-     player (its no-cookie address) at the chapter */
-  .clip { margin: 40px auto 0; max-width: 520px; }
-  .clip p { margin: 0 0 12px; color: var(--soft); font-size: 1rem; text-align: center; }
-  .clip button { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 16px;
-                 overflow: hidden; cursor: pointer; background: #000; }
-  .clip button img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .7; image-rendering: pixelated; }
-  .clip button .tier { position: absolute; left: 14px; top: 12px; width: 52px; height: 52px; border-radius: 12px; background: #ff7f7f;
-                       color: #241830; font: 900 34px/52px var(--font); text-align: center; box-shadow: 0 3px 0 rgba(0,0,0,.3); }
-  .clip button i { position: absolute; left: 0; right: 0; bottom: 12px; color: #fff; font: 700 1rem var(--font); font-style: normal;
-                   text-align: center; text-shadow: 0 1px 3px #000; }
-  .clip button span { position: absolute; left: 50%; top: 50%; width: 72px; height: 50px; margin: -25px 0 0 -36px; border-radius: 14px;
-                      background: #ec3440; }
-  .clip button span::after { content: ""; position: absolute; left: 29px; top: 15px; border-style: solid; border-width: 10px 0 10px 17px;
-                             border-color: transparent transparent transparent #fff; }
-  .clip button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-  .clip iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 16px; }
-</style>
-<div class="clip">
-  <p>AudioPilz put Rainbow mode in S tier on his <a href="https://youtu.be/2puO1fV6Wi4?t=638">FM-1 Tier List</a>. Here's his 15 seconds on it:</p>
-  <button id="clip-play" type="button" aria-label="Play AudioPilz's clip about Rainbow mode (YouTube)">
-    <img src="screen-3.png" alt="" width="480" height="480" loading="lazy"><b class="tier">S</b><i>AudioPilz · FM-1 Tier List</i><span></span>
-  </button>
-</div>
-<script>
-  /* nothing from YouTube until it is pressed; then its player, from 10:38 to 10:53 (the Rainbow mode chapter) */
-  document.getElementById("clip-play").addEventListener("click", function () {
-    var f = document.createElement("iframe");
-    f.src = "https://www.youtube-nocookie.com/embed/2puO1fV6Wi4?start=638&end=653&autoplay=1&rel=0&playsinline=1";
-    f.title = "AudioPilz: FM-1 Tier List, Rainbow mode";
-    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-    f.allowFullscreen = true;
-    this.replaceWith(f);
-  });
-</script>
-
 <section class="thanks" aria-labelledby="thanks">
   <h2 id="thanks">Thank you</h2>
-  <p class="lede" style="font-size:1rem">These ideas came from people on r/MVaveFM1.</p>
-  <ul class="facts">
-    <li><b>u/veecheech</b> suggested the T-Rex, Skeleton, Rancher, Rodeo, Vacuum and Space Hero, and the Omnichord-style STRUM.</li>
-    <li><b>u/theskyisfalling1</b> asked for note lengths on the staff, so kids pick up rhythm too.</li>
-    <li><b>u/lastapoc</b> wanted a Mario Paint style song maker. That became WRITE.</li>
-    <li><b>u/nutty_cartoon</b> came up with chord names, the GUESS ear game and FOLLOW.</li>
-    <li><b>u/Yablan</b> asked for chord lessons. That became CHORDS.</li>
-    <li><b>u/litomanu</b> wanted 303 acid sounds. Now there's the Scientist, the Flytrap, the Sunflower and the ACID beat.</li>
-    <li><b>u/ReallyLongLake</b> asked for a switch that swaps the look-alike friends for original ones.</li>
-    <li><b>u/Competitive_Tank_150</b> asked for Do Re Mi note names, the way kids learn them in Brazil.</li>
-    <li><b>u/Quaglek</b>'s daughter asked for a peacock. It shimmers.</li>
-    <li><b>u/jrej</b> asked for a picture for each song in FOLLOW, for kids who can't read yet, and for SEQ to light up there.</li>
-    <li><b>@eyeball226</b> on YouTube noticed CHORDS played only one note on some friends. Now every chord sounds in full.</li>
-  </ul>
-  <p style="color:var(--soft);font-size:.95rem">Got an idea for a friend, a sound or a game? Tell us on r/MVaveFM1. Everyone is listed in <a href="https://github.com/@REPO@/blob/main/CREDITS.md">CREDITS.md</a>.</p>
+  <p class="lede" style="font-size:1rem">GEOMEUSIC builds on Felucca's sound engine and hardware layer, by Leo Kuroshita (@kurogedelic) and Hügelton Instruments, and grew out of Rainbow mode, the toy that came before it. The paint mixing, blobs and screen are new work in this repo. Rainbow mode's friends and games came from ideas on r/MVaveFM1 (u/veecheech, u/nutty_cartoon, u/lastapoc and others); they helped shape the tree this grew from, and they are listed in <a href="https://github.com/@REPO@/blob/main/CREDITS.md">CREDITS.md</a>.</p>
+  <p style="color:var(--soft);font-size:.95rem">Bug reports and ideas are welcome on r/MVaveFM1 and on GitHub.</p>
 </section>
 </main>
 
@@ -383,9 +303,8 @@
 </script>
 <!--/MORE-BOTTOM-->
 <footer>
-  <p>Rainbow mode is built on <a href="https://github.com/hugelton/Felucca">Felucca</a>, the synth firmware for the FM-1 by Leo Kuroshita and Hügelton Instruments. It's a fork that adds the toy on top.</p>
-  <p>It's free and open source under the GPL-3.0. Every control is on <a href="readme/">one page</a>, and the code is at <a href="https://github.com/@REPO@">github.com/@REPO@</a>. All the pictures are original drawings.</p>
-  <p>This is Rainbow mode @RELEASE@, named after the @RELEASE_NAME@, from @RELEASE_DATE@. Every release is named after a friend, a letter further along the alphabet each time. <a href="whats-new/">See what's new</a>.</p>
+  <p>GEOMEUSIC is built on <a href="https://github.com/hugelton/Felucca">Felucca</a>'s sound engine and hardware layer, by Leo Kuroshita and Hügelton Instruments, through Rainbow mode, the fork it grew from. It's free and open source under the GPL-3.0, and the code is at <a href="https://github.com/@REPO@">github.com/@REPO@</a>.</p>
+  <p>This is GEOMEUSIC @RELEASE@, named after the @RELEASE_NAME@, from @RELEASE_DATE@. Every release is named after a friend, a letter further along the alphabet each time. <a href="whats-new/">See what's new</a>.</p>
 </footer>
 </body>
 </html>

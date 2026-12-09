@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Rainbow mode's releases (RELEASES.md): checks the list and hands its newest release to the toy, the site, the
+"""GEOMEUSIC's releases (RELEASES.md): checks the list and hands its newest release to the toy, the site, the
 installer and the workflow.
 
   releases.py check                 the list is in order, and each name is one of the toy's own friends
-  releases.py current [FIELD]       the newest release: number (4.1), name, date, tag (rainbow-4.1), title, suffix (rb4.1)
+  releases.py current [FIELD]       the newest release: number (5.35), name, date, tag (geomeusic-5.35), title
   releases.py header OUT.h          for kid.c: RAINBOW_RELEASE "4" and RAINBOW_FRIEND KID_PIC_DISCO_MOTH
   releases.py notes [NUMBER]        a release's notes as Markdown (its GitHub release)
   releases.py page OUT_DIR          the website's What's new page (OUT_DIR/index.html, and each friend's picture)
   releases.py fill FILE...          @RELEASE@, @RELEASE_NAME@ and @RELEASE_DATE@ in the site's pages
-  releases.py label VERSION         a firmware version (1.1.5-rb4) as the installer says it: Rainbow mode 4 · Disco Moth
+  releases.py label VERSION         a firmware version (v5.35) as the installer says it: GEOMEUSIC 5.35 · Elephant
 
 A whole number is a what's-new update, named after a friend, a letter further along the alphabet each time (1 A, 2 B ..
 26 Z, then A again). A fix between two of them is N.1, N.2 and keeps N's name.
@@ -110,12 +110,12 @@ def when(d):
 
 
 def fields(r):
-    return {"number": r["number"], "name": r["name"], "date": when(r["date"]), "tag": "rainbow-" + r["number"],
-            "title": f'Rainbow mode {r["number"]} · {r["name"]}', "suffix": "rb" + r["number"]}
+    return {"number": r["number"], "name": r["name"], "date": when(r["date"]), "tag": "geomeusic-" + r["number"],
+            "title": f'GEOMEUSIC {r["number"]} · {r["name"]}', "suffix": ""}
 
 
 def header(r):
-    return ("/* Rainbow mode's release (RELEASES.md, tools/releases.py): hold HOME, and the band shows it */\n"
+    return ("/* GEOMEUSIC's release (RELEASES.md, tools/releases.py) */\n"
             f'#define RAINBOW_RELEASE "{r["number"]}"\n'
             f'#define RAINBOW_FRIEND {pic_macro(r["name"])}   /* {r["name"]} */\n')
 
@@ -125,13 +125,13 @@ def notes_md(r):
 
 
 def label(rels, version):
-    m = re.search(r"-rb(\d+(?:\.\d+)?)$", version)
+    m = re.search(r"(?:-rb)?(\d+(?:\.\d+)?)$", version)   # v5.35 now; v1.1.5-rb5.34 from pinned older builds
     if not m:
-        return f"Felucca {version}"
+        return f"GEOMEUSIC {version}"
     try:
         return fields(by_number(rels, m[1]))["title"]
     except SystemExit:
-        return f"Rainbow mode {m[1]}"
+        return f"GEOMEUSIC {m[1]}" 
 
 
 def page(rels, out):
@@ -170,8 +170,8 @@ def page(rels, out):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What's new in Rainbow mode</title>
-<meta name="description" content="Every Rainbow mode release, each named after one of its friends.">
+<title>What's new in GEOMEUSIC</title>
+<meta name="description" content="Every GEOMEUSIC release, each named after one of its friends.">
 <style>
   :root {{ --bg: #241830; --panel: #2f2040; --panel-2: #3a2850; --ink: #fff; --soft: #d6c4ec; --dim: #9c86bb;
           --red: #ec3440; --orange: #ff8c1e; --yellow: #ffd82e; --green: #50c85a; --blue: #3880f4; --purple: #9658e2;
@@ -200,8 +200,8 @@ def page(rels, out):
 <div class="stripe"></div>
 <main>
 <h1>What's new</h1>
-<p class="lede">Every release of Rainbow mode gets a number and a friend, a letter further along the alphabet each time.
-On the FM-1, hold HOME to see which one you have. <a href="../">Back to Rainbow mode</a></p>
+<p class="lede">Every release of GEOMEUSIC gets a number and a friend, a letter further along the alphabet each time.
+On the FM-1, hold HOME to see which one you have. <a href="../">Back to GEOMEUSIC</a></p>
 {chr(10).join(cards)}
 </main>
 </body>

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-# Build Felucca on macOS (see BUILDING.md).
+# Build GEOMEUSIC on macOS (see BUILDING.md).
 #   ./build.sh [--release X.Y] [--board fm1|smk37]
 #   BOARD            target board: fm1 (default) or smk37 (M-Vave SMK-37 -> build/rainbow-smk37.fwsc)
 #   MODEL            smk37: pro (default), elite or mke: the model name the keyboard reports

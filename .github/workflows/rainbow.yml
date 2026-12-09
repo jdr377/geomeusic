@@ -1,4 +1,4 @@
-# Felucca, built by GitHub and published to this fork's GitHub Pages site.
+# GEOMEUSIC, built by GitHub and published to this fork's GitHub Pages site.
 #   firmware:  the FM-1 package (JieLi toolchain + three files of the AC79 SDK, cached after the first run)
 #   browser:   the same firmware compiled to WebAssembly (Felucca in the browser)
 #   publish:   the site: /webapp/installer/ flashes the FM-1, /webapp/try/ runs it in the browser
@@ -8,12 +8,11 @@
 # private address on the same site: https://USER.github.io/REPO/PRIVATE_PATH/ (not listed anywhere, not indexed;
 # anyone who learns the address can open it, so it is not for posting).
 # The browser version needs nothing from JieLi, so it is published even if the firmware job fails. It is tested
-# first (web/emu/emu_test.mjs): a red test publishes nothing. Rainbow mode's checks (web/emu/kid_test.mjs) do not
-# run here: Paint Blobs takes every frame from boot.
+# first (web/emu/emu_test.mjs): a red test publishes nothing. Paint Blobs takes every frame from boot.
 # installer-pin.txt: the number of an earlier run whose firmware the public installer serves instead of the newest build
 # (a rollback that discards nothing: every build stays, only the installer's package is the older one). Empty: the newest.
 # Setup: Actions enabled on the fork, and Settings > Pages > Source set to "GitHub Actions".
-name: rainbow
+name: geomeusic
 
 on:
   push:
@@ -33,8 +32,6 @@ concurrency:
 env:
   SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13   # the SDK version build.py was tested with
   EMSDK_VERSION: 3.1.74
-  BUILD_TAG: rb                           # added to the version with Rainbow mode's release (RELEASES.md), so ABOUT
-                                          # shows this is our build and which one (v1.1.5-rb4)
 
 jobs:
   firmware:
@@ -54,10 +51,8 @@ jobs:
       - name: Version
         id: ver
         run: |
-          v=$(sed -n 's/^#define FELUCCA_VERSION "v\([^"]*\)".*/\1/p' firmware/src/felucca.c)
+          r=$(python3 tools/releases.py current number)          # (RELEASES.md: the newest release, e.g. 5.35)
           r=$(python3 tools/releases.py current number)          # (RELEASES.md: the newest release, 4 or 4.1)
-          echo "release=$v-$BUILD_TAG$r" >> "$GITHUB_OUTPUT"
-          echo "Building Felucca $v-$BUILD_TAG$r, $(python3 tools/releases.py current title)"
 
       - name: Restore the JieLi toolchain and SDK
         id: cache
