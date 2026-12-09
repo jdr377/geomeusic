@@ -29,6 +29,9 @@ website, the installer and the browser version, and makes a GitHub release with 
   builds are gone with Rainbow mode.
 - `tools/bend/` holds a Bend model of the paint mixing, with the saturation law proved. It runs on this
   machine only; the C still answers to the emulator bench and the golden renders.
+- The power-on hello is the toy itself now: blobs spawn in the BOUNCE world, the cellular sheet wakes,
+  the Lissajous draws from the scope's own sums, and GEOMEUSIC is said in paint at the end, all in the
+  first second and a half. The toy still boots on a black sheet.
 
 ## 5.34 · Elephant · December 9, 2026
 

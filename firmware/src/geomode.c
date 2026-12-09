@@ -222,24 +222,6 @@ static void gm_set_bg(uint32_t mood)
     gm_bg_paper = GM_RGB(gm_bg8[0], gm_bg8[1], gm_bg8[2]);
 }
 
-/* a word-free hello: a black sheet and the three paint pots */
-void geomode_splash(void)
-{
-    uint32_t d, y;
-    lcd_fill(0, 0, 240, 240, GM_RGB(0, 0, 0));
-    for (d = 0; d < 3u; d++) {
-        uint16_t dot = GM_RGB(gm_pal_base[gm_paint_pal[d]][0], gm_pal_base[gm_paint_pal[d]][1], gm_pal_base[gm_paint_pal[d]][2]);   /* the three paint pots */
-        int32_t cx = 68 + (int32_t)d * 52, cy = 120;
-        for (y = 0; y < 34u; y++) {
-            int32_t dy = (int32_t)y - 17, half = 17;
-            while (half > 0 && half * half + dy * dy > 17 * 17)
-                half--;
-            lcd_fill((uint32_t)(cx - half), (uint32_t)(cy + dy), (uint32_t)(2 * half), 1u, dot);
-        }
-    }
-    lcd_sync();
-}
-
 static const int8_t GM_SIN[64] = {
      0,  6, 12, 18, 24, 30, 36, 41, 45, 49, 53, 56, 59, 61, 63, 64,
     64, 63, 61, 59, 56, 53, 49, 45, 41, 36, 30, 24, 18, 12,  6,  0,
@@ -247,6 +229,8 @@ static const int8_t GM_SIN[64] = {
    -64,-63,-61,-59,-56,-53,-49,-45,-41,-36,-30,-24,-18,-12, -6,  0
 };
 static inline int32_t gm_sin_i(int32_t i) { return GM_SIN[(uint32_t)i & 63u]; }
+
+
 
 
 #define GMV 12u                                          /* vertex slots: 12 for the cross outline, 10 for the circle */
@@ -897,7 +881,7 @@ static void gm_scope_draw(void)
     /* evaluate the harmonic sum at display resolution, one point per angle
      * (256 points, angles in 1/256 turns; the orbit phase still steps every
      * 32 ms as before, just doubled into the finer units) */
-    gm_scope_phase = (fm1_ms >> 5) & 127u;             /* slow orbit, tied to time not frame count */
+    gm_scope_phase = (gm_now >> 5) & 127u;             /* slow orbit, tied to time not frame count (gm_now: the splash's synthetic clock too) */
     for (s = 0; s < LISS_PTS; s++) {
         int32_t x = 0, y = 0;
         for (k = 1; k <= LISS_K; k++) {
@@ -3158,6 +3142,56 @@ static void gm_leds(void)
 #endif
 }
 
+/* ------------------------------------------------------------- splash --- */
+static int gm_frame_at(uint32_t now);           /* defined below (the main loop's frame) */
+
+/* The boot hello, played by the toy itself: Paint Blobs boots, seeds a few blobs in the BOUNCE
+ * world, wakes the cellular sheet and says its name, all through the real frame (gm_frame_at on a
+ * synthetic clock: fm1_ms starts with TIMER5, after this in main.c). The scope's DFT gets
+ * synthetic partials (bins 2, 3, 5, 6) so the real Lissajous draws. main.c re-inits right
+ * after, so the toy itself still boots on a black sheet. */
+void geomode_splash(void)
+{
+    static const uint8_t KEYS[6] = {3u, 12u, 21u, 7u, 16u, 24u};
+    const uint32_t DUR_MS = 1600u;
+    uint32_t t0 = fm1_ticks(), spawned = 0, ca_on = 0, said = 0, i;
+    int32_t ph1 = 0, ph2 = 16384, ph3 = 32768;   /* synthetic partial phases (table steps x 256, quarter turns apart: a knot, not a line) */
+    geomode_init();                       /* the real toy state: scheme colours, five layers, sounds */
+    gm_ctl.mood = 1u;                     /* BOUNCE: blobs travel, bounce and mix */
+    lcd_fill(0, 0, 240, 240, geomode_paper());
+    for (i = 0; i * 16u <= DUR_MS; i++) {
+        uint32_t now = i * 16u, j;
+        while ((fm1_ticks() - t0) / (1000u * FM1_TICKS_PER_US) < now)
+            ;
+        if (spawned < 6u && now >= spawned * 220u) {
+            uint32_t k = KEYS[spawned], track = k < 9u ? 0u : k < 18u ? 1u : 2u;
+            int32_t x, y, vx, vy;
+            gm_key_pos(k, &x, &y, &vx, &vy);
+            gm_key_hist_push(k);          /* the scope's gain follows the hands, as in play */
+            gm_spawn_paint(track, track, gm_note_key(k), 80u, x, y, vx, vy, 0u, 0u, 0u, 0u);
+            spawned++;
+        }
+        if (!ca_on && now >= 700u) {
+            gm_ca_on = 1u;                /* the KNOB 3 wake path (sheet on, no effect sound) */
+            gm_ca_fill(1u);
+            ca_on = 1;
+        }
+        if (!said && now >= 1050u) {
+            gm_say("GEOMEUSIC");
+            said = 1;
+        }
+        for (j = 0; j < 352u; j++) {      /* one frame of master samples at the half rate, bins 1/2/3 */
+            int32_t v = GM_SIN256[(ph1 >> 8) & 255u] * 170 + GM_SIN256[(ph2 >> 8) & 255u] * 110 +
+                        GM_SIN256[(ph3 >> 8) & 255u] * 70;
+            ph1 += 64; ph2 += 2 * 64; ph3 += 3 * 64;
+            liss_m[liss_w++ & (LISS_N - 1u)] = (int16_t)v;
+        }
+        gm_frame_at(now);
+    }
+    gm_word_text = 0;                     /* the hello ends with the splash (its until is synthetic time) */
+    gm_word_until = 0;
+}
+
 /* ----------------------------------------------------------------- boot --- */
 void geomode_init(void)
 {
@@ -3176,10 +3210,19 @@ void geomode_init(void)
     gm_ctl.size = 54;                                    /* was 40 at the old resolution; at SXN=4 the shapes
                                                            * need the extra size to read as their polygons */
     gm_ctl.mood = 2;                                       /* boot world: none (one still centre shape); ALGORITHM turns to carousel/bounce */
+    memset(gm_re, 0, sizeof gm_re);                        /* the scope starts blank (the splash's figure does not linger) */
+    memset(gm_im, 0, sizeof gm_im);
+    memset(gm_scope, 0, sizeof gm_scope);
+    gm_scope_lum = 0;
+    gm_level_smooth = 0;
+    gm_scope_scale = GM_FIXED_SCALE;
+    gm_liss_seen = liss_w;
     gm_ctl.auto_on = 0;                                    /* silent at boot: nothing spawns until a hand plays (ARP turns the rain on) */
     gm_set_bg(2u);
     gm_next_hit = 0;
     gm_fx_mode = 0;                                      /* plain black sheet until the FX button is tapped */
+    gm_ca_on = 0;
+    gm_ca_init = 0;
     gm_loop_state = 0;
     gm_loop_n = 0;
     gm_loop_bpm = 120u;
@@ -3244,12 +3287,12 @@ static void gm_loop_poll(uint32_t now)
     }
 }
 
-int geomode_frame(void)
+static int gm_frame_at(uint32_t now)          /* one frame at the given ms (the splash drives it on a synthetic clock) */
 {
     static uint32_t last = 0, phys = 0, pend;
     static uint8_t sc_skip;
     static uint8_t started;
-    uint32_t rel, p, now = fm1_ms;
+    uint32_t rel, p;
     if (!geomode_on)
         return 0;                                        /* not mine: leave the button edges for the UI (main.c calls us every turn) */
     p = fm1_input_edges(&rel);
@@ -3466,3 +3509,5 @@ int geomode_frame(void)
     gm_leds();
     return 1;
 }
+
+int geomode_frame(void) { return gm_frame_at(fm1_ms); }
