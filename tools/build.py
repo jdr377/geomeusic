@@ -11,7 +11,7 @@ release-X.Y/ with the package, the app, SHA256SUMS, the sample attribution and t
 See BUILDING.md for the toolchain and the SDK.
 
 BOARD=smk37 (or --board smk37) builds Rainbow mode for the M-Vave SMK-37 Pro: -DBOARD_SMK37=1 for the app and
-the loader, identity SMK-37 Pro_900 (release SMK-37 Pro_9XY), the SMK flash layout (fm1pkg_make.py), and the
+the loader, identity SMK-37 Pro_900 (release SMK-37 Pro_377XY), the SMK flash layout (fm1pkg_make.py), and the
 package build/geomeusic-smk37.fwsc (geomeusic-smk37-X.Y.fwsc for a release). The default stays the FM-1.
 MODEL=elite / mke (or --model) with smk37: the same build under the SMK-37 Elite's or the MKE-P37's model
 name (identity SMK-37 Elite_900 / MKE-P37_900, the loader's and the update record's name too; -DSMK_MODEL),
@@ -56,9 +56,12 @@ SDK_SHA256 = {
     "cfg/eq_cfg_hw.bin": "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d",
 }
 
-PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_9XY
+PRODUCT = "FM-1_900"                # package identity; release builds are FM-1_377XY
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
-BOARD_PREFIX = {"fm1": "FM-1_9", "smk37": "SMK-37 Pro_9"}   # identity of a release build: prefix + X + Y
+# identity of a release build: prefix + X + Y. 377 is our own part (jdr377): the old _9XY scheme made
+# 5.36 answer as FM-1_9536, which sits inside OberVave's FM-1_95[3-9]\d range on the Firmware Hub
+# (their 3.6.1 shipped as FM-1_9536); checked against the hub catalogue, 377 + version digits is free.
+BOARD_PREFIX = {"fm1": "FM-1_377", "smk37": "SMK-37 Pro_377"}
 BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}       # the FM-1 build gets no new flag (byte-identical)
 BOARD_STEM = {"fm1": "geomeusic", "smk37": "geomeusic-smk37"}        # package name: STEM.fwsc, STEM-X.Y.fwsc
 # smk37: the keyboard's model name (MODEL env or --model); one hardware, three names. pro adds no flag
@@ -350,7 +353,7 @@ def mmio_check():
 def main():
     global PRODUCT, VERSION, BOARD, APP_SLOT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_9XY, version string vX.Y")
+    ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_377XY, version string vX.Y")
     ap.add_argument("--board", choices=sorted(BOARD_PREFIX), default=None,
                     help="target board: fm1 (default) or smk37 (default: $BOARD, else fm1)")
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
@@ -373,7 +376,7 @@ def main():
         BOARD_PREFIX[BOARD] = BOARD_PREFIX[BOARD].replace(MODELS["pro"], MODELS[model])
         stem += "-" + model
     name = f"{stem}.fwsc"
-    if a.release:                   # identity digits: prefix + major + minor (5.35 is FM-1_9535; X.Y.Z and X.Y.Z.W keep X.Y's)
+    if a.release:                   # identity digits: prefix + major + minor (5.37 is FM-1_377537; X.Y.Z and X.Y.Z.W keep X.Y's)
         m = re.fullmatch(r"(\d+)\.(\d+)(?:\.\d+){0,2}(-[A-Za-z0-9.]+)?", a.release)   # (-rb4.1: RELEASES.md)
         if not m:
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z, X.Y.Z.W or X.Y-suffix")

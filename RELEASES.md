@@ -16,6 +16,12 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.37 · Elephant · December 10, 2026
+
+- Our own identity now: release packages answer as FM-1_377 + the version digits (5.37 is FM-1_377537;
+  SMK-37 builds carry the same 377). The old scheme made 5.36 answer as FM-1_9536, inside OberVave's
+  FM-1_95[3-9]0-9 range on the Firmware Hub, and their 3.6.1 had shipped with that very number.
+
 ## 5.36 · Elephant · December 10, 2026
 
 - Paint is cheaper in the busy corner. In the emulator's strict-timing full-field scene the worst paint

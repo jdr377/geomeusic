@@ -15,7 +15,7 @@
   web/make_site.py build/geomeusic-X.Y.fwsc X.Y OUT_DIR
 
 The package must be one made by tools/fm1pkg_make.py (Felucca's own loader, no vendor files).
-Its identity (FM-1_9xx) is read from the package; the device must report it after
+Its identity (FM-1_377xx) is read from the package; the device must report it after
 the install.
 """
 import hashlib
@@ -43,8 +43,8 @@ def main(pkg, version, out):
     pkg, out = Path(pkg), Path(out)
     raw = pkg.read_bytes()
     product = product_of(raw)
-    if not re.fullmatch(r"(FM-1|SMK-37 Pro)_9\d+", product):
-        raise SystemExit(f"{pkg}: identity {product!r} is not a GEOMEUSIC package (FM-1_9..., SMK-37 Pro_9...)")
+    if not re.fullmatch(r"(FM-1|SMK-37 Pro)_(377\d+|900)", product):
+        raise SystemExit(f"{pkg}: identity {product!r} is not a GEOMEUSIC package (FM-1_377..., SMK-37 Pro_377...)")
     if b"GEOMEUSIC-LOADER-1" not in raw:              # GEOMEUSIC loader marker: never publish a package with vendor files
         raise SystemExit(f"{pkg}: no GEOMEUSIC loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")

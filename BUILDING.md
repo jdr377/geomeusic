@@ -43,7 +43,7 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
-`./build.sh --release 1.0` makes a release build: the package identity becomes `FM-1_910`
+`./build.sh --release 1.0` makes a release build: the package identity becomes `FM-1_37710`
 and the version string `v1.0`; the package is `build/geomeusic-1.0.fwsc`, and
 `build/release-1.0/` holds what a release ships: the package, the app
 (`geomeusic-1.0-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
@@ -67,7 +67,7 @@ Build options (environment, `0` or `1`; defaults in `firmware/src/geomeusic.c`, 
 
 Target board: `BOARD=smk37 ./build.sh` (or `./build.sh --board smk37`) builds Rainbow mode for the M-Vave
 SMK-37: `-DBOARD_SMK37=1` for the app and the update loader, identity `SMK-37 Pro_900` (release
-`SMK-37 Pro_9XY`), the SMK flash layout (PRCT 0x9D000, the stock region table with USRTRIM / USRFLASH) and the
+`SMK-37 Pro_377XY`), the SMK flash layout (PRCT 0x9D000, the stock region table with USRTRIM / USRFLASH) and the
 package `build/geomeusic-smk37.fwsc`. `MODEL=elite` or `MODEL=mke` builds the same firmware under the SMK-37 Elite's or
 the MKE-P37's model name (`build/geomeusic-smk37-elite.fwsc`, `build/geomeusic-smk37-mke.fwsc`), so M-Vave's updater still
 takes that unit's factory package; the Starrykey 37 Play uses the Pro build. Controls: [SMK37.md](SMK37.md). The intermediate files (`build/geomeusic.bin`, `build/loader/ota.bin`,
