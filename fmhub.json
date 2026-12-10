@@ -6,5 +6,6 @@
   "play": "https://jdr377.github.io/geomeusic/webapp/try/",
   "editor": "https://jdr377.github.io/geomeusic/webapp/editor/",
   "image": "docs/card.png",
-  "color": "#DAA549"
+  "color": "#DAA549",
+  "verify": "hub-228b712a"
 }
