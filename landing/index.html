@@ -29,6 +29,9 @@
             background: linear-gradient(90deg, var(--red) 0 20%, var(--yellow) 0 40%, var(--blue) 0 60%,
                         var(--orange) 0 75%, var(--green) 0 90%, var(--purple) 0); }
   #sheet { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .scrim { position: fixed; left: 0; right: 0; z-index: 1; pointer-events: none; }
+  .scrim.top { top: 0; height: 120px; background: linear-gradient(to bottom, rgba(0,0,0,.72), rgba(0,0,0,0)); }
+  .scrim.bottom { bottom: 0; height: min(42vh, 340px); background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,0)); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .page { position: relative; z-index: 2; min-height: calc(100vh - 10px); display: flex; flex-direction: column; }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 20px 22px 0; }
@@ -40,9 +43,9 @@
   main { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
          padding: 0 16px 20px; text-align: center; }
   .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-  .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 28px; border-radius: 14px;
-         font-weight: 700; text-decoration: none; color: #141210; background: var(--yellow); }
-  .btn.alt { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--purple); }
+  .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 28px; border-radius: 6px;
+         border: 2px solid var(--yellow); font-weight: 700; text-decoration: none; color: #141210; background: var(--yellow); }
+  .btn.alt { background: #000; color: var(--ink); }
   .btn:hover { filter: brightness(1.1); }
   .pin { margin: 14px 0 0; max-width: 34em; color: var(--dim); font-size: .95rem; }
   footer { padding: 0 22px 18px; display: flex; justify-content: space-between; gap: 16px;
@@ -54,6 +57,8 @@
 <body>
 <div class="stripe"></div>
 <canvas id="sheet" aria-hidden="true"></canvas>
+<div class="scrim top" aria-hidden="true"></div>
+<div class="scrim bottom" aria-hidden="true"></div>
 <div class="page">
   <header>
     <div class="logo">
