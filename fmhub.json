@@ -1,7 +1,6 @@
 {
   "what": "Paint Blobs for the FM-1: poster paint on a black sheet. Press a key and a shape pops out singing its note, bounces off the walls, and mixes colour where blobs overlap. Knobs pick the scale, key and echo; buttons lay a cellular sheet under the paint and cycle its sound effects.",
   "author": "jdr377",
-  "displayname": "GEOMEUSIC",
   "kinds": ["synth"],
   "play": "https://jdr377.github.io/geomeusic/webapp/try/",
   "editor": "https://jdr377.github.io/geomeusic/webapp/editor/",
