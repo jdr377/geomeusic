@@ -1,20 +1,25 @@
 # GEOMEUSIC releases
 
-Each release gets a number and a friend's name. The names go through the alphabet, a letter further each time, the way
-Ubuntu names its releases after animals: 1 was Axolotl, 2 Bunny, 3 Cupcake, 4 Disco Moth. Q, X and Z have no friend yet,
-so those releases will have to bring one.
+Versions are plain numbers: 1.0, 1.1, 1.2 and so on. A bigger change bumps the front number and starts the back
+at 0 again (2.0, 2.1 ...).
 
-A whole number is a what's-new update. A fix between two of them adds .1, .2 and keeps the name (4.1 is still Disco
-Moth). GEOMEUSIC shows both its own number and, underneath, Felucca's version it grew from.
-
-Releases 1 to 3 were numbered later, counting back from the tour videos on the website.
+The list below starts at 1.0 (December 11, 2026): Paint Blobs is the whole toy now, so the numbering restarted
+there and dropped the friend names. The older entries keep the scheme they were released under (whole numbers
+named after friends, A Axolotl to E Elephant, with every release since 5 as 5.1, 5.2 ... up to 5.37). They stay
+as the history they are; nothing is renumbered. Releases 1 to 3 in that history were numbered later, counting
+back from the tour videos on the website.
 
 ## Making a release
 
 Add a section at the top of the list below, in the same form as the others, and push. `tools/releases.py check` makes
-sure the number comes next, the name starts with the right letter and is one of the toy's own friends (not a
-look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
+sure the number comes next and the date is in order. The workflow then puts the number on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
+
+## 1.0 · December 11, 2026
+
+- Plain numbering from here: versions are just numbers now (1.0, 1.1 ...), no friend names. The 5.37 below was
+  the last of the old scheme. This release package answers as FM-1_37710 (our 377 part + the version digits,
+  as since 5.37).
 
 ## 5.37 · Elephant · December 10, 2026
 

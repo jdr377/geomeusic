@@ -44,7 +44,7 @@
 #endif
 #endif
 #ifndef GEOMEUSIC_VERSION
-#define GEOMEUSIC_VERSION "v5.35"  /* GEOMEUSIC's version (the Felucca number went with the strip); build.py --release X.Y */
+#define GEOMEUSIC_VERSION "v1.0"  /* GEOMEUSIC's version (plain numbering since 1.0); build.py --release X.Y */
 #endif
 #if GEOMEUSIC_OTA && !GEOMEUSIC_FLASH
 #error "GEOMEUSIC_OTA needs GEOMEUSIC_FLASH"

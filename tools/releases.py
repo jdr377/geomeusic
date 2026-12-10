@@ -10,8 +10,10 @@ installer and the workflow.
   releases.py fill FILE...          @RELEASE@, @RELEASE_NAME@ and @RELEASE_DATE@ in the site's pages
   releases.py label VERSION         a firmware version (v5.35) as the installer says it: GEOMEUSIC 5.35 · Elephant
 
-A whole number is a what's-new update, named after a friend, a letter further along the alphabet each time (1 A, 2 B ..
-26 Z, then A again). A fix between two of them is N.1, N.2 and keeps N's name.
+Versions are plain numbers: 1.0, 1.1, ... A bigger change bumps the front number and starts the back at 0.
+(The entries to 5.37 kept the old Rainbow scheme: whole numbers named after friends, fixes as N.1, N.2
+keeping the name. The numbering restarted at 1.0 when Paint Blobs became the whole toy; the old entries
+stay in the list as history, and check() still validates them under their own rules.)
 """
 import html
 import json
@@ -23,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "RELEASES.md"
 RETIRED = {"DISCO MOTH": "QUEEN BUTTERFLY"}   # a friend who became another: the old releases keep the old name
-HEAD = re.compile(r"^## (\d+(?:\.\d+)?) · (.+?) · ([A-Z][a-z]+ \d{1,2}, \d{4})\s*$")
+HEAD = re.compile(r"^## (\d+(?:\.\d+)?)(?: · (.+?))? · ([A-Z][a-z]+ \d{1,2}, \d{4})\s*$")   # the friend's name is optional since 1.0
 
 
 def parse(path=LIST):
@@ -64,27 +66,50 @@ def friends():
 def check(rels, known=None):
     errs = []
     if not rels:
-        return ["RELEASES.md: no releases (each is a line '## 4 · Disco Moth · November 29, 2026')"]
-    whole, fix, name, date = 0, 0, None, None
+        return ["RELEASES.md: no releases (each is a line '## 4 · Disco Moth · November 29, 2026', plain '## 1.0 · December 11, 2026' since the restart)"]
+    whole, fix, name, date = 0, 0, None, None      # the old scheme (friend names, to 5.37)
+    nmaj, nmin, restarted = 0, 0, False            # the plain scheme (from 1.0)
     for r in reversed(rels):                                 # (oldest first)
-        n, label = r["number"], f'{r["number"]} · {r["name"]}'
-        if "." in n:
-            w, f = map(int, n.split("."))
-            if w != whole or f != fix + 1:
-                errs.append(f"{label}: after {whole}{'.' + str(fix) if fix else ''} comes {whole}.{fix + 1} or {whole + 1}")
-            if r["name"] != name:
-                errs.append(f"{label}: a fix keeps its release's name ({name})")
-            fix = f
-        else:
-            w = int(n)
-            if w != whole + 1:
-                errs.append(f"{label}: after {whole} comes {whole + 1}")
-            if not r["name"].upper().startswith(letter(w)):
-                errs.append(f"{label}: release {w}'s friend starts with {letter(w)}")
-            whole, fix, name = w, 0, r["name"]
-            if known is not None and RETIRED.get(r["name"].upper(), r["name"].upper()) not in known:
-                close = sorted(k.title() for k in known if k.startswith(letter(w)))
-                errs.append(f"{label}: not one of the toy's own friends (with {letter(w)}: {', '.join(close) or 'none yet'})")
+        n = r["number"]
+        label = f'{n} · {r["name"]}' if r["name"] else n
+        if r["name"]:                                        # old scheme: whole numbers and their friends
+            if restarted:
+                errs.append(f"{label}: the friend names ended at the 1.0 restart")
+            if "." in n:
+                w, f = map(int, n.split("."))
+                if w != whole or f != fix + 1:
+                    errs.append(f"{label}: after {whole}{'.' + str(fix) if fix else ''} comes {whole}.{fix + 1} or {whole + 1}")
+                if r["name"] != name:
+                    errs.append(f"{label}: a fix keeps its release's name ({name})")
+                fix = f
+            else:
+                w = int(n)
+                if w != whole + 1:
+                    errs.append(f"{label}: after {whole} comes {whole + 1}")
+                if not r["name"].upper().startswith(letter(w)):
+                    errs.append(f"{label}: release {w}'s friend starts with {letter(w)}")
+                whole, fix, name = w, 0, r["name"]
+                if known is not None and RETIRED.get(r["name"].upper(), r["name"].upper()) not in known:
+                    close = sorted(k.title() for k in known if k.startswith(letter(w)))
+                    errs.append(f"{label}: not one of the toy's own friends (with {letter(w)}: {', '.join(close) or 'none yet'})")
+        else:                                                # plain scheme: 1.0, 1.1, ... then 2.0, 2.1 ...
+            if "." not in n:
+                errs.append(f"{label}: plain versions are X.Y (the restart was 1.0)")
+            else:
+                w, f = map(int, n.split("."))
+                if not restarted:
+                    if (w, f) != (1, 0):
+                        errs.append(f"{label}: the plain numbering starts at 1.0")
+                    restarted = True
+                elif w == nmaj:
+                    if f != nmin + 1:
+                        errs.append(f"{label}: after {nmaj}.{nmin} comes {nmaj}.{nmin + 1} or {nmaj + 1}.0")
+                elif w == nmaj + 1:
+                    if f != 0:
+                        errs.append(f"{label}: after {nmaj} comes {nmaj + 1}.0")
+                else:
+                    errs.append(f"{label}: after {nmaj}.{nmin} comes {nmaj}.{nmin + 1} or {nmaj + 1}.0")
+                nmaj, nmin = w, f
         if date and r["date"] < date:
             errs.append(f"{label}: dated before the release under it")
         date = r["date"]
@@ -109,14 +134,16 @@ def when(d):
 
 
 def fields(r):
-    return {"number": r["number"], "name": r["name"], "date": when(r["date"]), "tag": "geomeusic-" + r["number"],
-            "title": f'GEOMEUSIC {r["number"]} · {r["name"]}', "suffix": ""}
+    return {"number": r["number"], "name": r["name"] or "", "date": when(r["date"]), "tag": "geomeusic-" + r["number"],
+            "title": f'GEOMEUSIC {r["number"]}' + (f' · {r["name"]}' if r["name"] else ""), "suffix": ""}
 
 
 def header(r):
+    friend = (f'#define RAINBOW_FRIEND {pic_macro(r["name"])}   /* {r["name"]} */' if r["name"]
+              else "#define RAINBOW_FRIEND 0        /* plain numbering since 1.0: no friend */")
     return ("/* GEOMEUSIC's release (RELEASES.md, tools/releases.py) */\n"
             f'#define RAINBOW_RELEASE "{r["number"]}"\n'
-            f'#define RAINBOW_FRIEND {pic_macro(r["name"])}   /* {r["name"]} */\n')
+            f'{friend}\n')
 
 
 def notes_md(r):
