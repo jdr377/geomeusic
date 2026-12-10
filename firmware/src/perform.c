@@ -95,6 +95,7 @@ static struct {
     /* the filters, CRUSH, THROW, mutes */
     int32_t lc, hc, la, ha;            /* cutoffs (Q8 index) and shares (Q15) of LPF and HPF */
     int32_t lz[4], hz[4];              /* their states: L ic1 ic2, R ic1 ic2 */
+    uint8_t lz_clr, hz_clr;            /* states already zeroed while the share is 0 (zeroed once, on the way down, not per sample) */
     int16_t lk[3], hk[3];              /* their coefficients this block */
     uint32_t lt, ht;                   /* samples the LPF / HPF key has been held */
     int32_t cw, cc, chl, chr;          /* CRUSH share, amount, held sample */
@@ -315,6 +316,8 @@ static __attribute__((noinline)) void perf_pre(const int32_t *ml, const int32_t 
 {
     uint32_t i;
     int32_t m = perf_k[2] * 327;
+    if (!perf_k[2] && !pf.td)
+        return;                                /* no THROW: the share sits at 0 and nothing is added */
     for (i = 0; i < n; i++) {
         pf.td += clamp(m - pf.td, -SL_SLOPE, SL_SLOPE);
         if (pf.td) {
@@ -563,20 +566,24 @@ static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint3
         if (pf.la) {
             int32_t fl = pf_svf(clamp(l >> 2, -32767, 32767), &pf.lz[0], pf.lk, 0) << 2;
             int32_t fr = pf_svf(clamp(r >> 2, -32767, 32767), &pf.lz[2], pf.lk, 0) << 2;
+            pf.lz_clr = 0;
             l = pf_mix(l, fl, pf.la);
             r = pf_mix(r, fr, pf.la);
-        } else {
+        } else if (!pf.lz_clr) {
             pf.lz[0] = pf.lz[1] = pf.lz[2] = pf.lz[3] = 0;
+            pf.lz_clr = 1;
         }
         ht = (a & PF_BIT(PF_HPF)) || perf_k[0] > 0 || pf.hc > 0 ? 32768 : 0;
         pf.ha += clamp(ht - pf.ha, -SL_SLOPE, SL_SLOPE);
         if (pf.ha) {
             int32_t fl = pf_svf(clamp(l >> 2, -32767, 32767), &pf.hz[0], pf.hk, 1) << 2;
             int32_t fr = pf_svf(clamp(r >> 2, -32767, 32767), &pf.hz[2], pf.hk, 1) << 2;
+            pf.hz_clr = 0;
             l = pf_mix(l, fl, pf.ha);
             r = pf_mix(r, fr, pf.ha);
-        } else {
+        } else if (!pf.hz_clr) {
             pf.hz[0] = pf.hz[1] = pf.hz[2] = pf.hz[3] = 0;
+            pf.hz_clr = 1;
         }
         {   /* CRUSH: fewer bits, a held sample (KNOB 2) */
             pf.cw += clamp(ct - pf.cw, -SL_SLOPE, SL_SLOPE);

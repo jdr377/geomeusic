@@ -16,6 +16,17 @@ sure the number comes next, the name starts with the right letter and is one of 
 look-alike), and the date is in order. The workflow then puts the number and the friend on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 5.36 · Elephant · December 10, 2026
+
+- Paint is cheaper in the busy corner. In the emulator's strict-timing full-field scene the worst paint
+  fell from 58.9 to 36.4 ms, and a steady paint from 1.69 to 1.56 ms. The picture is the same: all 43
+  golden renders unchanged.
+- The FX modes read their panel inputs once per 32-sample audio block now, instead of dividing by
+  KNOB 1 and the tempo every sample in phaser, flutter, and stutter. The master path's measured cost
+  is down 18% against its budget.
+- The word outline, the tempo ticker row, and one-cell gaps between LCD strips no longer redo the
+  same work on every paint.
+
 ## 5.35 · Elephant · December 9, 2026
 
 - The other eleven engines, the Felucca screen and Rainbow mode are out of the tree. Paint Blobs only ever
