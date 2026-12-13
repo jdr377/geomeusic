@@ -27,9 +27,9 @@ static uint32_t audio_cpu_rem;                         /* keep the fractional II
 static int16_t scope_buf[SCOPE_N];
 static uint32_t scope_w;
 
-/* GEOMEUSIC: a mono tap at half the audio rate for the white Lissajous */
-#define LISS_N 1024u
-static volatile int16_t liss_m[LISS_N];
+/* Half-rate stereo display tap, same 2 KiB as the old mono history. */
+#define LISS_N 512u
+static volatile int16_t liss_lr[LISS_N][2];
 static volatile uint32_t liss_w;
 
 static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
@@ -42,12 +42,20 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
     if (fx_usb_fixed)                                   /* USB LEVEL FIXED: USB took the full level, the DAC */
         usb_fixed_dac(out, n);                          /* (speaker, headphones) gets MASTER's (fx.c) */
     for (i = 1; i < n; i += 2u) {                       /* the HOME scope: the music, before the click */
-        int32_t m;
-        scope_buf[scope_w++ & (SCOPE_N - 1u)] = (int16_t)out[2u * i];
-        m = (out[2u * i] + out[2u * i + 1u]) / 2;       /* GEOMEUSIC: one master sample every two frames */
-        if (i < CTL)
-            m -= gm_kick_liss[i];                        /* the SEQ kick is measured out of the figure (fx.c) */
-        liss_m[liss_w++ & (LISS_N - 1u)] = (int16_t)(m < -32768 ? -32768 : m > 32767 ? 32767 : m);
+        uint32_t at = liss_w & (LISS_N - 1u);
+        int32_t l = out[2u * i], r = out[2u * i + 1u];
+        scope_buf[scope_w++ & (SCOPE_N - 1u)] = (int16_t)l;
+        if (gm_kick_mask & (1u << (i >> 1))) {
+            l = gm_kick_liss[i - 1u];
+            r = gm_kick_liss[i];
+            if (fx_usb_fixed) {
+                l = (l * (int32_t)song.master_q12) >> 12;
+                r = (r * (int32_t)song.master_q12) >> 12;
+            }
+        }
+        liss_lr[at][0] = (int16_t)l;
+        liss_lr[at][1] = (int16_t)r;
+        liss_w++;
     }
     click_render(out, n);                               /* the metronome (click.c): the DAC only, not USB */
     for (i = 0; i < n; i++) {

@@ -15,6 +15,14 @@ Add a section at the top of the list below, in the same form as the others, and 
 sure the number comes next and the date is in order. The workflow then puts the number on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 1.1 · December 13, 2026
+
+- Tap SEQ where you want beat one. Change kick patterns and they stay in time. Turn it off and tap again to start somewhere new.
+- SAVE holds the notes just as you played them. Each tap after that takes the chord through high, medium, low and off.
+- Turn ALGORITHM right from the still center for Weave. Shapes cross on a turning path and shrink away on their second lap.
+- Try the 13 presets in headphones. Low keys lean left and high keys lean right. Turn KNOB 2 left for stereo echoes, right for a bigger hall.
+- GLO has eight palettes, including Cube. KNOB 3 changes one row of cells at a time. The sound curve follows both channels and keeps its loops on loud chords.
+
 ## 1.0 · December 11, 2026
 
 - Plain numbering from here: versions are just numbers now (1.0, 1.1 ...), no friend names. The 5.37 below was

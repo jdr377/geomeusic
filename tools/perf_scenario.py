@@ -9,6 +9,7 @@ Usage (from the fm1-emu folder next door):
 Scenes:
   fullfield  FX sheet on, all 27 keys staggered in and released to bounce: the sluggish corner
              (CA + bounce + full field) the December 8 numbers were measured on.
+  weave      the same sheet and key timings with the rotating Weave path
   light      three keys, no CA sheet: the cheap end of the scale.
   stress     60 s of seeded random mashing (keys, algo/FX/SAVE/HOME buttons, knobs):
              the bug hunt scene. Seeded, so the run is reproducible.
@@ -23,22 +24,23 @@ import random
 import sys
 
 
-def fullfield():
-    parts = ["600:2", "720:2^"]                      # FX button tap: cellular sheet (rule 110)
+def fullfield(algorithm=-1):
+    # Wait out the animated splash. The keyboard boots in the still world.
+    parts = [f"2300:e1:{algorithm}", "2450:2", "2570:2^"]  # Bounce or Weave, FX (rule 110)
     for i in range(27):
-        t = 800 + i * 110
+        t = 2650 + i * 110
         parts += [f"{t}:{i + 14}", f"{t + 70}:{i + 14}^"]
     return ",".join(parts)
 
 
 def light():
-    return "800:14,1000:14^,1100:23,1300:23^,1400:32,1600:32^"
+    return "2400:14,2600:14^,2700:23,2900:23^,3000:32,3200:32^"
 
 
 def stress(seed=12345, seconds=60):
     rng = random.Random(seed)
     parts = []
-    t = 800
+    t = 2300
     while t < seconds * 1000:
         r = rng.random()
         if r < 0.55:                                 # a key tap
@@ -68,6 +70,8 @@ if __name__ == "__main__":
     scene = sys.argv[1] if len(sys.argv) > 1 else "fullfield"
     if scene == "fullfield":
         print(fullfield())
+    elif scene == "weave":
+        print(fullfield(1))
     elif scene == "light":
         print(light())
     elif scene == "stress":

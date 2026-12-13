@@ -1,5 +1,87 @@
 # How Paint Blobs is built
 
+## Stereo panel, December 13, 2026
+
+The [control guide](../README.md) describes the current toy. The earlier design
+notes below record the versions that led here. In particular the old knob ranges,
+screen words, channel routing and performance figures belong to those versions.
+
+The FM-1 already writes interleaved left and right samples to ALNK0. The three
+nine-key groups now pan to −20, 0 and +20 on the engine's 64-step half range.
+The kick, mixes and saved chord sit in the center. KNOB 2 starts at zero.
+The quiet chorus belongs to the instrument even at zero.
+
+* Left of zero, two read heads share a 32,768-sample feedback line. The first
+  repeat leans left. A quieter second repeat leans right and feeds the low-pass
+  feedback path. Tempo changes crossfade the old and new heads over 512 frames.
+  Both reads must fit the ring, so the spacing halves below 81 and again below
+  41 BPM. The dry detent fades the return and invalidates the old history.
+* Right of zero, the four combs feed the two existing diffusers. A second tap
+  137 samples ahead in the last diffuser adds width. The two channels get
+  opposite signs for that tap, so summing them cancels it. The hall has six
+  seconds to ring down after the player stops feeding it.
+
+The display reads 512 stereo pairs at half rate, the same 2 KiB as the old
+1,024 mono samples. It averages four consecutive pairs at a time. Each channel
+gets six Fourier bins over 128 points, about 43 to 258 Hz. Absolute sample
+position supplies the phase reference. X follows the left side and Y follows
+the right with a slowly rotating phase offset. This is a musical drawing,
+so it should not be used to measure stereo phase. The brightness gate sums
+absolute levels on both sides so opposite signals still draw a figure.
+
+During synthesis we measure the largest radius of the 256 points, estimated
+as the larger absolute coordinate plus three eighths of the smaller one.
+One gain applies to the entire figure. The usual key gain holds to 64 px,
+then the displayed radius approaches 106 px. Peaks take effect immediately.
+The peak estimate drops by about 1/16 of the difference per scope update
+and resets in silence. This preserves the relative sizes of the lobes with
+one extra state variable and no extra pass over the points.
+
+Weave follows (sin 2t, sin 3t) over two bars. The old cos 2t made both
+coordinates functions of sin t, so shapes retraced an arc. Pitch and slot
+spread the shapes along the new path. The whole path turns clockwise by
+90° per lap. Both phases integrate tempo so a speed change keeps the
+current position. Shapes cross without colliding. Each spends the first
+lap at full size and shrinks away over the second, independent of the
+hand's gate. Switching worlds retains the fraction of life remaining.
+
+The cellular grid uses two words per 60-cell row. Each rule operates on the
+whole word, with the last real column wrapping into column zero. KNOB 3
+recomputes the bottom row from its parent without advancing the ring or
+the band clock. If the parent is uniform, a temporary seed supplies all
+eight neighborhoods so the next rule can grow again. Color bands
+are indexed at row birth. A palette swap remaps those indices without changing
+the pattern. The curve checks the luminance of the actual RGB565 pixel below it.
+All outlines and curves still use integer pixel masks.
+
+### Measuring the crowded scene
+
+The old input script started during the animated splash and left the world
+at Still. The revised `tools/perf_scenario.py fullfield` selects Bounce at
+2,300 ms, then FX, then all 27 keys in order. With the same Windows fm1-live
+executable, `FM1_STRICT=1`, `FM1_NO_LOOPSKIP=1` and `GM_PERF_TRACE=1`,
+subtract the four `gm_perf` counters at 5,800 ms from those at 7,800 ms.
+The first is paints, the third is LCD bytes and the fourth is 24 MHz ticks
+inside paint, including time spent in interrupts.
+
+| Firmware | Paints in 2 s | Paints/s | ms/paint | LCD bytes/paint |
+| --- | ---: | ---: | ---: | ---: |
+| 49b8707 | 59 | 29.5 | 29.71 | 46,498 |
+| Stereo panel | 82 | 41.0 | 20.09 | 33,828 |
+| Rotating Weave build with whole-curve gain | 95 | 47.5 | 15.46 | 26,420 |
+
+Run `tools/perf_scenario.py weave` for the same sheet and key timings
+with ALGORITHM turned right into Weave. Over the same two seconds, the
+stereo panel build drew 94 frames (47 fps, 18.45 ms/paint, 36,559 bytes/paint).
+The rotating version drew 96 (48 fps, 17.42 ms/paint, 34,496 bytes/paint).
+
+These figures compare the complete builds with the same inputs. The images
+and effects differ. A separate 62-second timed-LCD bench with the default
+`stress` seed reported zero starved audio halves on the uninstrumented build.
+Neither check measures a physical FM-1.
+
+## Earlier design notes
+
 Paint Blobs is the GEOMEUSIC toy in `firmware/src/geomode.c`. It is not a rewrite of the
 tree: the sound engine and the hardware layer are Felucca's, and `geomode.c` takes
 over the keys, the drawing loop and the LEDs. Since 5.35 the rest of the tree is gone
