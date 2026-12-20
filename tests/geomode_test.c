@@ -421,7 +421,9 @@ static void check_ca_steady_color(void)
 
 static void check_ring_fx(void)
 {
-    /* Item 5: 8th FX (SIGN_RING quadrature ring mod, Rule 73, 9-state B_FX). */
+    /* Mode 8 RING (Rule 73): Knob 1 = 0 exact dry bypass (even with LFO),
+     * 1..127 exponential carrier pitch sweep (~40..1523 Hz) with +/-3% wobble,
+     * quadrature stereo (+3 dB unity RMS, strong L-R), LFO breathes depth 25..100%. */
     const double two_pi = 6.28318530717958647692;
     assert(GM_CA_RULE[7] == 73u);
     while (gm_fx_mode)
@@ -432,12 +434,50 @@ static void check_ring_fx(void)
     }
     assert(gm_word_syms[0] == (uint16_t)(SIGN_RING - PHR_CAROUSEL));
 
-    /* Verify quadrature stereo ring mod: +3 dB unity RMS on L & R, strong stereo L-R difference, wobble. */
-    gm_lfo_on = 0;
-    gm_fx_int = 127;
+    /* 1) Knob 1 == 0: exact dry passthrough even with LFO active. */
+    uint32_t saved_ms = fm1_ms;
+    gm_lfo_on = 4u;
+    gm_fx_int = 0u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.rm_a == 0 && !gmfx_busy());
+    for (uint32_t b = 0; b < 16u; b++) {
+        fm1_ms = saved_ms + b * 10u;
+        gm_lfo_update();
+        gm_fx_snapshot(CTL);
+        assert(!gmfx_busy() && gmfx.fx_kt == 0);
+        for (uint32_t i = 0; i < CTL; i++) {
+            int32_t x = (int32_t)(sin(two_pi * 440.0 * (double)(b * CTL + i) / (double)FS) * 20000.0);
+            int32_t l = x, r = -x;
+            gm_fx_process(&l, &r);
+            assert(l == x && r == -x);
+        }
+    }
+    fm1_ms = saved_ms;
+
+    /* 2) Exponential pitch sweep across int = 1, 32, 64, 96, 127 (~40..1523 Hz). */
+    gm_lfo_on = 0u;
+    static const uint8_t SWEEP_INTS[5] = {1u, 32u, 64u, 96u, 127u};
+    static const double EXPECT_HZ[5] = {40.03, 98.00, 246.94, 622.24, 1523.32};
+    double prev_hz = 0.0;
+    for (uint32_t si = 0; si < 5u; si++) {
+        gm_fx_int = SWEEP_INTS[si];
+        gmfx.rm_mod = 0u;
+        gm_fx_snapshot(CTL);
+        double base_hz = (double)gmfx.rm_base * (double)FS / 4294967296.0;
+        assert(base_hz > EXPECT_HZ[si] * 0.96 && base_hz < EXPECT_HZ[si] * 1.04);
+        assert(base_hz > prev_hz);
+        prev_hz = base_hz;
+    }
+
+    /* 3) Quadrature stereo ring mod at int=127: unity RMS on L & R, strong stereo L-R, ~+/-3.1% wobble. */
+    gm_fx_int = 127u;
     gmfx.rm_a = 32768;
-    gmfx.rm_ph = 0;
-    gmfx.rm_mod = 0;
+    gmfx.rm_ph = 0u;
+    gmfx.rm_mod = 0u;
     double in_e = 0.0, l_e = 0.0, r_e = 0.0, diff_e = 0.0;
     uint32_t min_inc = 0xFFFFFFFFu, max_inc = 0u;
     uint64_t sidx = 0;
@@ -463,9 +503,40 @@ static void check_ring_fx(void)
     assert(d_rms > 1.20);                                /* quadrature sin/cos gives ~sqrt(2) = 1.414 */
     double min_hz = (double)min_inc * (double)FS / 4294967296.0;
     double max_hz = (double)max_inc * (double)FS / 4294967296.0;
-    assert(min_hz > 150.0 && min_hz < 168.0 && max_hz > 212.0 && max_hz < 230.0);
+    assert(min_hz > 1450.0 && min_hz < 1500.0 && max_hz > 1545.0 && max_hz < 1600.0);
 
-    tap(B_FX);                                           /* 9th tap turns FX off */
+    /* 4) LFO depth breathing: sweeps rm_a ~25%..100% while Knob 1 stays locked to carrier pitch. */
+    gm_fx_int = 64u;
+    gm_lfo_on = 4u;
+    gm_fx_snapshot(CTL);
+    uint32_t locked_base = gmfx.rm_base;
+    int32_t min_rma = 32768, max_rma = 0;
+    for (uint32_t b = 0; b < 250u; b++) {
+        fm1_ms = saved_ms + b * 4u;
+        gm_lfo_update();
+        gm_fx_snapshot(CTL);
+        assert(gmfx.rm_base == locked_base);
+        for (uint32_t i = 0; i < CTL; i++) {
+            int32_t l = 8000, r = 8000;
+            gm_fx_process(&l, &r);
+        }
+        if (b >= 20u) {
+            if (gmfx.rm_a < min_rma) min_rma = gmfx.rm_a;
+            if (gmfx.rm_a > max_rma) max_rma = gmfx.rm_a;
+        }
+    }
+    assert(min_rma <= 9200 && max_rma >= 31500);
+    fm1_ms = saved_ms;
+    gm_lfo_on = 0u;
+
+    /* Taps 9..11 advance through FOLD, JET, LOFI; 12th tap turns FX off. */
+    tap(B_FX);
+    assert(gm_fx_mode == 9u && gm_ca_rule == 105u && gm_word_syms[0] == (uint16_t)(SIGN_FOLD - PHR_CAROUSEL));
+    tap(B_FX);
+    assert(gm_fx_mode == 10u && gm_ca_rule == 60u && gm_word_syms[0] == (uint16_t)(SIGN_JET - PHR_CAROUSEL));
+    tap(B_FX);
+    assert(gm_fx_mode == 11u && gm_ca_rule == 22u && gm_word_syms[0] == (uint16_t)(SIGN_LOFI - PHR_CAROUSEL));
+    tap(B_FX);
     assert(!gm_fx_mode && !gm_ca_active());
     gm_fx_int = 96;
     play_ms(40);
@@ -1106,6 +1177,7 @@ static void check_spatial_panning(void)
     tap(B_HOME);
 
     /* 3) Spatial gm_collide X-pan for mixed-blob chords (+ arp_mode guard). */
+    uint8_t saved_mood = gm_ctl.mood;
     gm_ctl.mood = 1u;                                        /* BOUNCE */
     for (uint32_t i = 0; i < NS; i++)
         gm[i].live = 0;
@@ -1133,6 +1205,7 @@ static void check_spatial_panning(void)
     gm[1].live = 1; gm[1].paint = 2; gm[1].note = 69; gm[1].vel0 = 100; gm[1].rad = 220; gm[1].sc = 256; gm[1].op = 255u << 8; gm[1].life = 2000; gm[1].x = GMX; gm[1].y = GMY / 2; gm[1].touch = 0;
     gm_collide(cnow);
     assert(trk[3].p[P_PAN] == -39);
+    gm_ctl.mood = saved_mood;
     tap(B_HOME);
 }
 
@@ -1315,11 +1388,15 @@ static void check_stereo_dsp(void)
     mid_e = side_e = l_e = r_e = 0.0;
     double lp_m = 0.0, lp_s = 0.0, lp_me = 0.0, lp_se = 0.0;
     const double lp_a = 0.05;                                /* ~350 Hz lowpass to isolate snare body */
+    int32_t sn_peak = 0;
+    static double sn_mid_buf[4000];
     for (uint32_t i = 0; i < 4000u; i++) {
         int32_t m = gm_drum_sample(MASTER_FULL);
         int32_t s = gmfx.sn_side;
         int32_t l = m + s, r = m - s;
         assert(l + r == 2 * m);                              /* wire air cancels identically in mono */
+        if (abs(l) > sn_peak) sn_peak = abs(l);
+        sn_mid_buf[i] = (double)m;
         mid_e += (double)m * (double)m;
         side_e += (double)s * (double)s;
         l_e += (double)l * (double)l;
@@ -1329,7 +1406,25 @@ static void check_stereo_dsp(void)
         lp_me += lp_m * lp_m;
         lp_se += lp_s * lp_s;
     }
-    assert(sqrt(side_e / mid_e) > 0.15);                     /* audible stereo wire air */
+    /* Snare -6 dB gain cut & >4 kHz hiss suppression (3.5 kHz wire LPF): peak ~23k (<30k), RMS ~4.8k (<7.5k). */
+    double sn_rms = sqrt(mid_e / 4000.0);
+    assert(sn_peak > 12000 && sn_peak < 30000);
+    assert(sn_rms > 2500.0 && sn_rms < 7500.0);
+    {
+        /* Measure >4 kHz hiss fraction via 2nd-order Butterworth-ish HPF (2 cascaded 1-pole HPFs @ ~4 kHz). */
+        double hp1 = 0.0, hp2 = 0.0, hi_e = 0.0;
+        const double hp_a = 0.56;                            /* ~4 kHz 1-pole cutoff at 44.1 kHz */
+        for (uint32_t i = 0; i < 4000u; i++) {
+            double x = sn_mid_buf[i];
+            hp1 += hp_a * (x - hp1);
+            double u = x - hp1;
+            hp2 += hp_a * (u - hp2);
+            double h = u - hp2;
+            hi_e += h * h;
+        }
+        assert(hi_e / mid_e < 0.08);                         /* >4 kHz hiss suppressed (< 8% energy, ~2.9% actual) */
+    }
+    assert(sqrt(side_e / mid_e) > 0.08);                     /* audible stereo wire air */
     assert(sqrt(l_e / r_e) > 0.85 && sqrt(l_e / r_e) < 1.18);
     assert(sqrt(lp_se / (lp_me + 1.0)) < 0.12);              /* low snare body stays centered */
     for (uint32_t i = 0; i < FS; i++)
@@ -1363,7 +1458,7 @@ static void check_stereo_dsp(void)
         }
     }
     gm_scope_draw();
-    assert(sn_sum_e > 0.1 && sqrt(sn_diff_e / sn_sum_e) > 0.15);
+    assert(sn_sum_e > 0.1 && sqrt(sn_diff_e / sn_sum_e) > 0.08);
     int32_t liss_peak = 0;
     for (uint32_t i = 0; i < LISS_N; i++) {
         int32_t a = abs((int)liss_lr[i][0]);
@@ -1648,6 +1743,527 @@ static void check_spin_phaser(void)
                gmfx.xp[1][s] == 0 && gmfx.yp[1][s] == 0);
 }
 
+static void check_dirty_and_stutter(void)
+{
+    const double two_pi = 6.28318530717958647692;
+    uint32_t saved_ms = fm1_ms;
+
+    /* 1) Beefy DIRTY (Mode 4): THD >= 20% on l=8000 441 Hz sine, 0 DC on silence, clean di_lp reset. */
+    gm_lfo_on = 0u;
+    gm_fx_mode = 4u;
+    gm_fx_int = 127u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+        if (i >= 1024u)
+            assert(l == 0 && r == 0);                        /* exact 0 DC on silence */
+    }
+    assert(gmfx.di_a == 32766 || gmfx.di_a == 32767 || gmfx.di_a == 32768);
+    assert(gmfx.di_lp[0] == 0 && gmfx.di_lp[1] == 0);
+
+    /* Exact 100-sample period (441 Hz at 44100 Hz) for zero-leakage harmonic DFT. */
+    enum { DI_WARM = 1000, DI_N = 2000 };
+    static double di_out[DI_N];
+    int32_t di_pk = 0;
+    for (uint32_t i = 0; i < DI_WARM + DI_N; i++) {
+        if ((i % CTL) == 0u)
+            gm_fx_snapshot(CTL);
+        int32_t x = (int32_t)(sin(two_pi * 441.0 * (double)i / (double)FS) * 8000.0);
+        int32_t l = x, r = x;
+        gm_fx_process(&l, &r);
+        assert(l == r);
+        if (i >= DI_WARM) {
+            di_out[i - DI_WARM] = (double)l;
+            if (abs(l) > di_pk) di_pk = abs(l);
+        }
+    }
+    assert(di_pk > 5000 && di_pk < LIM_T);
+    double hmag[16] = {0.0};
+    for (uint32_t h = 1u; h <= 15u; h++) {
+        double re = 0.0, im = 0.0;
+        for (uint32_t i = 0; i < DI_N; i++) {
+            double ang = two_pi * (double)h * (double)i / 100.0;
+            re += di_out[i] * cos(ang);
+            im += di_out[i] * sin(ang);
+        }
+        hmag[h] = sqrt(re * re + im * im) * 2.0 / (double)DI_N;
+    }
+    double harm_e = 0.0;
+    for (uint32_t h = 2u; h <= 15u; h++)
+        harm_e += hmag[h] * hmag[h];
+    double thd = sqrt(harm_e) / (hmag[1] + 1e-9);
+    assert(thd >= 0.20);                                     /* beefy overdrive: ~30% THD */
+    assert(hmag[2] / hmag[1] >= 0.04 && hmag[3] / hmag[1] >= 0.15);   /* asymmetric even + odd harmonics */
+
+    /* Fade out DIRTY -> clean di_lp reset & di_clr == 1. */
+    gm_fx_mode = 0u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.di_a == 0 && gmfx.di_clr == 1u && gmfx.di_lp[0] == 0 && gmfx.di_lp[1] == 0);
+
+    /* 2) 6-speed quantized STUTTER (Mode 7): 0 = exact dry even with LFO, 6 bar-locked tiers,
+     *    clickless tier switching, and LFO depth breathing. */
+    gm_fx_mode = 7u;
+    gm_fx_int = 0u;
+    gm_lfo_on = 4u;
+    gm_bpm_pub = 120u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.st_a == 0 && !gmfx_busy());
+    for (uint32_t b = 0; b < 16u; b++) {
+        fm1_ms = saved_ms + b * 10u;
+        gm_lfo_update();
+        gm_fx_snapshot(CTL);
+        assert(!gmfx_busy() && gmfx.fx_kt == 0);
+        for (uint32_t i = 0; i < CTL; i++) {
+            int32_t x = (int32_t)(sin(two_pi * 330.0 * (double)(b * CTL + i) / (double)FS) * 18000.0);
+            int32_t l = x, r = -x;
+            gm_fx_process(&l, &r);
+            assert(l == x && r == -x);                       /* exact dry passthrough */
+        }
+    }
+
+    /* Verify all 6 bar-locked speed tiers (1, 2, 4, 8, 16, 32 cyc/bar) at 120, 40, and 240 BPM. */
+    gm_lfo_on = 0u;
+    static const uint8_t TIER_LO[6] = {1u, 22u, 43u, 64u, 86u, 107u};
+    static const uint8_t TIER_HI[6] = {21u, 42u, 63u, 85u, 106u, 127u};
+    static const uint32_t STEP_120[6] = {88200u, 44100u, 22050u, 11025u, 5512u, 2756u};
+    static const uint32_t STEP_40[6]  = {264600u, 132300u, 66150u, 33075u, 16537u, 8268u};
+    static const uint32_t STEP_240[6] = {44100u, 22050u, 11025u, 5512u, 2756u, 1378u};
+    for (uint32_t t = 0; t < 6u; t++) {
+        gm_bpm_pub = 120u;
+        gm_fx_int = TIER_LO[t]; gm_fx_snapshot(CTL);
+        assert(gmfx.fx_kt == 32768 && gmfx.fx_step == STEP_120[t]);
+        gm_fx_int = TIER_HI[t]; gm_fx_snapshot(CTL);
+        assert(gmfx.fx_kt == 32768 && gmfx.fx_step == STEP_120[t]);
+
+        gm_bpm_pub = 40u;
+        gm_fx_int = TIER_LO[t]; gm_fx_snapshot(CTL);
+        assert(gmfx.fx_step == STEP_40[t]);
+
+        gm_bpm_pub = 240u;
+        gm_fx_int = TIER_HI[t]; gm_fx_snapshot(CTL);
+        assert(gmfx.fx_step == STEP_240[t] && gmfx.fx_step >= 64u);
+    }
+    gm_bpm_pub = 120u;
+
+    /* Clickless rapid switching across all 6 tiers on a continuous 220 Hz sine (natural slope ~502). */
+    int32_t prev = 0, max_step = 0;
+    uint64_t sidx = 0;
+    for (uint32_t t = 0; t < 12u; t++) {
+        gm_fx_int = TIER_LO[t % 6u];
+        for (uint32_t b = 0; b < 40u; b++) {
+            fm1_ms = saved_ms + (uint32_t)(sidx * 1000u / FS);
+            gm_fx_snapshot(CTL);
+            for (uint32_t i = 0; i < CTL; i++, sidx++) {
+                int32_t x = (int32_t)(sin(two_pi * 220.0 * (double)sidx / (double)FS) * 16000.0);
+                int32_t l = x, r = x;
+                gm_fx_process(&l, &r);
+                if (sidx > 200u) {
+                    int32_t d = abs(l - prev);
+                    if (d > max_step) max_step = d;
+                }
+                prev = l;
+            }
+        }
+    }
+    assert(max_step < 1200);
+
+    /* LFO depth breathing: st_a sweeps ~25%..100% while fx_step stays locked to Knob 1's tier. */
+    gm_fx_int = 64u;
+    gm_lfo_on = 4u;
+    int32_t min_sta = 32768, max_sta = 0;
+    for (uint32_t b = 0; b < 250u; b++) {
+        fm1_ms = saved_ms + b * 4u;
+        gm_lfo_update();
+        gm_fx_snapshot(CTL);
+        assert(gmfx.fx_step == STEP_120[3]);
+        for (uint32_t i = 0; i < CTL; i++) {
+            int32_t l = 8000, r = 8000;
+            gm_fx_process(&l, &r);
+        }
+        if (b >= 20u) {
+            if (gmfx.st_a < min_sta) min_sta = gmfx.st_a;
+            if (gmfx.st_a > max_sta) max_sta = gmfx.st_a;
+        }
+    }
+    assert(min_sta <= 9200 && max_sta >= 31500);
+
+    fm1_ms = saved_ms;
+    gm_lfo_on = 0u;
+    gm_fx_mode = 0u;
+    gm_fx_int = 96u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.st_a == 0 && gmfx.st_step == 0u && gmfx.st_env == 32768 && !gmfx_busy());
+}
+
+static void check_new_fx_modes(void)
+{
+    const double two_pi = 6.28318530717958647692;
+    uint32_t saved_ms = fm1_ms;
+
+    /* 1) New FX glyphs (SIGN_FOLD, SIGN_JET, SIGN_LOFI), CA Rules 105/60/22, and lengthened ENV SHORT. */
+    assert(GM_CA_RULE[8] == 105u && GM_CA_RULE[9] == 60u && GM_CA_RULE[10] == 22u);
+    {
+        const uint16_t signs[4] = {SIGN_RING, SIGN_FOLD, SIGN_JET, SIGN_LOFI};
+        for (uint32_t i = 0; i < 4u; i++) {
+            uint16_t gi = (uint16_t)(signs[i] - PHR_CAROUSEL);
+            uint32_t bits = 0;
+            for (uint32_t r = 0; r < 9u; r++)
+                bits |= GM_GLYPHS[gi][r];
+            assert(bits != 0u);
+            for (uint32_t j = i + 1u; j < 4u; j++) {
+                uint16_t gj = (uint16_t)(signs[j] - PHR_CAROUSEL);
+                assert(memcmp(GM_GLYPHS[gi], GM_GLYPHS[gj], sizeof GM_GLYPHS[0]) != 0);
+            }
+        }
+    }
+    /* Slightly lengthened ENV SHORT: Analog brief DEC/REL bumped +4, FM6 GM_ENV_MEG[1] == -60. */
+    assert(GM_ENV_MEG[1] == -60);
+    assert(GM_FAMILIES[0].brief[0] == 28u && GM_FAMILIES[0].brief[2] == 44u);   /* ROUND */
+    assert(GM_FAMILIES[1].brief[0] == 59u && GM_FAMILIES[1].brief[2] == 59u);   /* PLUCK */
+    tap(B_HOME);
+    while (gm_ctl.env_mode) tap(B_ENV);
+    tap(B_ENV);                                              /* ENV SHORT (mode 1) */
+    assert(gm_ctl.env_mode == 1u);
+    assert(trk[0].p[P_DEC] == GM_FAMILIES[gm_ctl.family].brief[0] &&
+           trk[0].p[P_REL] == GM_FAMILIES[gm_ctl.family].brief[2]);
+    while (GM_FAMILIES[gm_ctl.family].engine != ENGI_FM6)
+        turn(EN_PRESET, 1);
+    assert(trk[0].p[P_E4] == -60);
+    tap(B_HOME);
+
+    /* 2) Mode 9 WAVEFOLD: pure odd Buchla harmonics, 0 DC, clean wf_lp reset. */
+    gm_lfo_on = 0u;
+    gm_fx_mode = 9u;
+    gm_fx_int = 127u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+        if (i >= 1024u)
+            assert(l == 0 && r == 0);
+    }
+    assert(gmfx.wf_lp[0] == 0 && gmfx.wf_lp[1] == 0);
+
+    enum { WF_WARM = 1000, WF_N = 2000 };
+    static double wf_out[WF_N];
+    double wf_sum = 0.0;
+    int32_t wf_pk = 0;
+    for (uint32_t i = 0; i < WF_WARM + WF_N; i++) {
+        if ((i % CTL) == 0u)
+            gm_fx_snapshot(CTL);
+        int32_t x = (int32_t)(sin(two_pi * 441.0 * (double)i / (double)FS) * 8000.0);
+        int32_t l = x, r = x;
+        gm_fx_process(&l, &r);
+        if (i >= WF_WARM) {
+            wf_out[i - WF_WARM] = (double)l;
+            wf_sum += (double)l;
+            if (abs(l) > wf_pk) wf_pk = abs(l);
+        }
+    }
+    assert(wf_pk > 4000 && wf_pk < LIM_T);
+    assert(fabs(wf_sum / (double)WF_N) < 5.0);               /* 0 DC */
+    double wh[10] = {0.0};
+    for (uint32_t h = 1u; h <= 9u; h++) {
+        double re = 0.0, im = 0.0;
+        for (uint32_t i = 0; i < WF_N; i++) {
+            double ang = two_pi * (double)h * (double)i / 100.0;
+            re += wf_out[i] * cos(ang);
+            im += wf_out[i] * sin(ang);
+        }
+        wh[h] = sqrt(re * re + im * im) * 2.0 / (double)WF_N;
+    }
+    assert(wh[3] / wh[1] > 0.50 && wh[5] / wh[1] > 0.20);    /* rich odd Buchla harmonics */
+    assert(wh[2] / wh[1] < 0.01 && wh[4] / wh[1] < 0.01);    /* symmetric: negligible even harmonics */
+    /* Decay to exact 0 on silence while still active, then fade out. */
+    for (uint32_t i = 0; i < 256u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.wf_lp[0] == 0 && gmfx.wf_lp[1] == 0);
+    gm_fx_mode = 0u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.wf_a == 0 && gmfx.wf_clr == 1u && gmfx.wf_lp[0] == 0 && gmfx.wf_lp[1] == 0);
+
+    /* 3) Mode 10 JET stereo flanger: deep comb contrast, wide stereo S/M, exact 0 decay. */
+    memset(gm_fl_buf, 0, sizeof gm_fl_buf);
+    {
+        /* Fixed 1.0 ms (44 smp) comb: peak @ 1 kHz vs deep notch @ 500 Hz -> >= 40 dB contrast. */
+        double pk_e = 0.0, nt_e = 0.0;
+        uint32_t fw = 0u;
+        for (uint32_t i = 0; i < 6000u; i++, fw++) {
+            int32_t x = (int32_t)(sin(two_pi * 1000.0 * (double)i / (double)FS) * 12000.0);
+            int32_t y = gmfx_fl_chan(x, 44 << 8, fw, 0u);
+            if (i >= 2000u) pk_e += (double)y * (double)y;
+        }
+        memset(gm_fl_buf, 0, sizeof gm_fl_buf);
+        fw = 0u;
+        for (uint32_t i = 0; i < 6000u; i++, fw++) {
+            int32_t x = (int32_t)(sin(two_pi * 500.0 * (double)i / (double)FS) * 12000.0);
+            int32_t y = gmfx_fl_chan(x, 44 << 8, fw, 0u);
+            if (i >= 2000u) nt_e += (double)y * (double)y;
+        }
+        double contrast_db = 10.0 * log10((pk_e + 1e-9) / (nt_e + 1e-9));
+        assert(contrast_db >= 40.0);
+    }
+    /* Live quadrature stereo jet sweep on broadband signal (~3 s). */
+    memset(gm_fl_buf, 0, sizeof gm_fl_buf);
+    gmfx.fl_ph = 0u;
+    gmfx.fl_w = 0u;
+    gm_fx_mode = 10u;
+    gm_fx_int = 127u;
+    {
+        double in_e = 0.0, mid_e = 0.0, side_e = 0.0, l_e = 0.0, r_e = 0.0;
+        int32_t nz = 0x12345679;
+        for (uint32_t b = 0; b < 2100u; b++) {
+            gm_fx_snapshot(CTL);
+            for (uint32_t i = 0; i < CTL; i++) {
+                int32_t x = ((int32_t)(noise32(&nz) >> 17) - 16384);
+                int32_t l = x, r = x;
+                gm_fx_process(&l, &r);
+                if (b >= 60u) {
+                    double m = 0.5 * ((double)l + (double)r);
+                    double s = 0.5 * ((double)l - (double)r);
+                    in_e += (double)x * (double)x;
+                    mid_e += m * m;
+                    side_e += s * s;
+                    l_e += (double)l * (double)l;
+                    r_e += (double)r * (double)r;
+                }
+            }
+        }
+        double sm = sqrt(side_e / (mid_e + 1.0));
+        double lr = sqrt(l_e / (r_e + 1.0));
+        double rms = sqrt(0.5 * (l_e + r_e) / (in_e + 1.0));
+        assert(sm > 0.45 && lr > 0.85 && lr < 1.18 && rms > 0.65 && rms < 1.35);
+    }
+    /* Exact 0 decay on silence while active (no limit cycle), then clean fade-out. */
+    for (uint32_t i = 0; i < 40000u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+        if (i == 39999u)
+            assert(l == 0 && r == 0);
+    }
+    for (uint32_t k = 0; k < 512u; k++)
+        assert(gm_fl_buf[0][k] == 0 && gm_fl_buf[1][k] == 0);
+    gm_fx_mode = 0u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.fl_a == 0 && gmfx.fl_clr == 1u && gmfx.fl_w == 0u && !gmfx_busy());
+
+    /* 4) Mode 11 LOFI: exact 0 when dry, AM bandpass, turntable wow, subtle stereo crackle. */
+    gm_fx_mode = 11u;
+    gm_fx_int = 0u;
+    gm_fx_snapshot(CTL);
+    assert(!gmfx_busy() && gmfx.lf_a == 0);
+    for (uint32_t i = 0; i < 1024u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+        assert(l == 0 && r == 0);                            /* exact 0 when dry (no dust ticks) */
+    }
+    /* Bandpass frequency response via gmfx_lf_chan: 1 kHz passes, 100 Hz & 8 kHz attenuated >= 8-10 dB. */
+    {
+        static const double FREQS[3] = {100.0, 1000.0, 8000.0};
+        double gain_db[3];
+        for (uint32_t fi = 0; fi < 3u; fi++) {
+            gmfx.lf_hp[0][0] = gmfx.lf_hp[0][1] = gmfx.lf_lp[0][0] = gmfx.lf_lp[0][1] = 0;
+            double in_e = 0.0, out_e = 0.0;
+            for (uint32_t i = 0; i < 6000u; i++) {
+                int32_t x = (int32_t)(sin(two_pi * FREQS[fi] * (double)i / (double)FS) * 10000.0);
+                int32_t y = gmfx_lf_chan(x, 0u);
+                if (i >= 2000u) {
+                    in_e += (double)x * (double)x;
+                    out_e += (double)y * (double)y;
+                }
+            }
+            gain_db[fi] = 10.0 * log10((out_e + 1e-9) / (in_e + 1e-9));
+        }
+        assert(gain_db[1] > -2.0 && gain_db[1] < 3.0);       /* 1 kHz passband */
+        assert(gain_db[0] < gain_db[1] - 10.0);              /* 100 Hz HPF rolloff (~-14 dB) */
+        assert(gain_db[2] < gain_db[1] - 8.0);               /* 8 kHz LPF rolloff (~-11 dB) */
+    }
+    /* Turntable wow: 1 kHz sine through active LOFI shows smooth pitch wobble (~+/-2.2 Hz). */
+    gm_fx_int = 127u;
+    gmfx.lf_ph = 0u;
+    gm_fx_snapshot(CTL);
+    {
+        double min_hz = 1e9, max_hz = 0.0;
+        int32_t prev_s = 0;
+        double last_zc = -1.0;
+        double sum_p = 0.0;
+        uint32_t cnt_p = 0u;
+        for (uint32_t i = 0; i < (uint32_t)(FS * 2u); i++) {
+            if ((i % CTL) == 0u)
+                gm_fx_snapshot(CTL);
+            int32_t x = (int32_t)(sin(two_pi * 1000.0 * (double)i / (double)FS) * 12000.0);
+            int32_t l = x, r = x;
+            gm_fx_process(&l, &r);
+            if (i > 4000u && prev_s <= 0 && l > 0) {
+                double frac = (double)(-prev_s) / (double)(l - prev_s);
+                double zc = (double)(i - 1u) + frac;
+                if (last_zc > 0.0) {
+                    sum_p += (zc - last_zc);
+                    cnt_p++;
+                    if (cnt_p == 40u) {                      /* 40 ms window (~40 cycles of 1 kHz) */
+                        double hz = (double)FS / (sum_p / (double)cnt_p);
+                        if (hz < min_hz) min_hz = hz;
+                        if (hz > max_hz) max_hz = hz;
+                        sum_p = 0.0;
+                        cnt_p = 0u;
+                    }
+                }
+                last_zc = zc;
+            }
+            prev_s = l;
+        }
+        assert(min_hz > 990.0 && max_hz < 1010.0);
+        assert(max_hz - min_hz >= 2.0);                      /* measurable turntable wow (~4.5 Hz) */
+    }
+    /* Subtle stereo vinyl crackle on silence (active LOFI): sparse ticks, subtle peak, ~0 DC. */
+    memset(gm_vb_buf, 0, sizeof gm_vb_buf);
+    gmfx.lf_hp[0][0] = gmfx.lf_hp[0][1] = gmfx.lf_hp[1][0] = gmfx.lf_hp[1][1] = 0;
+    gmfx.lf_lp[0][0] = gmfx.lf_lp[0][1] = gmfx.lf_lp[1][0] = gmfx.lf_lp[1][1] = 0;
+    gmfx.lf_pop[0] = gmfx.lf_pop[1] = 0;
+    {
+        int32_t cr_pk = 0;
+        double sum_l = 0.0, side_e = 0.0;
+        uint32_t ticks = 0u, cool = 0u;
+        const uint32_t N = (uint32_t)(FS * 2u);
+        for (uint32_t i = 0; i < N; i++) {
+            if ((i % CTL) == 0u)
+                gm_fx_snapshot(CTL);
+            int32_t l = 0, r = 0;
+            gm_fx_process(&l, &r);
+            int32_t al = abs(l), ar = abs(r), a = al > ar ? al : ar;
+            if (a > cr_pk) cr_pk = a;
+            sum_l += (double)l;
+            side_e += (double)(l - r) * (double)(l - r);
+            if (a > 120 && !cool) {
+                ticks++;
+                cool = 64u;
+            } else if (cool) {
+                cool--;
+            }
+        }
+        assert(ticks >= 4u && ticks <= 80u);                 /* sparse (~21 expected in 2 s) */
+        assert(cr_pk >= 150 && cr_pk <= 1200);               /* subtle dust ticks (~-36 dBFS) */
+        assert(fabs(sum_l / (double)N) < 2.0);               /* dipole ticks carry ~0 DC */
+        assert(side_e > 1e5);                                /* stereo L/R crackle */
+    }
+    /* Fade out LOFI -> lf_clr == 1 and all filter/pop states zeroed. */
+    gm_fx_mode = 0u;
+    gm_fx_int = 96u;
+    gm_fx_snapshot(CTL);
+    for (uint32_t i = 0; i < 2048u; i++) {
+        int32_t l = 0, r = 0;
+        gm_fx_process(&l, &r);
+    }
+    assert(gmfx.lf_a == 0 && gmfx.lf_clr == 1u && !gmfx_busy());
+    assert(!gmfx.lf_hp[0][0] && !gmfx.lf_hp[0][1] && !gmfx.lf_hp[1][0] && !gmfx.lf_hp[1][1]);
+    assert(!gmfx.lf_lp[0][0] && !gmfx.lf_lp[0][1] && !gmfx.lf_lp[1][0] && !gmfx.lf_lp[1][1]);
+    assert(!gmfx.lf_pop[0] && !gmfx.lf_pop[1]);
+    fm1_ms = saved_ms;
+}
+
+static void check_paint_row_pruning(void)
+{
+    /* Verify gm_paint() row_shapes pruning + gm_was_any + gap=0 blits leave 0 stale pixels
+     * when shapes move out of a row or disappear, both with CA OFF and CA ON. */
+    static uint16_t ref_fb[240u * 232u];
+    tap(B_HOME);
+    while (gm_fx_mode) tap(B_FX);
+    play_ms(1800);                                           /* let word/bar/scope expire */
+    gm_scope_lum = 0u;
+    gm_scope_prev_lum = 0u;
+    gm_sc_y1 = gm_sc_p_y1 = -1;
+    gm_dirty_all = 1u;
+    gm_paint();
+
+    for (uint32_t mode = 0u; mode < 2u; mode++) {
+        if (mode == 1u) {
+            gm_fx_mode = 1u;
+            gm_ca_fill(1u);
+            gm_word_until = 0u;
+            gm_bar_until = 0u;
+            gm_dirty_all = 1u;
+            gm_paint();
+        }
+        /* Capture clean background across rows 0..231 (above bottom bar/ticker). */
+        memcpy(ref_fb, web_fb, sizeof ref_fb);
+
+        /* Spawn a live square shape in upper rows (y_px ~ 32..64 -> rows 8..16). */
+        gm_shape_t *sh = &gm[0];
+        memset(sh, 0, sizeof *sh);
+        sh->live = 1u;
+        sh->nv = 4u;
+        sh->x = 120 * (int32_t)UPS;
+        sh->y = 48 * (int32_t)UPS;
+        sh->v[0][0] = -16 * (int32_t)UPS; sh->v[0][1] = -16 * (int32_t)UPS;
+        sh->v[1][0] =  16 * (int32_t)UPS; sh->v[1][1] = -16 * (int32_t)UPS;
+        sh->v[2][0] =  16 * (int32_t)UPS; sh->v[2][1] =  16 * (int32_t)UPS;
+        sh->v[3][0] = -16 * (int32_t)UPS; sh->v[3][1] =  16 * (int32_t)UPS;
+        sh->xmin = sh->x - 16 * (int32_t)UPS; sh->xmax = sh->x + 16 * (int32_t)UPS;
+        sh->ymin = sh->y - 16 * (int32_t)UPS; sh->ymax = sh->y + 16 * (int32_t)UPS;
+        sh->disp565 = 0xF800u;                               /* bright solid color */
+        gm_tint[0] = (1u << 12) | (1u << 8) | 4u;
+        gm_sigA[0] = 0x11111111u; gm_sigB[0] = 0x22222222u; gm_sigC[0] = 0x33333333u;
+        gm_paint();
+
+        uint32_t top_diff = 0u;
+        for (uint32_t py = 28u; py < 68u; py++)
+            for (uint32_t px = 96u; px < 144u; px++)
+                if (web_fb[py * 240u + px] != ref_fb[py * 240u + px])
+                    top_diff++;
+        assert(top_diff > 400u);
+
+        /* Move shape cleanly to disjoint lower rows (y_px ~ 152..184); departed upper rows must match ref_fb identically. */
+        sh->y = 168 * (int32_t)UPS;
+        sh->ymin = sh->y - 16 * (int32_t)UPS; sh->ymax = sh->y + 16 * (int32_t)UPS;
+        gm_paint();
+
+        for (uint32_t py = 0u; py < 120u; py++)
+            for (uint32_t px = 0u; px < 240u; px++)
+                assert(web_fb[py * 240u + px] == ref_fb[py * 240u + px]);
+
+        uint32_t bot_diff = 0u;
+        for (uint32_t py = 148u; py < 188u; py++)
+            for (uint32_t px = 96u; px < 144u; px++)
+                if (web_fb[py * 240u + px] != ref_fb[py * 240u + px])
+                    bot_diff++;
+        assert(bot_diff > 400u);
+
+        /* Kill shape: entire 0..231 canvas must match ref_fb identically with 0 stale pixels. */
+        sh->live = 0u;
+        gm_paint();
+        assert(memcmp(web_fb, ref_fb, sizeof ref_fb) == 0);
+        assert(!gm_was_any);
+    }
+    gm_fx_mode = 0u;
+    gm_ca_on = 0u;
+    memset(gm_sig, 0, sizeof gm_sig);
+    gm_dirty_all = 1u;
+    tap(B_HOME);
+}
+
 int main(void)
 {
     check_rules();
@@ -1663,7 +2279,7 @@ int main(void)
         tap(B_GLO);
         assert(gm_scheme_idx == (uint32_t)((i+1) % 8));
     }
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 11; i++) {
         tap(B_FX);
         assert(gm_ca_active() && gm_ca_rule == GM_CA_RULE[i]);
     }
@@ -1776,7 +2392,10 @@ int main(void)
     check_circle_of_fifths();
     check_scale_centering();
     check_spin_phaser();
+    check_dirty_and_stutter();
+    check_new_fx_modes();
+    check_paint_row_pruning();
     check_stereo_scope();
-    puts("GeoMusic panel, Weave, stereo scope, echo, 256 CA rules, bipolar filter, Ring FX, presets, OCT, drums, Hall ghosting, LFO speeds, stereo arp/speed, spatial pan, stereo DSP, Circle of Fifths, scale centering and 6-stage SPIN phaser passed");
+    puts("GeoMusic panel, Weave, stereo scope, echo, 256 CA rules, bipolar filter, 12-mode FX (Ring sweep, Dirty, 6-speed Stutter, Wavefold, Jet, Lo-Fi), presets, OCT, drums, Hall ghosting, LFO speeds, stereo arp/speed, spatial pan, stereo DSP, Circle of Fifths, scale centering, 6-stage SPIN phaser and row-pruning paint passed");
     return 0;
 }

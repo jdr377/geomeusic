@@ -271,3 +271,6 @@ Numeric values on those screens (the crash hex dump, the FAILED -NN code) still 
 | 7726 | U+F1E2E | 6 |
 | 8025 | U+F1F59 | 6 |
 | 8131 | U+F1FC3 | 6 |
+| 8140 | U+F1FCC | 6 |
+| 8155 | U+F1FDB | 6 |
+| 8170 | U+F1FEA | 8 |

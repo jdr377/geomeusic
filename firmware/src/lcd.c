@@ -13,6 +13,7 @@
 
 static uint8_t lcd_small[64];
 static uint8_t lcd_busy;           /* a lcd_data DMA may still run; CS is low */
+static uint16_t lcd_last_y0 = 0xFFFFu, lcd_last_y1 = 0xFFFFu; /* cached ST7789 RASET (0x2B) range */
 
 static void lcd_spin(uint32_t n)
 {
@@ -55,12 +56,16 @@ static void lcd_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
     lcd_small[3] = (uint8_t)x1;
     lcd_cmd(0x2A);
     lcd_data(lcd_small, 4);
-    lcd_small[4] = (uint8_t)(y0 >> 8);       /* own bytes: the x transfer may still read [0..3] */
-    lcd_small[5] = (uint8_t)y0;
-    lcd_small[6] = (uint8_t)(y1 >> 8);
-    lcd_small[7] = (uint8_t)y1;
-    lcd_cmd(0x2B);
-    lcd_data(lcd_small + 4, 4);
+    if (y0 != (uint32_t)lcd_last_y0 || y1 != (uint32_t)lcd_last_y1) {
+        lcd_last_y0 = (uint16_t)y0;
+        lcd_last_y1 = (uint16_t)y1;
+        lcd_small[4] = (uint8_t)(y0 >> 8);       /* own bytes: the x transfer may still read [0..3] */
+        lcd_small[5] = (uint8_t)y0;
+        lcd_small[6] = (uint8_t)(y1 >> 8);
+        lcd_small[7] = (uint8_t)y1;
+        lcd_cmd(0x2B);
+        lcd_data(lcd_small + 4, 4);
+    }
     lcd_cmd(0x2C);
 }
 
@@ -76,6 +81,7 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
     if (y + h > 240u)
         h = 240u - y;
     lcd_sync();
+    lcd_last_y0 = lcd_last_y1 = 0xFFFFu;
     k = 240u / w * w;                       /* whole rows per transfer (narrow fills: one DMA) */
     for (i = 0; i < k; i++)
         lcd_fillbuf[i] = (uint16_t)sw;
@@ -139,6 +145,7 @@ static void lcd_init(void)
 {
     uint32_t r, x;
     fm1_lcd_hw_init();
+    lcd_last_y0 = lcd_last_y1 = 0xFFFFu;
     lcd_spin(2000000u);
     for (r = 0; r < sizeof LCD_SEQ; r += 2u + LCD_SEQ[r + 1u]) {
         if (LCD_SEQ[r] == 0x00u) {                       /* pseudo command: wait */
@@ -163,6 +170,7 @@ static void lcd_init(void)
 static void lcd_power(uint32_t s)
 {
     if (s == 1u) {
+        lcd_last_y0 = lcd_last_y1 = 0xFFFFu;
         lcd_cmd(0x11);                             /* SLPOUT */
         return;
     }
@@ -172,6 +180,7 @@ static void lcd_power(uint32_t s)
     fm1_lcd_backlight(s == 2u);
     fm1_irq_on();
     if (s == 0u) {
+        lcd_last_y0 = lcd_last_y1 = 0xFFFFu;
         lcd_cmd(0x28);                             /* DISPOFF */
         lcd_cmd(0x10);                             /* SLPIN */
     }
@@ -180,6 +189,7 @@ static void lcd_power(uint32_t s)
  * left as they are: the crash handler calls it) */
 static void lcd_wake_now(void)
 {
+    lcd_last_y0 = lcd_last_y1 = 0xFFFFu;
     lcd_spin(3000000u);                            /* (120 ms after a SLPIN) */
     lcd_cmd(0x11);
     lcd_spin(3000000u);

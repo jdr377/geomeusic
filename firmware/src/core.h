@@ -27,6 +27,18 @@ static inline uint32_t eng_new_of(uint32_t old)
 }
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 #define NELEM(a) (sizeof(a) / sizeof((a)[0]))
+#ifdef __PI32V2__
+#define AUDIO_RAMFN __attribute__((section(".ram_text"), noinline))
+#define AUDIO_INLINE static inline __attribute__((always_inline))
+/* XIP (0x02xxxxxx) -> .ram_text (0x01C0xxxx) exceeds pi32v2's 23-bit call range;
+ * match fm1_flash.h's FL_FAR pattern so the compiler emits an indirect call. */
+static inline void *audio_far_ptr(void *p) { void *volatile q = p; return q; }
+#define AUDIO_FAR(fn) ((__typeof__(&fn))audio_far_ptr((void *)&fn))
+#else
+#define AUDIO_RAMFN __attribute__((noinline))
+#define AUDIO_INLINE static inline
+#define AUDIO_FAR(fn) (fn)
+#endif
 
 /* ------------------------------------------------------- parameters --- */
 enum {
@@ -338,7 +350,7 @@ void geomode_say_phrase(uint32_t phr);
 void geomode_say_glyphs(const uint16_t *glyphs, uint32_t n, uint32_t scale);
 void geomode_stamp_phrase(uint32_t phr, int32_t cx, int32_t cy, uint32_t scale, uint16_t ink);
 uint16_t geomode_paper(void);
-extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..8 cellular sheet + its fixed effect (fx.c) */
+extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..11 cellular sheet + its fixed effect (fx.c) */
 extern volatile uint8_t gm_lfo_on;                       /* GEOMEUSIC LFO button: 0 off, 1..6 = 1,2,4,8,16,32 cycles/bar tempo-locked sweep (fx.c) */
 extern volatile uint32_t gm_bpm_pub;                     /* GEOMEUSIC SELECT bpm, published per frame for fx.c (stutter steps) */
 extern volatile uint32_t gm_paint_due;                   /* GEOMEUSIC: fm1_ms when the next paint frame is due; main.c's frame spin ends then (was: paints quantized to every second 15 ms turn, 30 ms apart) */

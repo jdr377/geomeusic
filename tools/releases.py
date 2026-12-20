@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "RELEASES.md"
 RETIRED = {"DISCO MOTH": "QUEEN BUTTERFLY"}   # a friend who became another: the old releases keep the old name
-HEAD = re.compile(r"^## (\d+(?:\.\d+)?)(?: · (.+?))? · ([A-Z][a-z]+ \d{1,2}, \d{4})\s*$")   # the friend's name is optional since 1.0
+HEAD = re.compile(r"^## (\d+(?:\.\d+){0,2})(?: · (.+?))? · ([A-Z][a-z]+ \d{1,2}, \d{4})\s*$")   # the friend's name is optional since 1.0
 
 
 def parse(path=LIST):
@@ -68,7 +68,7 @@ def check(rels, known=None):
     if not rels:
         return ["RELEASES.md: no releases (each is a line '## 4 · Disco Moth · November 29, 2026', plain '## 1.0 · December 11, 2026' since the restart)"]
     whole, fix, name, date = 0, 0, None, None      # the old scheme (friend names, to 5.37)
-    nmaj, nmin, restarted = 0, 0, False            # the plain scheme (from 1.0)
+    nmaj, nmin, npat, restarted = 0, 0, 0, False   # the plain scheme (from 1.0; optional .Z patch)
     for r in reversed(rels):                                 # (oldest first)
         n = r["number"]
         label = f'{n} · {r["name"]}' if r["name"] else n
@@ -92,24 +92,29 @@ def check(rels, known=None):
                 if known is not None and RETIRED.get(r["name"].upper(), r["name"].upper()) not in known:
                     close = sorted(k.title() for k in known if k.startswith(letter(w)))
                     errs.append(f"{label}: not one of the toy's own friends (with {letter(w)}: {', '.join(close) or 'none yet'})")
-        else:                                                # plain scheme: 1.0, 1.1, ... then 2.0, 2.1 ...
-            if "." not in n:
-                errs.append(f"{label}: plain versions are X.Y (the restart was 1.0)")
+        else:                                                # plain scheme: 1.0, 1.1, 1.2, 1.2.1 ... then 2.0
+            parts = [int(p) for p in n.split(".")]
+            if len(parts) not in (2, 3):
+                errs.append(f"{label}: plain versions are X.Y or X.Y.Z (the restart was 1.0)")
             else:
-                w, f = map(int, n.split("."))
+                w, f = parts[0], parts[1]
+                z = parts[2] if len(parts) == 3 else 0
                 if not restarted:
-                    if (w, f) != (1, 0):
+                    if (w, f, z) != (1, 0, 0) or len(parts) != 2:
                         errs.append(f"{label}: the plain numbering starts at 1.0")
                     restarted = True
+                elif len(parts) == 3:
+                    if w != nmaj or f != nmin or z != npat + 1:
+                        errs.append(f"{label}: after {nmaj}.{nmin}{'.' + str(npat) if npat else ''} comes {nmaj}.{nmin}.{npat + 1}, {nmaj}.{nmin + 1} or {nmaj + 1}.0")
                 elif w == nmaj:
                     if f != nmin + 1:
-                        errs.append(f"{label}: after {nmaj}.{nmin} comes {nmaj}.{nmin + 1} or {nmaj + 1}.0")
+                        errs.append(f"{label}: after {nmaj}.{nmin}{'.' + str(npat) if npat else ''} comes {nmaj}.{nmin}.{npat + 1}, {nmaj}.{nmin + 1} or {nmaj + 1}.0")
                 elif w == nmaj + 1:
                     if f != 0:
                         errs.append(f"{label}: after {nmaj} comes {nmaj + 1}.0")
                 else:
-                    errs.append(f"{label}: after {nmaj}.{nmin} comes {nmaj}.{nmin + 1} or {nmaj + 1}.0")
-                nmaj, nmin = w, f
+                    errs.append(f"{label}: after {nmaj}.{nmin}{'.' + str(npat) if npat else ''} comes {nmaj}.{nmin}.{npat + 1}, {nmaj}.{nmin + 1} or {nmaj + 1}.0")
+                nmaj, nmin, npat = w, f, z
         if date and r["date"] < date:
             errs.append(f"{label}: dated before the release under it")
         date = r["date"]
@@ -151,7 +156,7 @@ def notes_md(r):
 
 
 def label(rels, version):
-    m = re.search(r"(?:-rb)?(\d+(?:\.\d+)?)$", version)   # v5.35 now; v1.1.5-rb5.34 from pinned older builds
+    m = re.search(r"(?:-rb)?(\d+(?:\.\d+){0,2})$", version)   # v5.35 now; v1.1.5-rb5.34 from pinned older builds
     if not m:
         return f"GEOMEUSIC {version}"
     try:

@@ -15,6 +15,14 @@ Add a section at the top of the list below, in the same form as the others, and 
 sure the number comes next and the date is in order. The workflow then puts the number on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 1.2.1 · December 21, 2026
+
+- The snare is about 6 dB quieter with its top end rolled back near 3.5 kHz, so the built-in speaker does not hiss over the mix.
+- Drive (FX 4) now runs through two asymmetric clipping stages and a warm cabinet filter so single notes crunch clearly.
+- On Stutter (FX 7), KNOB 1 sets six bar-locked speeds (1, 2, 4, 8, 16 and 32 cycles per bar, with 0 dry); on Ring Mod (FX 8), KNOB 1 sweeps carrier pitch from 40 to 1,523 Hz (0 dry). On both, LFO breathes the effect depth in and out on the bar.
+- FX adds three more modes (eleven in all): Wavefold, Stereo Jet Flanger and Lo-Fi radio/vinyl, each with its own glyph and cellular rule. The shortest ENV setting is about a third longer on both ANALOG and FM6.
+- Bounce with a cellular sheet runs faster on the FM-1: cached LCD row windows, tighter dirty runs, 32-bit cell copies, hot audio kernels and tables in SRAM, and a non-blocking standalone USB retry that drops the 25 ms hitch every second.
+
 ## 1.2 · December 21, 2026
 
 - KNOB 1 on the filter starts in the middle now: turn left for resonant low-pass, right for resonant high-pass. FX adds a stereo ring modulator (eight effects in all), and the six-stage phaser sweeps down into the midrange.

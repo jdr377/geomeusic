@@ -67,7 +67,7 @@ static inline int32_t fm6_freq(int32_t x)
     return (int32_t)(q >> (21 - (i > 21 ? 21 : i)));
 }
 /* sine of a Q24 phase (one cycle = 2^24), Q15, linear between SINE's 1024 points (its 1025th = the 1st) */
-static inline int32_t fm6_sin(int32_t ph)
+AUDIO_INLINE int32_t fm6_sin(int32_t ph)
 {
     const int16_t *s = &SINE[((uint32_t)ph >> 14) & 1023u];
     return s[0] + (((s[1] - s[0]) * (int32_t)(ph & 0x3FFF)) >> 14);
@@ -332,8 +332,8 @@ typedef struct {                 /* msfa FmOpParams */
         out[i] STORE (int32_t)(((int64_t)fm6_sin(PH) * g) >> 15);               \
         phase = (int32_t)((uint32_t)phase + (uint32_t)freq);                    \
     }
-static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
-                                                 int32_t g1, int32_t g2, int add)
+static AUDIO_RAMFN void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
+                                   int32_t g1, int32_t g2, int add)
 {
     int32_t dg = (g2 - g1 + (FM6_N >> 1)) >> FM6_LG_N, g = g1;
     uint32_t i;
@@ -348,8 +348,8 @@ static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in
 }
 
 /* the operator with feedback (fb: its last two outputs) */
-static __attribute__((noinline)) void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
-                                                int32_t *fb, int32_t shift, int add)
+static AUDIO_RAMFN void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
+                                  int32_t *fb, int32_t shift, int add)
 {
     int32_t dg = (g2 - g1 + (FM6_N >> 1)) >> FM6_LG_N, g = g1, y0 = fb[0], y = fb[1];
     uint32_t i;
@@ -373,6 +373,10 @@ static int fm6_core_render(int32_t *out, fm6_op_t *op, uint32_t alg, int32_t *fb
     const uint8_t *a = FM6_ALG[alg & 31u];
     uint8_t has[3] = {0, 0, 0};
     uint32_t k;
+#ifdef __PI32V2__
+    void (*const op_run)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, int) = AUDIO_FAR(fm6_op_run);
+    void (*const op_fb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, int) = AUDIO_FAR(fm6_op_fb);
+#endif
     for (k = 0; k < 6u; k++) {
         uint32_t f = a[k], inbus = (f >> 4) & 3u, outbus = f & 3u;
         int add = (f & FM6_OADD) != 0;
@@ -384,11 +388,23 @@ static int fm6_core_render(int32_t *out, fm6_op_t *op, uint32_t alg, int32_t *fb
                 add = 0;
             if (inbus == 0u || !has[inbus]) {
                 if ((f & 0xc0u) == 0xc0u && fb_shift < 16)
+#ifdef __PI32V2__
+                    op_fb(o, op[k].phase, op[k].freq, g1, g2, fb, fb_shift, add);
+#else
                     fm6_op_fb(o, op[k].phase, op[k].freq, g1, g2, fb, fb_shift, add);
+#endif
                 else
+#ifdef __PI32V2__
+                    op_run(o, 0, op[k].phase, op[k].freq, g1, g2, add);
+#else
                     fm6_op_run(o, 0, op[k].phase, op[k].freq, g1, g2, add);
+#endif
             } else {
+#ifdef __PI32V2__
+                op_run(o, fm6_bus[inbus - 1u], op[k].phase, op[k].freq, g1, g2, add);
+#else
                 fm6_op_run(o, fm6_bus[inbus - 1u], op[k].phase, op[k].freq, g1, g2, add);
+#endif
             }
             has[outbus] = 1;
         } else if (!add) {

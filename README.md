@@ -13,7 +13,7 @@ At startup the toy waits for your hand. A single sign flashes for a moment when 
 | SELECT | Tempo from 40 to 240 BPM in steps of two. Starts at 120. The little squares tick eight times per bar. |
 | ALGORITHM | From the still center, turn right for Weave, Carousel, Bounce, then back to still. In Weave the path rotates a quarter turn every two bars. Each new shape shrinks on its second lap and disappears after four bars. A held note keeps sounding according to its envelope. In Bounce a released shape can sing at a wall or mix with a neighbor. |
 | PRESETS | One sound for the whole keyboard. Pluck, Tine, Dream, Sine, PWM, Strings, Marimba, Reed, Organ, Bell, Square Bass, Harp, Round, Acid, Brass, Wind, then Pluck again. Held keys and the SAVE chord change with it. |
-| KNOB 1 | On the filter, center is dry: turn left for resonant low-pass, right for resonant high-pass. On the other seven effects, dry to wet. Turning it with FX off brings up the filter. The little line shows the position. |
+| KNOB 1 | On the filter, center is dry: turn left for resonant low-pass, right for resonant high-pass. On Stutter it picks six bar-locked speeds (1 to 32 per bar, 0 dry); on Ring Mod it sweeps carrier pitch from 40 to 1,523 Hz (0 dry). On the other eight effects it sets dry to wet. Turning it with FX off brings up the filter. The little line shows the position. |
 | KNOB 2 | Starts dry in the middle. Turn left for stereo ping-pong echoes, right for a long stereo hall; the sign trails to the bottom left or bottom right as it grows. Each side has 16 clicks. Echo follows SELECT. Its repeats are eighth notes from 81 BPM up, sixteenths from 41 to 80 and thirty-seconds at 40. |
 | KNOB 3 | Turn through 256 cellular rules. Each new rule injects a sparse random row at the bottom. The sheet keeps scrolling at six rows per beat, even in silence. |
 | KNOB 4 | Walk the root around the circle of fifths, folded between five semitones down and six up from C. Keys under your hand and the SAVE chord follow. |
@@ -24,7 +24,7 @@ At startup the toy waits for your hand. A single sign flashes for a moment when 
 | Button | What happens |
 | --- | --- |
 | GLO | Neon, Earth, Cube, Pop, Lagoon, Sherbet, Dust, black and white. Each tap shows a strip of color, even on an empty screen. |
-| FX | Resonant filter, phaser, tape flutter, drive, talking filter, crush, stutter, ring modulator, off. Each press starts its own cellular pattern. Stutter pulses on eighth notes. |
+| FX | Resonant filter, phaser, tape flutter, drive, talking filter, crush, stutter, ring modulator, wavefolder, stereo jet flanger, lo-fi radio/vinyl, off. Each press starts its own cellular pattern. |
 | LFO | Steps through six bar-locked speeds (1, 2, 4, 8, 16 and 32 cycles per bar) before turning off, sweeping the active effect up to KNOB 1. If FX is off it starts with the phaser. |
 | ENV | Short, middle, open, then the sound's own envelope. The choice carries across presets. |
 | SCL | Seventeen scales, starting with major pentatonic, centered near the same middle register. The 27 keys walk up the scale from left to right. |

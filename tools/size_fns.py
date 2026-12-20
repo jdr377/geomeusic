@@ -23,9 +23,9 @@ SIZE_FILES = ["ui.c", "favorites.c",
               "usb.c", "midi_uart.c", "midi_control.c", "midi_clock.c", "seq.c", "song_chain.c", "chord.c", "motion.c",
               "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c", "up_fm6.c", "params.c", "editor_fm6.c",
               "main.c", "libc.c", "storage_hw.c", "engines.c"]
-# Rainbow mode's screen is drawn a pixel at a time (kid.c kid_paint): what it reaches keeps -Os, like the ISR's code,
-# so the frame rate stays where it was (kid.c built for size otherwise: about 4 KB of flash)
-FAST_ROOTS = ("kid_paint",)
+# Paint hot path (geomode.c gm_paint, plus legacy kid_paint if present): what it reaches (including lcd.c) keeps -Os,
+# like the ISR's code, so the frame rate stays fast while cold main-loop code stays minsize.
+FAST_ROOTS = ("gm_paint", "kid_paint")
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",

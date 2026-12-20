@@ -521,6 +521,21 @@
    "id": 8131,
    "unicode": "U+F1FC3",
    "mask": 23586
+  },
+  {
+   "id": 8140,
+   "unicode": "U+F1FCC",
+   "mask": 83248
+  },
+  {
+   "id": 8155,
+   "unicode": "U+F1FDB",
+   "mask": 78404
+  },
+  {
+   "id": 8170,
+   "unicode": "U+F1FEA",
+   "mask": 923268
   }
  ],
  "phrases": [

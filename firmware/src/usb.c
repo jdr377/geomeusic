@@ -1301,11 +1301,10 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 #endif
 }
 
-static void usb_start(void)                             /* boot, or main-loop retry while usb.up == 0 */
+static uint8_t usb_retry_rst;                           /* 1 = reset sent, waiting >= 25 ms to attach */
+
+static void usb_attach_finish(void)
 {
-    usb.timeouts = 0;
-    fm1_usb_reset();                                    /* reset whatever the ROM left */
-    fm1_delay_ms(25);
     fm1_usb_attach(ep0buf);
     sie_wr(S_POWER, 0x60);
     sie_wr(S_INTRUSBE, 0x07);                           /* suspend, resume, reset (polled) */
@@ -1317,21 +1316,46 @@ static void usb_start(void)                             /* boot, or main-loop re
     usb.up = usb.timeouts < 3u;                         /* a dead SIE leaves USB off */
 }
 
+static void usb_start(void)                             /* boot */
+{
+    usb_retry_rst = 0;
+    usb.timeouts = 0;
+    fm1_usb_reset();                                    /* reset whatever the ROM left */
+    fm1_delay_ms(25);
+    usb_attach_finish();
+}
+
 /* Powered on without a cable, the SIE does not answer and usb_start leaves
  * USB off: retry once a second from the main loop so a cable plugged in
- * later still enumerates. */
+ * later still enumerates. Two non-blocking phases (reset, then attach >= 25 ms
+ * later) avoid a 25 ms fm1_delay_ms() stall in the main loop every second. */
 static void usb_retry(uint32_t now_ms)
 {
     static uint32_t t;
-    if (usb.up || usb.detached || now_ms - t < 1000u)
+    if (usb.up || usb.detached) {
+        usb_retry_rst = 0;
         return;
+    }
+    if (!usb_retry_rst) {
+        if ((uint32_t)(now_ms - t) < 1000u)
+            return;
+        t = now_ms;
+        usb.retries++;
+        usb.timeouts = 0;
+        fm1_usb_reset();
+        usb_retry_rst = 1;
+        return;
+    }
+    if ((int32_t)(now_ms - t) < 25)
+        return;
+    usb_retry_rst = 0;
     t = now_ms;
-    usb.retries++;
-    usb_start();
+    usb_attach_finish();
 }
 
 static void usb_detach(void)
 {
+    usb_retry_rst = 0;
     usb.detached = 1;
     usb.up = 0;
     fm1_usb_off();
@@ -1346,6 +1370,7 @@ static __attribute__((unused)) void usb_cdc_switch(uint32_t on)
     on = on != 0;
     if (on == usb_cdc_on)
         return;
+    usb_retry_rst = 0;
     if (usb.up) {
         usb.up = 0;                                     /* usb_poll (TIMER5) stops before the SIE goes */
         RING_PUBLISH();

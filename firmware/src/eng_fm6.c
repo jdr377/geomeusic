@@ -29,7 +29,19 @@
  * State: per voice an fm6_note_t (fm6_note, 244 bytes, a side array as PHYS's slots: voice_t.s[] is too
  * small), per part the patch, the patch through the macros (fm6_eff, rebuilt in the audio ISR when either
  * changes) and the LFO (once a block). */
+#ifdef __PI32V2__
+/* Keep FM6's hot lookup tables (SINE, FM6_EXP2) in .pool SRAM so FM6 never
+ * thrashes the 32 KiB XIP flash cache. */
+static uint32_t fm6_exp2_ram[1025] __attribute__((section(".pool")));
+_Static_assert(sizeof fm6_exp2_ram == sizeof FM6_EXP2, "fm6_exp2_ram size");
+#define SINE sine_ram
+#define FM6_EXP2 fm6_exp2_ram
+#endif
 #include "fm6_core.c"
+#ifdef __PI32V2__
+#undef SINE
+#undef FM6_EXP2
+#endif
 #include "geomeusic_fm6.h"         /* tools/gen_fm6_patches.py: FM6_INIT, FM6_FACTORY[] */
 
 #define FM6_POLY 6               /* engine_t.poly */
@@ -204,6 +216,10 @@ static void fm6_init(void)
 {
     uint8_t v[FP_SIZE + 1u];
     uint32_t tr;
+#ifdef __PI32V2__
+    dsp_ram_tables_init();
+    memcpy(fm6_exp2_ram, FM6_EXP2, sizeof FM6_EXP2);
+#endif
     fm6_unpack(FM6_INIT, v);
     for (tr = 0; tr < NTRK; tr++) {
         fm6_set_patch(tr, v);

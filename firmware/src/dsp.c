@@ -5,25 +5,49 @@
  * oscillator at amp = 1.0 (Q15 32767) contributes VOICE_FS. */
 #define VOICE_FS 24000           /* per-voice level: one voice peaks near -6 dBFS before the master */
 
-static inline int32_t mulq15(int32_t a, int32_t b) { return (a * b) >> 15; }
+#ifdef __PI32V2__
+/* SRAM (.pool) mirrors of hot audio lookup tables: keeps audio ISR reads out of
+ * the 32 KiB XIP flash cache so FM6/Analog/FX never evict paint or ISR code. */
+static int16_t sine_ram[1025] __attribute__((section(".pool")));
+static int16_t tanh_ram[257] __attribute__((section(".pool")));
+static uint16_t svf_g_ram[128] __attribute__((section(".pool")));
+_Static_assert(sizeof sine_ram == sizeof SINE, "sine_ram size");
+_Static_assert(sizeof tanh_ram == sizeof TANH_Q15, "tanh_ram size");
+_Static_assert(sizeof svf_g_ram == sizeof SVF_G, "svf_g_ram size");
+#define DSP_SINE sine_ram
+#define DSP_TANH tanh_ram
+#define DSP_SVF_G svf_g_ram
+static void dsp_ram_tables_init(void)
+{
+    memcpy(sine_ram, SINE, sizeof SINE);
+    memcpy(tanh_ram, TANH_Q15, sizeof TANH_Q15);
+    memcpy(svf_g_ram, SVF_G, sizeof SVF_G);
+}
+#else
+#define DSP_SINE SINE
+#define DSP_TANH TANH_Q15
+#define DSP_SVF_G SVF_G
+#endif
+
+AUDIO_INLINE int32_t mulq15(int32_t a, int32_t b) { return (a * b) >> 15; }
 /* a * k / 65536 without 64-bit: a up to 2^31, k Q16 */
-static inline int32_t mulq16(int32_t a, uint32_t k)
+AUDIO_INLINE int32_t mulq16(int32_t a, uint32_t k)
 {
     return (int32_t)(((a >> 16) * (int32_t)k) + (int32_t)(((uint32_t)(a & 0xFFFF) * k) >> 16));
 }
-static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+AUDIO_INLINE int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* sine, linearly interpolated between the 1024 table points (plain lookup: THD -55 dB) */
-static inline int32_t sine_i(uint32_t ph)
+AUDIO_INLINE int32_t sine_i(uint32_t ph)
 {
     uint32_t i = ph >> 22;
-    int32_t a = SINE[i], b = SINE[(i + 1u) & 1023u];
+    int32_t a = DSP_SINE[i], b = DSP_SINE[(i + 1u) & 1023u];
     return a + (((b - a) * (int32_t)((ph >> 7) & 0x7FFFu)) >> 15);
 }
-static inline int32_t osc_sine(uint32_t ph) { return sine_i(ph); }
+AUDIO_INLINE int32_t osc_sine(uint32_t ph) { return sine_i(ph); }
 
 /* polyBLEP residual (Q15) around a wrap of a phase accumulator */
-static inline int32_t blep(uint32_t ph, uint32_t inc)
+AUDIO_INLINE int32_t blep(uint32_t ph, uint32_t inc)
 {
     uint32_t d = inc >> 15;
     int32_t x;
@@ -40,17 +64,17 @@ static inline int32_t blep(uint32_t ph, uint32_t inc)
     return 0;
 }
 
-static inline int32_t osc_saw(uint32_t ph, uint32_t inc)
+AUDIO_INLINE int32_t osc_saw(uint32_t ph, uint32_t inc)
 {
     return ((int32_t)(ph >> 16) - 32768) - blep(ph, inc);
 }
 
-static inline int32_t osc_pulse(uint32_t ph, uint32_t inc, uint32_t pw)
+AUDIO_INLINE int32_t osc_pulse(uint32_t ph, uint32_t inc, uint32_t pw)
 {
     return (osc_saw(ph, inc) - osc_saw(ph + pw, inc)) >> 1;
 }
 
-static inline int32_t osc_tri(uint32_t ph)
+AUDIO_INLINE int32_t osc_tri(uint32_t ph)
 {
     int32_t s = (int32_t)(ph >> 15);                 /* 0..131071 */
     return s < 65536 ? s - 32768 : 98303 - s;
@@ -58,18 +82,18 @@ static inline int32_t osc_tri(uint32_t ph)
 
 /* tanh(x / 32768) * 32767, linearly interpolated (a plain lookup gives
  * 256-unit steps, audible on quiet signals) */
-static inline int32_t softclip(int32_t x)
+AUDIO_INLINE int32_t softclip(int32_t x)
 {
     int32_t a = x < 0 ? -x : x, i = a >> 8, y;
     if (i >= 256)
-        y = TANH_Q15[256];                           /* continuous with the table */
+        y = DSP_TANH[256];                           /* continuous with the table */
     else
-        y = TANH_Q15[i] + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (a & 255)) >> 8);
+        y = DSP_TANH[i] + (((DSP_TANH[i + 1] - DSP_TANH[i]) * (a & 255)) >> 8);
     return x < 0 ? -y : y;
 }
 
 /* xorshift32 */
-static inline uint32_t noise32(int32_t *st)
+AUDIO_INLINE uint32_t noise32(int32_t *st)
 {
     uint32_t s = (uint32_t)*st;
     s ^= s << 13;
@@ -82,25 +106,25 @@ static inline uint32_t noise32(int32_t *st)
 /* Trapezoidal SVF (A. Simper), unconditionally stable. Coefficients per
  * block in Q13; signals stay within +-150000 so products fit in 32 bits. */
 typedef struct { int32_t a1, a2, a3; } tsvf_t;
-static inline void tsvf_coef_k(tsvf_t *c, int32_t cut, int32_t k)   /* cut: 0..127 << 8, k: damping Q12 */
+AUDIO_INLINE void tsvf_coef_k(tsvf_t *c, int32_t cut, int32_t k)   /* cut: 0..127 << 8, k: damping Q12 */
 {
     int32_t i, g, den;
     cut = clamp(cut, 0, 127 << 8);
     i = cut >> 8;
-    g = SVF_G[i];
+    g = DSP_SVF_G[i];
     if (i < 127)                                       /* between table points: sweeps without 128 steps */
-        g += ((SVF_G[i + 1] - g) * (cut & 255)) >> 8;
+        g += ((DSP_SVF_G[i + 1] - g) * (cut & 255)) >> 8;
     den = 4096 + ((g * (g + k)) >> 12);
     c->a1 = (int32_t)((4096u << 13) / (uint32_t)den);
     c->a2 = (c->a1 * g) >> 12;
     c->a3 = (c->a2 * g) >> 12;
 }
-static inline void tsvf_coef(tsvf_t *c, int32_t cut, int32_t reso)   /* reso 0..127: damping 2.0 .. ~0.15 */
+AUDIO_INLINE void tsvf_coef(tsvf_t *c, int32_t cut, int32_t reso)   /* reso 0..127: damping 2.0 .. ~0.15 */
 {
     tsvf_coef_k(c, cut, 8192 - reso * 7600 / 127);
 }
 
-static inline int32_t tsvf_lp(const tsvf_t *c, int32_t in, int32_t *ic1, int32_t *ic2)
+AUDIO_INLINE int32_t tsvf_lp(const tsvf_t *c, int32_t in, int32_t *ic1, int32_t *ic2)
 {
     int32_t v3 = in - *ic2;
     int32_t v1 = (c->a1 * *ic1 + c->a2 * v3) >> 13;
@@ -117,7 +141,7 @@ static inline int32_t tsvf_lp(const tsvf_t *c, int32_t in, int32_t *ic1, int32_t
 #if (1 << CTL_LOG2) != CTL
 #error "CTL_LOG2 does not match CTL"
 #endif
-static inline int32_t amp_at(const vmod_t *m, uint32_t i)
+AUDIO_INLINE int32_t amp_at(const vmod_t *m, uint32_t i)
 {
     int32_t x = (m->amp1 - m->amp0) * (int32_t)i;
     return m->amp0 + ((x + ((x >> 31) & (CTL - 1))) >> CTL_LOG2);
@@ -125,13 +149,13 @@ static inline int32_t amp_at(const vmod_t *m, uint32_t i)
 
 /* a voice's sample s (Q15) at the amplitude ramp's sample i, scaled to the voice level (VOICE_FS);
  * engines whose signal peaks near half scale add it << 1 */
-static inline int32_t voice_amp(int32_t s, const vmod_t *m, uint32_t i)
+AUDIO_INLINE int32_t voice_amp(int32_t s, const vmod_t *m, uint32_t i)
 {
     return mulq15(mulq15(s, amp_at(m, i)), VOICE_FS);
 }
 
 /* linear up to k, then a soft knee: only the peaks above k saturate (|y| - k must stay < 2^30) */
-static inline int32_t soft_knee(int32_t y, int32_t k)
+AUDIO_INLINE int32_t soft_knee(int32_t y, int32_t k)
 {
     int32_t a = y < 0 ? -y : y;
     if (a <= k)
@@ -142,9 +166,11 @@ static inline int32_t soft_knee(int32_t y, int32_t k)
 
 /* phase increment of pitch16 (1/16 semitone) plus ct cents: whole 1/16 semitones from the table,
  * the rest (and fine, in 1/4096) as a factor (1 ct = 2.367 / 4096) */
-static inline uint32_t cents_inc(int32_t pitch16, int32_t ct, int32_t fine)
+AUDIO_INLINE uint32_t cents_inc(int32_t pitch16, int32_t ct, int32_t fine)
 {
     int32_t d16 = ct * 16 / 100, rem = ct * 16 - d16 * 100;          /* rem: 1/1600 semitone */
-    uint32_t inc = pitch_inc(clamp(pitch16 + d16, 0, 2047));
+    uint32_t p = (uint32_t)clamp(pitch16 + d16, 0, 2047);
+    uint32_t i = p + 64u, o = (i * 21846u) >> 22;
+    uint32_t inc = PITCH_OCT[i - o * 192u] >> (10u - o);
     return inc + (uint32_t)((int32_t)(inc >> 12) * (rem * 2367 / 16000 + fine));
 }
