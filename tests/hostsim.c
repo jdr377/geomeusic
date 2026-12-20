@@ -45,6 +45,7 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
  * guarded). These renders stay the full Felucca's: the toy off, so keyboard_block is the grown-ups' one here. */
 volatile uint8_t geomode_on;                        /* 0 */
 volatile uint32_t gm_kick_due = 0xFFFFFFFFu;        /* never due: fx.c's kick stays silent here */
+volatile uint32_t gm_snare_due = 0xFFFFFFFFu;       /* never due: fx.c's snare stays silent here */
 volatile uint8_t gm_protect_note[128];              /* 0: voice.c's victims are unprotected, as upstream */
 void gm_drain_events(void) {}                       /* nothing queues notes from this thread */
 void geomode_keys(uint32_t cur, uint32_t ch) { (void)cur; (void)ch; }

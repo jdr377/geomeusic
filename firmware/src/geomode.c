@@ -153,6 +153,7 @@ enum {
     SIGN_WEAVE = PHR_CANCELLED + 1, SIGN_CUBE, SIGN_POP, SIGN_LAGOON, SIGN_SHERBET,
     SIGN_BELL, SIGN_MARIMBA, SIGN_ORGAN, SIGN_REED, SIGN_BASS, SIGN_HARP, SIGN_HALL,
     SIGN_SKIP, SIGN_HEART, SIGN_TEMPO, SIGN_RECORD, SIGN_PLAY, SIGN_PAUSE, SIGN_HOME, SIGN_ORIGINAL,
+    SIGN_RING, SIGN_ACID, SIGN_BRASS, SIGN_WIND,
     SIGN_COUNT
 };
 _Static_assert(SIGN_COUNT - PHR_CAROUSEL <= sizeof GM_GLYPHS / sizeof GM_GLYPHS[0], "panel glyphs");
@@ -176,18 +177,19 @@ static const uint8_t GM_PAL_SHERBET[][3] = {
     {60, 240, 192}, {255, 246, 217}, {204, 91, 245}, {108, 51, 120}
 };
 static const gm_scheme_t GM_SCHEMES[] = {
+    {GM_PAL_NEON, 20u, 2u, {17u, 11u, 13u, 6u, 10u, 19u, 16u}, PHR_NEON},
     {GM_PAL_EARTH, 21u, 0u, {5u, 1u, 17u, 2u, 20u, 13u, 3u}, PHR_EARTH},
     {GM_PAL_CUBE, 6u, 5u, {0, 1, 2, 3, 4, 6, 7}, SIGN_CUBE},
     {GM_PAL_POP, 4u, 5u, {1, 2, 0, 4, 3, 6, 7}, SIGN_POP},
     {GM_PAL_LAGOON, 7u, 5u, {3, 4, 1, 4, 2, 6, 7}, SIGN_LAGOON},
     {GM_PAL_SHERBET, 7u, 5u, {0, 1, 2, 3, 4, 6, 7}, SIGN_SHERBET},
-    {GM_PAL_NEON, 20u, 2u, {17u, 11u, 13u, 6u, 10u, 19u, 16u}, PHR_NEON},
     {GM_PAL_DUST, 20u, 0u, {8u, 6u, 12u, 7u, 15u, 13u, 19u}, PHR_DUST},
     {GM_PAL_BW, 2u, 1u, {1u, 0u, 1u, 0u, 1u, 0u, 1u}, PHR_BW},
 };
-static const uint8_t (*gm_pal_base)[3] = GM_PAL_EARTH;   /* the current scheme's table */
-static uint32_t gm_pal_use = 21u, gm_scheme_idx, gm_cross_idx;
-static uint8_t gm_paint_pal[GM_NPAINT] = {5u, 1u, 17u, 2u, 20u, 13u, 3u};
+static const uint8_t (*gm_pal_base)[3] = GM_PAL_NEON;    /* the current scheme's table */
+static uint32_t gm_pal_use = 20u, gm_scheme_idx = 0u, gm_cross_idx = 2u;
+static uint8_t gm_paint_pal[GM_NPAINT] = {17u, 11u, 13u, 6u, 10u, 19u, 16u};
+static uint8_t gm_scheme_ready;
 static const uint8_t GM_MASK[GM_NPAINT] = {1u, 2u, 4u, 3u, 6u, 5u, 7u};  /* red=1 yellow=2 blue=4 */
 static const uint8_t GM_PAINT_OF_MASK[8] = {0u, 0u, 1u, 3u, 2u, 5u, 4u, 6u};
 static const uint16_t GM_RAD[GM_NPAINT] = {224u, 208u, 196u, 244u, 232u, 232u, 224u};  /* Q4 units at SXN=2 */
@@ -334,7 +336,7 @@ static uint32_t gm_ca_rule;                              /* the rule in force no
 static uint8_t gm_ca_on;                                 /* sheet woken by a KNOB 3 twist while the FX mode is off (no effect sounds); cycling FX back to off clears it */
 static int gm_ca_active(void)                            /* the sheet shows and scrolls: an FX mode selected, or woken by the rule dial */
 {
-    return (gm_fx_mode >= 1u && gm_fx_mode <= 7u) || gm_ca_on;
+    return (gm_fx_mode >= 1u && gm_fx_mode <= 8u) || gm_ca_on;
 }
 static uint32_t gm_ca_head;                              /* storage slot of screen row 0 (the sheet is a ring) */
 static uint8_t gm_ca_col[GH];                            /* palette index (0..gm_pal_use-1) per row, born with its row */
@@ -344,16 +346,15 @@ static uint8_t gm_sheet_ink(uint8_t ink)
 {
     if (gm_pal_use == 2u)
         return 1u;
-    /* Bright palettes scroll a new band every two beats. Other
-     * palettes keep one colour per rule as before. */
-    return (uint8_t)(((ink & 31u) + (gm_pal_use <= 7u ? ink >> 5 : 0u)) % gm_pal_use);
+    return (uint8_t)((ink & 31u) % gm_pal_use);
 }
 static void gm_ca_colour(uint32_t row)
 {
-    gm_ca_ink[row] = (uint8_t)((gm_ca_reg & 31u) | (((gm_ca_rows++ / 12u) & 7u) << 5));
+    gm_ca_rows++;
+    gm_ca_ink[row] = (uint8_t)(gm_ca_reg & 31u);
     gm_ca_col[row] = gm_sheet_ink(gm_ca_ink[row]);
 }
-static const uint8_t GM_CA_RULE[7] = {110u, 30u, 101u, 126u, 90u, 45u, 150u};
+static const uint8_t GM_CA_RULE[8] = {110u, 30u, 101u, 126u, 90u, 45u, 150u, 73u};
 /* The cycle covers entries 0..gm_pal_use-1 (the darkest tail entries are
  * left out: the ground is black too, so near-black inks would sink).
  * gm_pal_rgb[idx][on] is that entry's colour, dead cells at a fifth. */
@@ -431,6 +432,7 @@ static void gm_scheme_apply(uint32_t idx)
         gm_ca_col[y] = gm_sheet_ink(gm_ca_ink[y]);
     memset(gm_sig, 0, sizeof gm_sig);
     gm_dirty_all = 1;
+    gm_scheme_ready = 1u;
 }
 static inline uint32_t gm_ca_srow(uint32_t y)            /* screen row y -> storage slot */
 {
@@ -461,7 +463,7 @@ static void gm_ca_fill(uint32_t mode)                    /* a fresh sheet: one s
 {
     uint32_t seedx = mode == 1u ? GW / 4u : GW / 2u;     /* seed cell: quarter in for rule 110, centre otherwise */
     uint32_t cur[GM_CA_WORDS] = {0}, nxt[GM_CA_WORDS], y, i;
-    if (mode < 1u || mode > 7u)
+    if (mode < 1u || mode > 8u)
         return;
     gm_ca_rule = GM_CA_RULE[mode - 1u];                  /* the dial starts at this mode's preset rule */
     if (!gm_ca_init)
@@ -491,25 +493,40 @@ static void gm_ca_fill(uint32_t mode)                    /* a fresh sheet: one s
     memset(gm_sig, 0, sizeof gm_sig);                    /* every cell repaints over the new sheet */
     gm_dirty_all = 1;
 }
-/* Audition the rule in the bottom slot. Only the beat clock scrolls
- * the sheet, even if the encoder reports many detents in one frame. */
+static void gm_ca_seed_biased(uint32_t *dst)
+{
+    uint32_t i, any = 0u;
+    for (i = 0; i < GM_CA_WORDS; i++) {
+        uint32_t a = ((uint32_t)gm_rnd() << 16) | (uint32_t)gm_rnd();
+        uint32_t b = ((uint32_t)gm_rnd() << 16) | (uint32_t)gm_rnd();
+        dst[i] = a & b;                                  /* ~25% live density: rich neighborhoods with empty space */
+    }
+    dst[GM_CA_WORDS - 1u] &= GM_CA_MASK;
+    for (i = 0; i < GM_CA_WORDS; i++)
+        any |= dst[i];
+    if (!any)
+        dst[0] = 0x5cu << 12;
+}
+/* Audition the rule in the bottom slot using a biased random row (~25% live)
+ * so switching rules immediately yields productive patterns with breathing
+ * room. Only the beat clock scrolls the sheet. */
 static void gm_ca_preview(void)
 {
     uint32_t row = gm_ca_srow(GH - 1u), seed[GM_CA_WORDS];
-    const uint32_t *prev = gm_ca[gm_ca_srow(GH - 2u)];
-    uint32_t flat = 1u, fill = (prev[0] & 1u) ? ~0u : 0u;
-    for (uint32_t i = 0; i < GM_CA_WORDS; i++) {
-        seed[i] = prev[i];
-        if (seed[i] != (i + 1u == GM_CA_WORDS ? fill & GM_CA_MASK : fill))
-            flat = 0u;
-    }
-    /* A uniform parent stays uniform under every rule. This small
-     * seed supplies all eight neighbourhoods without disturbing history. */
-    if (flat)
-        seed[0] ^= 0x5cu << 12;
+    gm_ca_seed_biased(seed);
     gm_ca_step(seed, gm_ca[row], gm_ca_rule);
+    if (gm_ca_rule > 0u && gm_ca_rule < 255u) {
+        uint32_t flat = 1u, fill = (gm_ca[row][0] & 1u) ? ~0u : 0u;
+        for (uint32_t i = 0; i < GM_CA_WORDS; i++)
+            if (gm_ca[row][i] != (i + 1u == GM_CA_WORDS ? fill & GM_CA_MASK : fill))
+                flat = 0u;
+        if (flat) {
+            seed[0] = (seed[0] & ~(0x3ffu << 11)) | (0x5cu << 12);
+            gm_ca_step(seed, gm_ca[row], gm_ca_rule);
+        }
+    }
     gm_ca_reg++;
-    gm_ca_ink[row] = (uint8_t)((gm_ca_ink[row] & 0xe0u) | (gm_ca_reg & 31u));
+    gm_ca_ink[row] = (uint8_t)(gm_ca_reg & 31u);
     gm_ca_col[row] = gm_sheet_ink(gm_ca_ink[row]);
     gm_row_force[GH - 1u] = 1;
 }
@@ -565,10 +582,11 @@ static const uint16_t *gm_word_syms;                   /* non-null: the word is 
 static uint32_t gm_word_nsym;
 static uint16_t gm_word_symbuf[GM_PHRASE_MAX];         /* copied at say time (a phrase is at most GM_PHRASE_MAX glyphs) */
 static uint32_t gm_word_scale = 4;
-static uint32_t gm_word_echo, gm_echo_copies;            /* the ECHO word carries a fading trail of copies behind it */
+static int8_t gm_word_echo;                              /* -1 down-left (Echo), 0 none, +1 down-right (Hall) */
+static uint32_t gm_echo_copies;                          /* ghost copy count (1..4) */
 static uint32_t gm_word_pending;                         /* a word said while a CA step's repaint is queued: its debut waits one paint, the sheet never does */
-static uint8_t gm_swatch;
-static uint32_t gm_bar_until, gm_bar_val;                /* KNOB 1's wordless intensity bar (0..127) */
+static uint8_t gm_swatch, gm_bar_bipolar;
+static uint32_t gm_bar_until, gm_bar_val;                /* KNOB 1's wordless intensity bar (0..127, or 0..128 bipolar centered at 64) */
 static int32_t gm_word_x0, gm_word_y0 = 200;
 
 static void gm_word_invalidate(void)
@@ -612,6 +630,7 @@ static void gm_say_scale(const char *w, uint32_t scale)
     gm_word_w = (len * 6u - 1u) * scale;
     gm_word_h = 5u * scale;
     gm_word_echo = 0;                                    /* a plain say carries no trail */
+    gm_bar_bipolar = 0;
     gm_word_until = gm_now + 1500u;
     gm_word_scale = scale;
     gm_word_x0 = (240 - (int32_t)gm_word_w) / 2;
@@ -631,6 +650,7 @@ static void gm_say_syms(const uint16_t *glyphs, uint32_t n, uint32_t scale)
         gm_word_symbuf[i] = glyphs[i];
     gm_word_text = "";
     gm_bar_until = 0;
+    gm_bar_bipolar = 0;
     gm_swatch = 0;
     gm_word_syms = gm_word_symbuf;
     gm_word_nsym = n;
@@ -663,12 +683,13 @@ static void gm_say(const char *w)
 
 void geomode_say(const char *w) { gm_say(w); }
 
-/* the echo knob's glyphs: ECHO with copies of itself trailing off
- * down-left, more copies the more echo is dialled in */
-static void gm_say_echo_phrase(uint32_t phr, uint32_t copies)
+/* the space knob's glyphs: ECHO with copies trailing off down-left (-1),
+ * or HALL with copies trailing off down-right (+1), more copies the further
+ * from centre */
+static void gm_say_echo_phrase(uint32_t phr, uint32_t copies, int8_t dir)
 {
     gm_say_phrase(phr);
-    gm_word_echo = 1;
+    gm_word_echo = dir;
     gm_echo_copies = copies > 4u ? 4u : copies;
 }
 void geomode_say_phrase(uint32_t phr) { gm_say_phrase(phr); }   /* main.c: the UBOOT cancel */
@@ -731,8 +752,8 @@ static int gm_word_px_at(int32_t px, int32_t py, int32_t x0, int32_t y0)
 static int gm_word_px(int32_t px, int32_t py) { return gm_word_px_at(px, py, gm_word_x0, gm_word_y0); }
 
 /* the word's brightness at a pixel: full for the word itself, and for
- * an echo word a trail of copies drifting down-left, each fainter,
- * the count set by how much echo is dialled in */
+ * an echo/hall word a trail of copies drifting down-left (-1) or
+ * down-right (+1), each fainter, count set by how much space is dialled in */
 static uint32_t gm_echo_val(int32_t px, int32_t py)   /* the echo trail only (the composite already knows the glyph bit from its halo grid) */
 {
     static const uint8_t ECHO_BRIGHT[4] = {170u, 120u, 75u, 40u};
@@ -740,8 +761,9 @@ static uint32_t gm_echo_val(int32_t px, int32_t py)   /* the echo trail only (th
     if (gm_pal_use == 2u)
         return 0u;   /* BW: no grey echo trails, just black and white */
     if (gm_word_echo) {
+        int32_t sx = gm_word_echo > 0 ? -6 : 6;
         for (i = 1; i <= gm_echo_copies; i++) {
-            if (gm_word_px_at(px + 6 * (int32_t)i, py - 3 * (int32_t)i, gm_word_x0, gm_word_y0) && ECHO_BRIGHT[i - 1] > v)
+            if (gm_word_px_at(px + sx * (int32_t)i, py - 3 * (int32_t)i, gm_word_x0, gm_word_y0) && ECHO_BRIGHT[i - 1] > v)
                 v = ECHO_BRIGHT[i - 1];
         }
     }
@@ -1094,7 +1116,7 @@ static struct {
     int16_t size;                                        /* percent: blob size, locked at 40 */
     uint8_t mood;                                        /* carousel, bounce, still, weave */
     uint8_t family;                                      /* index into GM_FAMILIES */
-    uint8_t freeze, hold_level, flip, auto_on, seq_on, arp_mode;
+    uint8_t freeze, hold_level, flip, auto_on, seq_on, arp_mode, arp_fast;
     uint8_t env_mode;                                    /* ENV button: 0 off (family envelope), 1 staccato, 2 mid, 3 open */
     uint32_t wiggle_until, last_hand, next_auto;
 } gm_ctl;
@@ -1201,22 +1223,27 @@ static uint32_t gm_tempo_painted = 0xFFFFFFFFu;   /* the ticker index the last p
 static void gm_arp_step(void);                         /* defined with the keys below */
 static void gm_tempo_poll(void)
 {
-    static uint32_t last = 0xFFFFFFFFu, bar_bpm = 0xFFFFFFFFu, bar_cached;
+    static uint32_t last = 0xFFFFFFFFu, sub_last = 0xFFFFFFFFu, bar_bpm = 0xFFFFFFFFu, bar_cached;
     uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
     if (bpm != bar_bpm) {   /* the bar length's division, only when SELECT moved (gm_knobs ran earlier this turn) */
         bar_bpm = bpm;
         bar_cached = 240000u / bpm;
     }
     uint32_t bar = bar_cached;   /* the ticker ticks one bar, whatever the loop's length */
-    uint32_t idx = bar ? (gm_now % bar) * GM_TEMPO_N / bar : 0u;
+    uint32_t sub = bar ? (gm_now % bar) * (GM_TEMPO_N * 2u) / bar : 0u;
+    uint32_t idx = sub >> 1;
     gm_tempo_idx = idx;
     if (idx != last) {
         uint32_t ti;   /* only the eight ticker cells change colour: only their signatures are spent */
         for (ti = 0; ti < GM_TEMPO_N; ti++)
             gm_sig[(GH - 1u) * GW + 84u / SXN + ti * (10u / SXN)] = 0;
         last = idx;
-        if (gm_ctl.arp_mode)
-            gm_arp_step();                               /* one arpeggio note per quaver, on the ticker's grid */
+    }
+    if (sub != sub_last) {
+        uint32_t prev_idx = sub_last >> 1;
+        sub_last = sub;
+        if (gm_ctl.arp_mode && (gm_ctl.arp_fast || idx != prev_idx))
+            gm_arp_step();                               /* 8th or 16th note arpeggio on the ticker's grid */
     }
 }
 /* The CA grid runs at six rows per beat. */
@@ -1246,31 +1273,38 @@ static void gm_ca_tick(uint32_t now)
         gm_ca_k = gm_ca_k_after(now, rate);              /* a long stall: drop the missed rows rather than burst them */
 }
 #define GM_LOOP_MAX 64u
-static struct { uint16_t t; uint16_t len; uint8_t k; } gm_loop[GM_LOOP_MAX];   /* len: held ms at the recording tempo (0 = still held) */
+static struct { uint16_t t; uint16_t len; uint8_t k; int8_t trans; } gm_loop[GM_LOOP_MAX];   /* len: held ms at the recording tempo (0 = still held) */
 static uint32_t gm_gate_ms;                            /* loop playback: gate for the next tapped trigger (0 = the usual tap) */
 static uint8_t gm_loop_n, gm_loop_state;                 /* 0 off, 1 recording, 2 playing, 3 paused (PLAY) */
 static uint32_t gm_loop_start, gm_loop_next;
 static uint16_t gm_loop_pos;
-/* SEQ kick timing: beats fall on the absolute tempo grid (the same
+/* SEQ drum timing: beats fall on the absolute tempo grid (the same
  * phase as the tempo ticker), never on whenever SEQ was pressed, and
- * the due time is published for fx.c to fire in the audio block the
- * moment it falls due — the main loop's ~15 ms cadence must not be
- * allowed to quantise the kick (that jitter was the sloppiness). */
-volatile uint32_t gm_kick_due = 0xFFFFFFFFu;             /* next grid beat (fm1_ms); fx.c consumes it */
+ * the due times are published for fx.c to fire in the audio block the
+ * moment they fall due — the main loop's ~15 ms cadence must not be
+ * allowed to quantise the drums (that jitter was the sloppiness). */
+volatile uint32_t gm_kick_due = 0xFFFFFFFFu;             /* next kick beat (fm1_ms); fx.c consumes it */
+volatile uint32_t gm_snare_due = 0xFFFFFFFFu;            /* next snare beat (fm1_ms); fx.c consumes it */
 static uint32_t gm_kick_origin;
 static uint32_t gm_kick_bpm_seen;
 /* Shared grid for the speaker and the SEQ lamp. Two bars of sixteenths. */
 static const uint32_t GM_KICKS[] = {
     0u, 0x11111111u, 0x01101041u, 0x49494949u, 0x0D010901u
 };
-static uint32_t gm_kick_next_due(uint32_t now)   /* next marked sixteenth */
+static const uint32_t GM_SNARES[] = {
+    0u, 0x10101010u, 0x01000100u, 0x10101010u, 0x01000100u
+};
+_Static_assert(NELEM(GM_SNARES) == NELEM(GM_KICKS), "snare patterns match kicks");
+static uint32_t gm_drum_next_due(uint32_t now, uint32_t mask)   /* next marked sixteenth */
 {
+    if (!mask)
+        return 0xFFFFFFFFu;
     now -= gm_kick_origin;
     uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
     uint32_t rate = bpm * 4u;
     uint32_t a = now / 60000u, b = now % 60000u;         /* 32-bit decomposition: now*rate would overflow, and */
     uint32_t k = a * rate + (b * rate) / 60000u + 1u;    /* the 64-bit div helper is not linked in this build */
-    while (!((GM_KICKS[gm_ctl.seq_on] >> (k & 31u)) & 1u))
+    while (!((mask >> (k & 31u)) & 1u))
         k++;
     return gm_kick_origin + (k / rate) * 60000u + ((k % rate) * 60000u + rate - 1u) / rate;
 }
@@ -1353,6 +1387,7 @@ static void gm_loop_randomize(void)
         gm_loop[n].t = (uint16_t)t;
         gm_loop[n].len = (uint16_t)(len ? len : 1u);
         gm_loop[n].k = (uint8_t)key;
+        gm_loop[n].trans = gm_ctl.trans;
         n++;
         if (gm_rnd() % 5u == 0u && n < GM_LOOP_MAX) {    /* now and then, a harmony note with it */
             hk = (int32_t)key + ((gm_rnd() & 1u) ? 7 : -7);
@@ -1361,6 +1396,7 @@ static void gm_loop_randomize(void)
                 gm_loop[n].t = (uint16_t)t;
                 gm_loop[n].len = (uint16_t)(len ? len : 1u);
                 gm_loop[n].k = (uint8_t)hk;
+                gm_loop[n].trans = gm_ctl.trans;
                 n++;
             }
         }
@@ -1406,14 +1442,16 @@ static const uint8_t GM_SCALES[GM_NSCALE][12] = {
     {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u},   /* CHROME (chromatic) */
 };
 static const uint8_t GM_SCALE_LEN[GM_NSCALE] = {5u, 5u, 7u, 7u, 6u, 6u, 7u, 7u, 7u, 7u, 7u, 5u, 7u, 7u, 5u, 5u, 12u};
+static const int8_t GM_SCALE_OCT[GM_NSCALE] = {-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, -1, -1, 1};   /* whole-octave centering so key 13 stays near C4 (55..63) across all scales */
 static const uint8_t GM_SCALE_PHRASE[GM_NSCALE] = {PHR_PENTA, PHR_JAPAN, PHR_MINOR, PHR_MAJOR, PHR_BLUES, PHR_TONE, PHR_DORIAN,
     PHR_LYDIAN, PHR_MIXO, PHR_PHRYG, PHR_MELODIC, PHR_MINPENT, PHR_HUNGAR, PHR_PERSIA, PHR_INSEN, PHR_AUG, PHR_CHROME};
-#define GM_PBASE 36u                                     /* MIDI note of key 0 in C (before the root offset) */
+#define GM_PBASE 36u                                     /* MIDI note of key 0 in C at octave offset 0 (before GM_SCALE_OCT and root) */
 /* KNOB 4's root phrases are the 24 "C MAJ".."B MIN" encodings, contiguous in symbols.json order */
 _Static_assert(PHR_C_MIN == PHR_C_MAJ + 1 && PHR_B_MIN == PHR_C_MAJ + 23, "root phrases contiguous");
 static const uint8_t GM_SCALE_MINOR[GM_NSCALE] = {0u, 1u, 1u, 0u, 1u, 0u, 1u, 0u, 0u, 1u, 1u, 1u, 1u, 0u, 0u, 0u, 0u};   /* 1 when the scale's root phrase is the MIN one */
 static uint8_t gm_key[27];
 static uint8_t gm_hold_note[27];                         /* SAVE-frozen chord: pitch by key snapshot at freeze-on (0 = none); those notes sustain after the hand lets go until unfreeze */
+static int8_t gm_key_trans[27], gm_hold_trans[27];       /* transpose active when each held or SAVE-frozen key was struck */
 /* Original keeps the actual hand voices. High moves to the darker
  * track at velocity 80, then medium and low glide down 6 dB each. */
 static const uint8_t GM_HOLD_LVL[] = {100u, 100u, 88u, 76u};
@@ -1798,10 +1836,11 @@ static void gm_composite(uint32_t y, uint32_t cx)
     /* the cell's pixel range must intersect the word's box (the +1
      * fudge here used to clip glyph edges at SXN=4), widened by the
      * echo word's trail when one is up */
-    int32_t wbx0 = gm_word_x0 - (gm_word_echo ? (int32_t)gm_echo_copies * 6 : 0);
+    int32_t wbx0 = gm_word_x0 - (gm_word_echo < 0 ? (int32_t)gm_echo_copies * 6 : 0);
+    int32_t wbx1 = gm_word_x0 + (int32_t)gm_word_w + (gm_word_echo > 0 ? (int32_t)gm_echo_copies * 6 : 0);
     int32_t wby1 = gm_word_y0 + (int32_t)gm_word_h + (gm_word_echo ? (int32_t)gm_echo_copies * 3 : 0);
     int word_col = gm_word_text && !gm_word_pending && gm_now < gm_word_until &&
-                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 2 && (int32_t)(cx * SXN) <= gm_word_x0 + (int32_t)gm_word_w + 1 &&
+                   (int32_t)(cx * SXN) + (int32_t)SXN - 1 >= wbx0 - 2 && (int32_t)(cx * SXN) <= wbx1 + 1 &&
                    (int32_t)(y * SXN) + (int32_t)SXN - 1 >= gm_word_y0 - 2 && (int32_t)(y * SXN) <= wby1 + 1;
     int ticker_cell = 0;
     uint16_t ticker565 = 0;
@@ -1994,8 +2033,18 @@ static void gm_composite(uint32_t y, uint32_t cx)
                     } else if (py == 233) {
                         int32_t px = (int32_t)(cx * SXN + (k & (SXN - 1u)));
                         int32_t bx = px - 90;
-                        if (bx >= 0 && bx <= 59 && (bx == 0 || bx == 59 || (uint32_t)bx * 127u <= gm_bar_val * 59u))
-                            out565 = 0xFFFFu;
+                        if (bx >= 0 && bx <= 59) {
+                            int lit;
+                            if (gm_bar_bipolar) {
+                                lit = bx == 0 || bx == 30 || bx == 59 ||
+                                      (gm_bar_val < 64u && bx < 30 && (uint32_t)(30 - bx) * 64u <= (64u - gm_bar_val) * 30u) ||
+                                      (gm_bar_val > 64u && bx > 30 && (uint32_t)(bx - 30) * 64u <= (gm_bar_val - 64u) * 29u);
+                            } else {
+                                lit = bx == 0 || bx == 59 || (uint32_t)bx * 127u <= gm_bar_val * 59u;
+                            }
+                            if (lit)
+                                out565 = 0xFFFFu;
+                        }
                     }
                 }
                 gm_cellpx[cx][k] = out565;
@@ -2335,41 +2384,51 @@ static uint32_t gm_group(uint32_t k, uint32_t *deg)      /* 9 keys per paint pot
     return k / 9u;
 }
 
-static uint32_t gm_note_key(uint32_t k)                  /* key 0..26, low to high, never repeating */
+static uint32_t gm_note_key_at(uint32_t k, int32_t trans)  /* key 0..26, low to high, at explicit transpose */
 {
     uint32_t sc = gm_ctl.scale % GM_NSCALE, len = GM_SCALE_LEN[sc];
-    int32_t step = (int32_t)GM_SCALES[sc][k % len] + 12 * (int32_t)(k / len);
-    int32_t n = (int32_t)GM_PBASE + step + gm_ctl.root + gm_ctl.trans;
+    int32_t step = (int32_t)GM_SCALES[sc][k % len] + 12 * ((int32_t)(k / len) + (int32_t)GM_SCALE_OCT[sc]);
+    int32_t n = (int32_t)GM_PBASE + step + gm_ctl.root + trans;
     return (uint32_t)(n < 1 ? 1 : n > 127 ? 127 : n);
 }
 
-/* Scale, root (KNOB 4) and transpose (OCT buttons) all feed gm_note_key, and
- * the loop already follows them (it stores keys, not pitches). Notes already
- * sounding store pitches, so retune them here: a hand-held note moves on its
- * zone track, a saved note on its current layer. The key's blob follows to the
- * new pitch, so held-slot and wall logic keep seeing the pitch it sounds. */
+static uint32_t gm_note_key(uint32_t k)                  /* key 0..26, low to high, never repeating */
+{
+    return gm_note_key_at(k, gm_ctl.trans);
+}
+
+/* Scale and root (KNOB 4) feed gm_note_key_at, preserving each held or frozen
+ * key's own octave transpose (OCT-/OCT+ only affect newly pressed user keys).
+ * Notes already sounding store pitches, so retune them here: a hand-held note
+ * moves on its zone track, a saved note on its current layer. The key's blob
+ * follows to the new pitch, so held-slot and wall logic keep seeing the pitch
+ * it sounds. */
 static void gm_retune_held(void)
 {
     uint32_t k, hands = 0, saved = 0;
     /* Release every old pitch before re-attacking any. A two-key
      * chord can slide onto its neighbour's old note. */
     for (k = 0; k < 27u; k++) {
-        uint32_t n = gm_note_key(k), old = gm_key[k], held = gm_hold_note[k], s = gm_slot_of[k];
-        if (old && old != n) {
-            if (!held) {
+        uint32_t old = gm_key[k], held = gm_hold_note[k], s = gm_slot_of[k];
+        uint32_t nh = old ? gm_note_key_at(k, gm_key_trans[k]) : 0u;
+        uint32_t nf = held ? gm_note_key_at(k, gm_hold_trans[k]) : 0u;
+        if (old && old != nh) {
+            if (old != held || gm_ctl.hold_level) {
                 hands |= 1u << k;
                 gm_q_off(&trk[k / 9u], old);
             }
-            gm_key[k] = (uint8_t)n;
-            gm_anchor_push(n);
+            gm_key[k] = (uint8_t)nh;
+            gm_anchor_push(nh);
+            if (s < NS && gm[s].live && gm[s].note == old)
+                gm[s].note = (uint8_t)nh;
         }
-        if (held && held != n) {
+        if (held && held != nf) {
             saved |= 1u << k;
             gm_q_off(&trk[gm_hold_track(k)], held);
-            gm_hold_note[k] = (uint8_t)n;
+            gm_hold_note[k] = (uint8_t)nf;
+            if (s < NS && gm[s].live && gm[s].note == held)
+                gm[s].note = (uint8_t)nf;
         }
-        if (s < NS && gm[s].live && (gm[s].note == old || gm[s].note == held))
-            gm[s].note = (uint8_t)n;
     }
     for (k = 0; k < 27u; k++) {
         if ((hands >> k) & 1u)
@@ -2475,6 +2534,8 @@ static void gm_hit(gm_shape_t *l, uint32_t now, uint32_t *budget)
     l->vel = (uint8_t)((uint32_t)l->vel * 2u / 5u);      /* keep 40%: the next hit is much quieter, then done */
     if (!gm_note_held(l->note))
         gm_q_off(&trk[l->pvoice], l->note);             /* release the pitch actually sounding (it may */
+    if (!gm_ctl.hold_level)                              /* pan bounces to wall X unless SAVE chord owns track 4 */
+        trk[4].p[P_PAN] = (int16_t)clamp(((l->x - GMX / 2) * 40) / (GMX / 2), -40, 40);
     gm_q_on(&trk[4], n, (uint32_t)vel);                 /* differ from n: the old off left notes stuck, */
                                                          /* and a held pitch is never released here) */
     l->note = (uint8_t)n;                                /* the blob adopts the I/V pitch from here on */
@@ -2502,12 +2563,12 @@ static void gm_hit(gm_shape_t *l, uint32_t now, uint32_t *budget)
  * blob is marked silent (tsnd 0), so its gate releases nothing either;
  * a frozen pitch is in particular never noted-off on track 4 by a loop
  * gate, a recycled slot or a sparkle blip. */
-static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
+static void gm_trigger_at(uint32_t k, int32_t hold, int32_t from_auto, int32_t trans)
 {
     uint32_t deg, li, n, vel, s;
     int32_t x, y, vx, vy;
     li = gm_group(k, &deg);
-    n = gm_note_key(k);
+    n = gm_note_key_at(k, trans);
     uint32_t gate = gm_gate_ms;                          /* the loop's gate for this trigger, consumed now */
     gm_gate_ms = 0;
     if (!hold && from_auto && gm_note_held(n))
@@ -2542,6 +2603,7 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
         return;
     if (hold) {
         gm_key[k] = (uint8_t)n;
+        gm_key_trans[k] = (int8_t)trans;
         gm_slot_of[k] = s;
         gm_protect_refresh();                            /* the voice budget must never steal this voice */
     } else {
@@ -2560,10 +2622,15 @@ static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
                 gm_loop[gm_loop_n].t = (uint16_t)dt;
                 gm_loop[gm_loop_n].len = 0;              /* held length filled in on release (or at the barline) */
                 gm_loop[gm_loop_n].k = (uint8_t)k;
+                gm_loop[gm_loop_n].trans = (int8_t)trans;
                 gm_loop_n++;
             }
         }
     }
+}
+static void gm_trigger(uint32_t k, int32_t hold, int32_t from_auto)
+{
+    gm_trigger_at(k, hold, from_auto, gm_ctl.trans);
 }
 
 /* The arp has its own gate on track 3. A shape may be replaced or
@@ -2580,23 +2647,54 @@ static void gm_arp_release(void)
 }
 static void gm_arp_step(void)
 {
-    uint32_t akeys[27], pitches[27], nh = 0, k, idx, kk, n, vel, s;
-    uint32_t mask = 0;
+    uint8_t akeys[GM_LOOP_MAX], pitches[GM_LOOP_MAX];
+    uint32_t nh = 0, k, idx, kk, n, vel, s;
+    uint32_t has_loop = 0;
     int32_t x, y, vx, vy;
     gm_arp_release();
     /* A loop or saved chord leaves the keyboard free for melody.
-     * With neither, play above the fingers. */
-    if (gm_loop_state == 2u)
-        for (k = 0; k < gm_loop_n; k++)
-            mask |= 1u << gm_loop[k].k;
+     * With neither, play above the fingers. Preserve each source's own
+     * octave/pitch so OCT-/OCT+ only affect newly pressed user keys. */
+    if (gm_loop_state == 2u) {
+        for (k = 0; k < gm_loop_n; k++) {
+            uint32_t p = gm_note_key_at(gm_loop[k].k, gm_loop[k].trans), j;
+            has_loop = 1u;
+            for (j = 0; j < nh; j++)
+                if (pitches[j] == (uint8_t)p)
+                    break;
+            if (j == nh && nh < GM_LOOP_MAX) {
+                akeys[nh] = gm_loop[k].k;
+                pitches[nh++] = (uint8_t)p;
+            }
+        }
+    }
     for (k = 0; k < 27u; k++) {
-        if (gm_hold_note[k] || ((mask >> k) & 1u) || (!mask && !gm_ctl.freeze && gm_key[k])) {
-            akeys[nh] = k;
-            pitches[nh++] = gm_note_key(k);
+        uint32_t p = gm_hold_note[k] ? (uint32_t)gm_hold_note[k]
+                   : (!has_loop && !gm_ctl.freeze && gm_key[k]) ? (uint32_t)gm_key[k] : 0u;
+        if (p) {
+            uint32_t j;
+            for (j = 0; j < nh; j++)
+                if (pitches[j] == (uint8_t)p)
+                    break;
+            if (j == nh && nh < GM_LOOP_MAX) {
+                akeys[nh] = (uint8_t)k;
+                pitches[nh++] = (uint8_t)p;
+            }
         }
     }
     if (!nh)
         return;
+    for (k = 1u; k < nh; k++) {
+        uint8_t pk = pitches[k], ak = akeys[k];
+        uint32_t j = k;
+        while (j && pitches[j - 1u] > pk) {
+            pitches[j] = pitches[j - 1u];
+            akeys[j] = akeys[j - 1u];
+            j--;
+        }
+        pitches[j] = pk;
+        akeys[j] = ak;
+    }
     if (gm_ctl.arp_mode == 4u) {                                   /* random */
         idx = gm_rnd() % nh;
     } else {
@@ -2629,7 +2727,11 @@ static void gm_arp_step(void)
         vel = 72u;
     }
     gm_arp_prev = n;
-    gm_arp_off = fm1_ms + 18000u / gm_ctl.bpm;    /* 60% of an eighth */
+    {
+        uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+        gm_arp_off = fm1_ms + (gm_ctl.arp_fast ? 9000u : 18000u) / bpm;   /* 60% of an eighth or sixteenth */
+    }
+    trk[3].p[P_PAN] = (int16_t)clamp(((int32_t)kk - 13) * 3, -39, 39);   /* continuous stereo sweep across keys 0..26 */
     gm_q_on(&trk[3], n, vel);
     gm_protect_refresh();
     gm_key_pos(kk, &x, &y, &vx, &vy);
@@ -2732,8 +2834,11 @@ static void gm_collide(uint32_t now)
                     if (mvel < 4u)
                         mvel = 4u;
                     note = gm_harmonize(note);           /* merged chords land on I or V too */
-                    if (note != gm_arp_prev)
+                    if (note != gm_arp_prev) {
+                        if (!gm_ctl.arp_mode)
+                            trk[3].p[P_PAN] = (int16_t)clamp(((mx - GMX / 2) * 36) / (GMX / 2), -36, 36);
                         gm_q_on(&trk[3], note, mvel);
+                    }
                     s = gm_spawn_paint(np, 3u, note, mvel, mx, my, mvx, mvy, 0u, 0u, 0u, 0u);
                 }
                 if (s != NS) {
@@ -2779,7 +2884,7 @@ void geomode_keys(uint32_t cur, uint32_t ch)
         } else if (gm_key[k]) {
             uint32_t deg, li, s;
             li = gm_group(k, &deg);
-            if (!gm_hold_note[k] || gm_ctl.hold_level)
+            if (gm_key[k] != gm_hold_note[k] || gm_ctl.hold_level)
                 gm_q_off(&trk[li], gm_key[k]);
             s = gm_slot_of[k];
             if (s < NS && gm[s].live && gm[s].note == gm_key[k] && gm[s].tapped) {
@@ -2839,6 +2944,9 @@ static const gm_family_t GM_FAMILIES[] = {
     {SIGN_BELL,    ENGI_FM6, 1},
     {SIGN_BASS,    0,  2, { 0, 68,  46, 35}, {35, 16, 26}},
     {SIGN_HARP,    ENGI_FM6, 7},
+    {SIGN_ACID,    0,  4, { 0, 52,  22, 28}, {28, 12, 22}},
+    {SIGN_BRASS,   ENGI_FM6, 3},
+    {SIGN_WIND,    0, 10, {45, 75,  70, 75}, {40, 35, 50}},
 };
 #define GM_FAMILY_COUNT ((int32_t)(sizeof GM_FAMILIES / sizeof GM_FAMILIES[0]))
 static const uint8_t GM_ENV_OVERRIDE[2][3] = {           /* MID, OPEN's DEC SUS REL */
@@ -2879,7 +2987,7 @@ static void gm_space_apply(void)
 static void gm_apply_family(uint32_t fam, uint32_t at_init)
 {
     const gm_family_t *family = &GM_FAMILIES[fam];
-    static const int8_t PAN[NPART] = {-20, 0, 20, 0, 0};
+    static const int8_t PAN[NPART] = {-36, 0, 36, 0, 0};
     uint32_t i;
     gm_ctl.family = (uint8_t)fam;
     for (i = 0; i < NPART; i++) {
@@ -2905,6 +3013,12 @@ static void gm_apply_family(uint32_t fam, uint32_t at_init)
                 t->p[P_E2] = 18;
             }
             t->p[P_E5] = (t->p[P_E5] * 3) / 4;
+            if (family->sign == SIGN_ACID) {
+                t->p[P_E5] = 88;
+            } else if (family->sign == SIGN_WIND) {
+                t->p[P_E7] = 127;
+                t->p[P_E5] = 82;
+            }
         }
         t->p[P_LEVEL] = 100;
         t->p[P_PAN] = PAN[i];
@@ -2988,19 +3102,26 @@ static void gm_knobs(void)
                 gm[i].scv += 110;                       /* every blob pops when the sound changes */
         gm_say_phrase(GM_FAMILIES[gm_ctl.family].sign);
     }
-    d = panel_enc(EN_K1);                            /* KNOB 1: the active effect's dry/wet intensity (fx.c) */
+    d = panel_enc(EN_K1);                            /* KNOB 1: mode 1 bipolar LP/HP filter; modes 2..8 dry/wet intensity (fx.c) */
     if (d) {
-        gm_fx_int = (uint8_t)clamp((int32_t)gm_fx_int + d * 4, 0, 127);
-        gm_word_text = 0;
-        gm_word_until = gm_word_pending = 0;
-        gm_swatch = 0;
-        gm_bar_val = gm_fx_int;
-        gm_bar_until = gm_now + 1500u;
-        gm_word_invalidate();
-        if (!gm_fx_mode) {                             /* effects off: twisting the dry/wet switches the first effect on */
+        if (!gm_fx_mode) {                             /* effects off: twisting Knob 1 switches the first effect (filter) on */
             gm_fx_mode = 1u;
             gm_ca_fill(1u);
         }
+        gm_word_text = 0;
+        gm_word_until = gm_word_pending = 0;
+        gm_swatch = 0;
+        if (gm_fx_mode == 1u) {
+            gm_flt_pos = (int8_t)clamp((int32_t)gm_flt_pos + d * 4, -64, 64);
+            gm_bar_val = (uint32_t)((int32_t)gm_flt_pos + 64);
+            gm_bar_bipolar = 1u;
+        } else {
+            gm_fx_int = (uint8_t)clamp((int32_t)gm_fx_int + d * 4, 0, 127);
+            gm_bar_val = gm_fx_int;
+            gm_bar_bipolar = 0u;
+        }
+        gm_bar_until = gm_now + 1500u;
+        gm_word_invalidate();
     }
     d = panel_enc(EN_K2);
     if (d) {
@@ -3008,9 +3129,11 @@ static void gm_knobs(void)
         gm_ctl.space = (int8_t)space;
         gm_space_apply();
         if (space < 0)
-            gm_say_echo_phrase(PHR_ECHO, (uint32_t)(3 - space) / 4u);
+            gm_say_echo_phrase(PHR_ECHO, (uint32_t)(3 - space) / 4u, -1);
+        else if (space > 0)
+            gm_say_echo_phrase(SIGN_HALL, (uint32_t)(3 + space) / 4u, 1);
         else
-            gm_say_phrase(space ? SIGN_HALL : PHR_OFF);
+            gm_say_phrase(PHR_OFF);
         gm_bar_val = (uint32_t)(space + 16) * 127u / 32u;
         gm_bar_until = gm_word_until;
     }
@@ -3029,18 +3152,57 @@ static void gm_knobs(void)
         if (gm_ca_active())
             gm_ca_preview();
     }
-    d = panel_enc(EN_K4);                            /* KNOB 4: the key (root note), centred on C */
+    d = panel_enc(EN_K4);                            /* KNOB 4: the key (root note), circle of fifths centred on C */
     if (d) {
-        int32_t r = (int32_t)gm_ctl.root + d;
-        r = ((r + 5) % 12 + 12) % 12 - 5;                /* wrap into -5..+6: down from C goes to B, A, .. */
+        int32_t r = (int32_t)gm_ctl.root + d * 7;
+        r = ((r + 5) % 12 + 12) % 12 - 5;                /* wrap into -5..+6: clockwise steps up by fifths (C, G, D, ..) */
         gm_ctl.root = (int8_t)r;
         gm_say_phrase((uint32_t)PHR_C_MAJ + (uint32_t)((r + 12) % 12) * 2u + (GM_SCALE_MINOR[gm_ctl.scale % GM_NSCALE] ? 1u : 0u));
         gm_retune_held();                                /* held and frozen notes follow the new root */
     }
 }
 
-/* Each rising edge does one thing and flashes one sign. */
-static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
+#define GM_ARP_HOLD_MS 350u
+static uint8_t gm_arp_btn_down, gm_arp_btn_held;
+static uint32_t gm_arp_btn_ms;
+
+static void gm_arp_show_hud(void)
+{
+    static const uint8_t ARP_PHRASE[5] = {PHR_OFF, PHR_UP, PHR_DN, PHR_UPDN, PHR_RND};
+    gm_say_phrase(ARP_PHRASE[gm_ctl.arp_mode]);
+    if (gm_ctl.arp_mode) {
+        gm_bar_bipolar = 0u;
+        gm_bar_val = gm_ctl.arp_fast ? 127u : 64u;       /* half bar = 8th notes, full bar = 16th notes */
+        gm_bar_until = gm_word_until;
+    }
+}
+static void gm_arp_cycle_mode(void)
+{
+    gm_ctl.arp_mode = (uint8_t)((gm_ctl.arp_mode + 1u) % 5u);
+    gm_arp_show_hud();
+    gm_arp_release();
+    gm_arp_dir = 1;
+    gm_arp_last = 0;
+    if (gm_ctl.arp_mode)
+        gm_arp_step();
+    else
+        trk[3].p[P_PAN] = 0;
+}
+static void gm_arp_toggle_speed(void)
+{
+    gm_ctl.arp_fast ^= 1u;
+    if (!gm_ctl.arp_mode) {
+        gm_ctl.arp_mode = 1u;
+        gm_arp_release();
+        gm_arp_dir = 1;
+        gm_arp_last = 0;
+        gm_arp_step();
+    }
+    gm_arp_show_hud();
+}
+
+/* Each rising edge does one thing and flashes one sign (ARP toggles mode on short release, speed on 350 ms hold). */
+static void gm_buttons(uint32_t p, uint32_t rel, uint32_t b, uint32_t now)
 {
     uint32_t i;
     if ((p >> panel.btn[B_REC]) & 1u) {                 /* loop: tap to record, tap to play it back */
@@ -3086,32 +3248,44 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_say_phrase(gm_loop_state == 1u ? SIGN_RECORD :
                       gm_loop_state == 2u || gm_ctl.auto_on ? SIGN_PLAY : SIGN_PAUSE);
     }
-    if ((p >> panel.btn[B_ARP]) & 1u) {                 /* ARP: cycle the arpeggio mode (off, up, down, up/down, random) over the active notes */
-        static const uint8_t ARP_PHRASE[5] = {PHR_OFF, PHR_UP, PHR_DN, PHR_UPDN, PHR_RND};
-        gm_ctl.arp_mode = (uint8_t)((gm_ctl.arp_mode + 1u) % 5u);
-        gm_say_phrase(ARP_PHRASE[gm_ctl.arp_mode]);
-        gm_arp_release();
-        gm_arp_dir = 1;
-        gm_arp_last = 0;
-        if (gm_ctl.arp_mode)
-            gm_arp_step();
+    {   /* ARP: short tap cycles mode (off, up, down, up/down, random); 350 ms hold toggles 8th / 16th speed */
+        uint32_t arp_bit = 1u << panel.btn[B_ARP];
+        if (p & arp_bit) {
+            gm_arp_btn_down = 1u;
+            gm_arp_btn_held = 0u;
+            gm_arp_btn_ms = now;
+        }
+        if (gm_arp_btn_down && !gm_arp_btn_held && (uint32_t)(now - gm_arp_btn_ms) >= GM_ARP_HOLD_MS) {
+            gm_arp_btn_held = 1u;
+            gm_arp_toggle_speed();
+        }
+        if (gm_arp_btn_down && ((rel & arp_bit) || !(b & arp_bit))) {
+            if (!gm_arp_btn_held)
+                gm_arp_cycle_mode();
+            gm_arp_btn_down = 0u;
+            gm_arp_btn_held = 0u;
+        }
     }
-    if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: kick patterns on the tempo grid */
+    if ((p >> panel.btn[B_SEQ]) & 1u) {                 /* SEQ: kick & snare patterns on the tempo grid */
         static const uint8_t SEQ_PHRASE[] = {PHR_OFF, PHR_BEAT, PHR_BOSSA, SIGN_SKIP, SIGN_HEART};
         gm_ctl.seq_on = (uint8_t)((gm_ctl.seq_on + 1u) % (sizeof GM_KICKS / sizeof GM_KICKS[0]));
         if (gm_ctl.seq_on == 1u) {
             gm_kick_origin = now;
             gm_kick_bpm_seen = gm_ctl.bpm;
             gm_kick_trig = 1;
+            gm_snare_due = 0xFFFFFFFFu;
+            gm_snare_trig = 0;
         } else if (!gm_ctl.seq_on) {
             gm_kick_due = 0xFFFFFFFFu;
             gm_kick_trig = 0;
+            gm_snare_due = 0xFFFFFFFFu;
+            gm_snare_trig = 0;
         }
         gm_say_phrase(SEQ_PHRASE[gm_ctl.seq_on]);
     }
-    if ((p >> panel.btn[B_FX]) & 1u) {                  /* next cellular sheet, with its fixed effect (fx.c); the eighth tap is none */
-        static const uint8_t FX_PHRASE[8] = {PHR_NONE, PHR_LOW, PHR_SPIN, PHR_SLOP, PHR_DIRT, PHR_VOWEL, PHR_CRUNCH, PHR_STUTTER};
-        gm_fx_mode = (uint8_t)((gm_fx_mode + 1u) % 8u);
+    if ((p >> panel.btn[B_FX]) & 1u) {                  /* next cellular sheet, with its fixed effect (fx.c); the ninth tap is none */
+        static const uint8_t FX_PHRASE[9] = {PHR_NONE, PHR_LOW, PHR_SPIN, PHR_SLOP, PHR_DIRT, PHR_VOWEL, PHR_CRUNCH, PHR_STUTTER, SIGN_RING};
+        gm_fx_mode = (uint8_t)((gm_fx_mode + 1u) % 9u);
         gm_ca_reg++;
         if (gm_fx_mode) {
             gm_ca_fill(gm_fx_mode);
@@ -3137,13 +3311,18 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         gm_env_apply();
         gm_say_phrase(ENV_PHRASE[gm_ctl.env_mode]);
     }
-    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked dry/wet sweep over the active FX effect (two sweeps a bar) */
-        gm_lfo_on = !gm_lfo_on;
+    if ((p >> panel.btn[B_LFO]) & 1u) {                 /* LFO: tempo-locked sweep (1, 2, 4, 8, 16, 32 cycles/bar -> off) */
+        gm_lfo_on = (uint8_t)((gm_lfo_on + 1u) % 7u);
         if (gm_lfo_on && !gm_fx_mode) {
             gm_fx_mode = 2u;   /* a moving phaser when there was nothing to sweep */
             gm_ca_fill(gm_fx_mode);
         }
         gm_say_phrase(gm_lfo_on ? PHR_LFO : PHR_OFF);
+        if (gm_lfo_on) {
+            gm_bar_bipolar = 0u;
+            gm_bar_val = (uint32_t)gm_lfo_on * 127u / 6u;
+            gm_bar_until = gm_word_until;
+        }
     }
     if ((p >> panel.btn[B_GLO]) & 1u) {                 /* GLO: hot-swap the colour scheme */
         gm_scheme_apply(gm_scheme_idx + 1u);
@@ -3161,20 +3340,24 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
             for (i = 0; i < 27u; i++)
                 if (gm_key[i]) {
                     gm_hold_note[i] = gm_key[i];
+                    gm_hold_trans[i] = gm_key_trans[i];
                     any = 1;
                 }
             if (!any) {
                 gm_hold_note[gm_last_key] = (uint8_t)gm_note_key(gm_last_key);
+                gm_hold_trans[gm_last_key] = gm_ctl.trans;
                 gm_hold_on(gm_last_key);
             }
             gm_protect_refresh();
         } else if (gm_ctl.hold_level + 1u < sizeof GM_HOLD_LVL) {
-            if (++gm_ctl.hold_level == 1u)
+            if (++gm_ctl.hold_level == 1u) {
+                trk[4].p[P_PAN] = 0;                     /* keep SAVE chord centered on track 4 */
                 for (i = 0; i < 27u; i++)
                     if (gm_hold_note[i]) {
                         gm_q_off(&trk[i / 9u], gm_hold_note[i]);
                         gm_hold_on(i);
                     }
+            }
             gm_say_phrase(HOLD_PHRASE[gm_ctl.hold_level]);
         } else {
             gm_ctl.freeze = 0;
@@ -3214,9 +3397,15 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
     }
     if ((p >> panel.btn[B_HOME]) & 1u) {                /* HOME: release the notes and stop the players */
         gm_arp_release();
-        gm_ctl.auto_on = gm_ctl.seq_on = gm_ctl.arp_mode = 0;
+        gm_ctl.auto_on = gm_ctl.seq_on = gm_ctl.arp_mode = gm_ctl.arp_fast = 0;
+        gm_arp_btn_down = gm_arp_btn_held = 0;
+        gm_arp_btn_ms = 0;
+        trk[3].p[P_PAN] = 0;
+        trk[4].p[P_PAN] = 0;
         gm_kick_due = 0xFFFFFFFFu;
         gm_kick_trig = 0;
+        gm_snare_due = 0xFFFFFFFFu;
+        gm_snare_trig = 0;
         gm_say_phrase(SIGN_HOME);
         for (i = 0; i < 27u; i++) {
             if (gm_key[i]) {
@@ -3255,7 +3444,6 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         if ((p >> panel.btn[B_OCTDN]) & 1u) {
             gm_ctl.trans = (int8_t)clamp(gm_ctl.trans - 2, -24, 24);
             gm_say_phrase(gm_ctl.trans ? PHR_DN : PHR_OFF);
-            gm_retune_held();                            /* held and frozen notes follow the transpose */
             for (i = 0; i < NS; i++)
                 if (gm[i].live)
                     gm[i].scv -= 42;
@@ -3265,7 +3453,6 @@ static void gm_buttons(uint32_t p, uint32_t b, uint32_t now)
         if ((p >> panel.btn[B_OCTUP]) & 1u) {
             gm_ctl.trans = (int8_t)clamp(gm_ctl.trans + 2, -24, 24);
             gm_say_phrase(gm_ctl.trans ? PHR_UP : PHR_OFF);
-            gm_retune_held();                            /* held and frozen notes follow the transpose */
             for (i = 0; i < NS; i++)
                 if (gm[i].live)
                     gm[i].scv += 55;
@@ -3310,12 +3497,25 @@ static void gm_leds(void)
     for (k = 0; k < 27u; k++)
         if (gm_hold_note[k])
             led_put(nm, LED_KEY0 + k, 1);
-    if (gm_ctl.arp_mode)
-        led_put(nl, panel.btn[B_ARP], 1);
+    if (gm_ctl.arp_mode) {
+        if (gm_ctl.arp_fast) {
+            uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+            uint32_t bar = 240000u / bpm;
+            uint32_t sub = bar ? (fm1_ms % bar) * (GM_TEMPO_N * 2u) / bar : 0u;
+            led_put((sub & 1u) ? nm : nl, panel.btn[B_ARP], 1);
+        } else {
+            led_put(nl, panel.btn[B_ARP], 1);
+        }
+    }
     if (gm_fx_mode)
         led_put(nl, panel.btn[B_FX], 1);
-    if (gm_lfo_on)
-        led_put(nl, panel.btn[B_LFO], 1);
+    if (gm_lfo_on) {
+        uint32_t bpm = gm_ctl.bpm ? gm_ctl.bpm : 120u;
+        uint32_t bar = 240000u / bpm;
+        uint32_t mult = gm_lfo_on <= 6u ? (1u << (gm_lfo_on - 1u)) : 1u;
+        uint32_t ph = bar ? ((fm1_ms % bar) * mult) % bar : 0u;
+        led_put(ph * 2u < bar ? nl : nm, panel.btn[B_LFO], 1);
+    }
     if (gm_ctl.trans)
         led_put(nl, panel.btn[gm_ctl.trans < 0 ? B_OCTDN : B_OCTUP], 1);
     if (gm_ctl.env_mode)
@@ -3459,14 +3659,30 @@ void geomode_init(void)
     gm_liss_seen = liss_w;
     gm_ctl.auto_on = 0;                                    /* PLAY starts the rain */
     gm_set_bg(2u);
+    gm_scheme_apply(0u);                                 /* Neon palette caches ready from frame 0 (including splash) */
     gm_next_hit = 0;
     gm_fx_mode = 0;                                      /* plain black sheet until the FX button is tapped */
+    gm_flt_pos = 0;
+    gm_lfo_on = 0;
+    gm_bar_bipolar = 0;
+    gm_bar_until = 0;
+    gm_word_echo = 0;
+    gm_kick_due = 0xFFFFFFFFu;
+    gm_kick_trig = 0;
+    gm_snare_due = 0xFFFFFFFFu;
+    gm_snare_trig = 0;
+    memset(gm_key_trans, 0, sizeof gm_key_trans);
+    memset(gm_hold_trans, 0, sizeof gm_hold_trans);
     gm_ca_on = 0;
     gm_ca_init = 0;
     gm_ca_rule = GM_CA_RULE[0];
     gm_loop_state = 0;
     gm_loop_n = 0;
     gm_loop_bpm = 120u;
+    gm_arp_prev = gm_arp_off = gm_arp_last = 0;
+    gm_arp_dir = 1;
+    gm_arp_btn_down = gm_arp_btn_held = 0;
+    gm_arp_btn_ms = 0;
     gm_apply_family(1u, 1u);                             /* boot sound: PLUCK on every track */
     for (i = 0; i < NS; i++) {
         gm[i].paint = (uint8_t)(i % 3u);
@@ -3521,7 +3737,7 @@ static void gm_loop_poll(uint32_t now)
         if (gm_ctl.arp_mode)
             gm_gate_ms = 0;                            /* the arpeggio has the loop: it works the loop's notes itself (gm_arp_step), playback rests */
         else
-            gm_trigger(gm_loop[gm_loop_pos].k, 0, 0);
+            gm_trigger_at(gm_loop[gm_loop_pos].k, 0, 0, gm_loop[gm_loop_pos].trans);
         gm_loop_pos++;
         gm_loop_next = gm_loop_pos < gm_loop_n ? gm_loop_start + gm_loop_at(gm_loop_pos)
                                                : gm_loop_start + loopms;
@@ -3530,7 +3746,7 @@ static void gm_loop_poll(uint32_t now)
 
 static int gm_frame_at(uint32_t now)          /* one frame at the given ms (the splash drives it on a synthetic clock) */
 {
-    static uint32_t last = 0, phys = 0, pend;
+    static uint32_t last = 0, phys = 0, pend, pend_rel;
     static uint8_t sc_skip;
     static uint8_t started;
     uint32_t rel, p;
@@ -3545,10 +3761,12 @@ static int gm_frame_at(uint32_t now)          /* one frame at the given ms (the 
     gm_now = now;
     if (!started) {
         started = 1;
-        gm_scheme_apply(0);                              /* sheet/scope colours, precomputed once */
+        if (!gm_scheme_ready)
+            gm_scheme_apply(0u);                         /* sheet/scope colours, precomputed once if init was bypassed */
         gm_ctl.next_auto = now + 450u;                   /* the paper shows first, then blobs rain in */
     }
     pend |= p;                                           /* button edges accumulate until the 1 kHz pass below consumes them */
+    pend_rel |= rel;
     if (dt) {                                            /* once per millisecond is plenty for hands: knobs, buttons, loop, CA grid (notes ride the audio block) */
         if (gm_ctl.freeze) {                             /* SAVE's volume step, glided ~1 level step (0.5 dB) per ms */
             int16_t want = GM_HOLD_LVL[gm_ctl.hold_level], cur = trk[4].p[P_LEVEL];
@@ -3556,9 +3774,9 @@ static int gm_frame_at(uint32_t now)          /* one frame at the given ms (the 
                 trk[4].p[P_LEVEL] = (int16_t)(cur + (want > cur ? 1 : -1));
         }
         gm_knobs();
-        if (pend)
-            gm_buttons(pend, fm1_in.buttons, now);   /* every action inside waits on an edge bit */
-        pend = 0;
+        if (pend || pend_rel || gm_arp_btn_down)
+            gm_buttons(pend, pend_rel, fm1_in.buttons, now);   /* every action inside waits on an edge or hold state */
+        pend = pend_rel = 0;
         if (gm_arp_prev && (int32_t)(now - gm_arp_off) >= 0)
             gm_arp_release();
         gm_loop_poll(now);
@@ -3578,15 +3796,20 @@ static int gm_frame_at(uint32_t now)          /* one frame at the given ms (the 
         }
         uint32_t cur = gm_kick_due;
         if (cur == 0xFFFFFFFFu || (int32_t)(cur - now) > 0)
-            gm_kick_due = gm_kick_next_due(now);
+            gm_kick_due = gm_drum_next_due(now, GM_KICKS[gm_ctl.seq_on]);
+        cur = gm_snare_due;
+        if (cur == 0xFFFFFFFFu || (int32_t)(cur - now) > 0)
+            gm_snare_due = gm_drum_next_due(now, GM_SNARES[gm_ctl.seq_on]);
     }
     if (gm_word_until && now >= gm_word_until) {         /* a spent word: repaint the bottom strip clean */
         gm_word_until = 0;
         gm_word_text = 0;
+        gm_word_echo = 0;
         gm_word_invalidate();
     }
     if (gm_bar_until && now >= gm_bar_until) {           /* a spent intensity bar: repaint it away clean */
         gm_bar_until = 0;
+        gm_bar_bipolar = 0;
         gm_word_invalidate();
     }
     if (gm_blip.on && now >= gm_blip.off) {

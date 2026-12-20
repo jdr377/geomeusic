@@ -15,6 +15,15 @@ Add a section at the top of the list below, in the same form as the others, and 
 sure the number comes next and the date is in order. The workflow then puts the number on the toy (hold HOME), the
 website, the installer and the browser version, and makes a GitHub release with the FM-1 packages.
 
+## 1.2 · December 21, 2026
+
+- KNOB 1 on the filter starts in the middle now: turn left for resonant low-pass, right for resonant high-pass. FX adds a stereo ring modulator (eight effects in all), and the six-stage phaser sweeps down into the midrange.
+- Neon is the default palette, including the startup splash. Changing a cellular rule on KNOB 3 seeds a sparse random row, and the sheet keeps one steady ink instead of shifting every twelve rows.
+- PRESETS has sixteen sounds now, adding Acid, Brass and Wind. All seventeen scales sit near the same middle register, and KNOB 4 walks the circle of fifths instead of stepping by half-steps.
+- SEQ adds a synthesized snare on beats two and four (or beat three on bossa and heartbeat) and fixes the pop at the end of the heartbeat kick loop.
+- Long-press ARP to switch between eighth and sixteenth notes; each step pans with its key. Wider stereo runs through the keyboard, wall bounces, blob merges, chorus, echoes, hall, effects and snare wires, while OCT− and OCT+ move only newly played keys.
+- LFO cycles through six speeds (1, 2, 4, 8, 16 and 32 per bar) before turning off. Turning KNOB 2 right into the hall trails the sign to the bottom right, matching the echoes on the left.
+
 ## 1.1 · December 13, 2026
 
 - Tap SEQ where you want beat one. Change kick patterns and they stay in time. Turn it off and tap again to start somewhere new.

@@ -338,14 +338,17 @@ void geomode_say_phrase(uint32_t phr);
 void geomode_say_glyphs(const uint16_t *glyphs, uint32_t n, uint32_t scale);
 void geomode_stamp_phrase(uint32_t phr, int32_t cx, int32_t cy, uint32_t scale, uint16_t ink);
 uint16_t geomode_paper(void);
-extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..7 cellular sheet + its fixed effect (fx.c) */
-extern volatile uint8_t gm_lfo_on;                       /* GEOMEUSIC LFO button: tempo-locked dry/wet sweep over the active FX share (fx.c) */
+extern volatile uint8_t gm_fx_mode;                      /* GEOMEUSIC FX button: 0 none, 1..8 cellular sheet + its fixed effect (fx.c) */
+extern volatile uint8_t gm_lfo_on;                       /* GEOMEUSIC LFO button: 0 off, 1..6 = 1,2,4,8,16,32 cycles/bar tempo-locked sweep (fx.c) */
 extern volatile uint32_t gm_bpm_pub;                     /* GEOMEUSIC SELECT bpm, published per frame for fx.c (stutter steps) */
 extern volatile uint32_t gm_paint_due;                   /* GEOMEUSIC: fm1_ms when the next paint frame is due; main.c's frame spin ends then (was: paints quantized to every second 15 ms turn, 30 ms apart) */
 void gm_drain_events(void);                              /* GEOMEUSIC: apply queued frame-thread notes (audio thread, fx.c) */
 extern volatile uint8_t gm_fx_int;                       /* GEOMEUSIC KNOB 3: the active effect's intensity, 0..127 */
+extern volatile int8_t gm_flt_pos;                       /* GEOMEUSIC mode 1 bipolar LP/HP filter position: -64..+64 (0 = neutral center, fx.c) */
 extern volatile uint8_t gm_kick_trig;                    /* GEOMEUSIC SEQ: set at a downbeat, the kick synth in fx.c fires */
 extern volatile uint32_t gm_kick_due;                    /* GEOMEUSIC SEQ: fm1_ms of the next grid beat; fx.c fires the kick the moment it falls due (0xFFFFFFFF = none) */
+extern volatile uint8_t gm_snare_trig;                   /* GEOMEUSIC SEQ: set on a snare hit, the snare synth in fx.c fires */
+extern volatile uint32_t gm_snare_due;                   /* GEOMEUSIC SEQ: fm1_ms of the next snare beat; fx.c fires the snare the moment it falls due (0xFFFFFFFF = none) */
 extern volatile uint8_t gm_protect_note[128];            /* GEOMEUSIC: pitches a hand is holding; voice.c budget victims skip them */
 #define GEO_ON() (geomode_on)
 
